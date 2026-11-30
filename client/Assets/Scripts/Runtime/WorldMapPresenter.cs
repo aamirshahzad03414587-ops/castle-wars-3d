@@ -173,6 +173,17 @@ namespace CastleWars.Client
             if (View == null) return;
             var hit = View.objects.FirstOrDefault(o => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
             if (hit != null && (_castles.ContainsKey(hit.id) || _nodes.ContainsKey(hit.id))) { Select(hit.id); return; }
+            if (hit != null && hit.kind != WorldObjectKind.PlayerCastle.ToString() && hit.kind != WorldObjectKind.ResourceTile.ToString())
+            {
+                // a landmark (the capital, a regional city, a fortress) holds these tiles: no teleport onto it
+                SelectedId = "";
+                if (_ring != null) _ring.transform.position = TileSpot(hit.x, hit.y, hit.w, hit.h) + Vector3.up * 0.15f;
+                _info.text = "<color=#EEC261>" + hit.kind + "</color>   <size=80%>tiles " + hit.x + ":" + hit.y + " – " + (hit.x + hit.w - 1) + ":" + (hit.y + hit.h - 1) + " (" + hit.w + "×" + hit.h + ")</size>\nThese tiles are taken; a keep cannot be raised here.";
+                _actLabel.text = "TAKEN";
+                _act.interactable = false;
+                _action = null;
+                return;
+            }
             SelectedId = "";
             if (_ring != null) _ring.transform.position = TileSpot(x, y, 2, 2) + Vector3.up * 0.15f;
             string land = Continents.At(x, y);
