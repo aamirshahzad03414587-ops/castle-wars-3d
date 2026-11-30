@@ -18,6 +18,7 @@ namespace CastleWars.Client
     {
         public static int Width = 2400;
         public static int Height = 1080;
+        public static bool Enabled;
         private string _dir;
         private RenderTexture _rt;
         private Camera _cam;
@@ -30,6 +31,7 @@ namespace CastleWars.Client
             var dir = Environment.GetEnvironmentVariable("CW_SHOTS");
             if (string.IsNullOrEmpty(dir)) return;
             CharacterRig.AlwaysAnimate = true;
+            Enabled = true;
             var go = new GameObject("Shot director");
             Debug.Log("[shots] director booted, writing to " + dir);
             var d = go.AddComponent<ShotDirector>();
@@ -136,6 +138,16 @@ namespace CastleWars.Client
 
             yield return Lineup(game);
 
+            // the kingdom ledger: swear the oath, buy tickets with gold, summon, start a study
+            Note("campaign: " + Desk(realm, "{\"action\":\"claim_campaign\"}"));
+            for (int i = 0; i < 7; i++) Desk(realm, "{\"action\":\"buy_ticket\"}");
+            Note("summon x10: " + Desk(realm, "{\"action\":\"summon\",\"pulls\":10}"));
+            var ledger = JsonUtility.FromJson<DeskReply>(Call(realm, "GET", "/api/progress", null)).progress;
+            if (ledger.forgeCharters > 0) Note("forge: " + Desk(realm, "{\"action\":\"forge\",\"description\":\"A grey-bearded castellan who holds the walls through any siege\"}"));
+            Note("research: " + Desk(realm, "{\"action\":\"research\",\"nodeId\":\"swordcraft\"}"));
+            realm.FastForward(TimeSpan.FromHours(2));
+            Note("research 2: " + Desk(realm, "{\"action\":\"research\",\"nodeId\":\"horsemanship\"}"));
+
             // the army
             foreach (var order in new[] { ("swordsman", 10), ("archer", 8), ("cavalry", 6), ("spearman", 6) })
             {
@@ -198,6 +210,19 @@ namespace CastleWars.Client
             game.Field.ClearBattle();
             game.Field.Close();
             yield return Settle(20);
+
+            // the kingdom screens, filled by the same /api/progress route the player uses
+            var after = JsonUtility.FromJson<DeskReply>(Call(realm, "GET", "/api/progress", null)).progress;
+            Note("after battle: reports " + after.reports.Count + ", wounded " + after.woundedCount + ", heroes " + after.heroes.Count + ", commander " + after.activeHeroId);
+            foreach (var tab in new[] { ("HEROES", "10_kingdom_heroes"), ("RESEARCH", "11_kingdom_research"), ("HOSPITAL", "12_kingdom_hospital"), ("QUESTS", "13_kingdom_quests"), ("CAMPAIGN", "14_kingdom_campaign"), ("REPORTS", "15_kingdom_reports") })
+            {
+                game.Kingdom.ResearchTreeShown = "Military";
+                game.Kingdom.OpenReportId = after.reports.Count > 0 ? after.reports[0].id : "";
+                game.Kingdom.Open(tab.Item1);
+                yield return Settle(12);
+                yield return Capture(tab.Item2);
+            }
+            game.Kingdom.Close();
 
             game.Day.Phase = 0.86f;
             View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault + 6f, 35f, 46f);
@@ -364,6 +389,14 @@ namespace CastleWars.Client
             var missing = "";
             foreach (var p in Plan) if (Find(city, p.kind) == null) missing += p.kind + " ";
             if (missing.Length > 0) Note("not built: " + missing);
+        }
+
+        private string Desk(OfflineRealm realm, string body)
+        {
+            var reply = JsonUtility.FromJson<DeskReply>(Call(realm, "POST", "/api/progress", body));
+            if (reply == null) return "no reply";
+            if (!string.IsNullOrEmpty(reply.error)) return reply.error + ": " + reply.message;
+            return "ok" + (reply.newHeroes != null && reply.newHeroes.Count > 0 ? " " + string.Join(", ", reply.newHeroes.ConvertAll(h => h.rarity + " " + h.name)) : "");
         }
 
         private static bool Producer(string kind) => kind == "Farm" || kind == "GoldMine" || kind == "LumberMill" || kind == "StoneQuarry" || kind == "Warehouse" || kind == "IronMine";

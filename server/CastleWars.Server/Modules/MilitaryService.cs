@@ -173,6 +173,7 @@ public static class MilitaryService
                 return Fail("insufficient_resources", "The stores cannot cover that company.");
             }
             Spend(city, cost);
+            var (_, speedProgress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
             var order = new TrainingOrderRow
             {
                 Id = Guid.NewGuid(),
@@ -181,7 +182,7 @@ public static class MilitaryService
                 Tier = tier,
                 Count = count,
                 Hall = unit.Hall.ToString(),
-                FinishesAt = TrainingRules.ScheduleFinish(queued.Select(row => new TrainingOrder { Id = row.Id, FinishesAt = row.FinishesAt }).ToList(), now, TrainingRules.DurationSeconds(unit, count, hall))
+                FinishesAt = TrainingRules.ScheduleFinish(queued.Select(row => new TrainingOrder { Id = row.Id, FinishesAt = row.FinishesAt }).ToList(), now, Research.Faster(speedProgress, "training_speed", TrainingRules.DurationSeconds(unit, count, hall)))
             };
             db.TrainingOrders.Add(order);
             var snapshot = await SnapshotAsync(db, city, now, cancellationToken);
@@ -283,7 +284,8 @@ public static class MilitaryService
                 if (row.Count == 0) db.Troops.Remove(row);
             }
             var commander = await db.Commanders.SingleOrDefaultAsync(row => row.AccountId == accountId, cancellationToken);
-            int seconds = MarchMath.TravelSeconds(MarchMath.Distance(npc.X, npc.Y), MarchMath.SlowestSpeed(wanted));
+            var (_, marchProgress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
+            int seconds = Research.Faster(marchProgress, "march_speed", MarchMath.TravelSeconds(MarchMath.Distance(npc.X, npc.Y), MarchMath.SlowestSpeed(wanted)));
             var march = new MarchRow
             {
                 Id = Guid.NewGuid(),
@@ -384,6 +386,8 @@ public static class MilitaryService
             var target = npcs.FirstOrDefault(row => row.Id == march.NpcId);
             marchName = target?.Name ?? "";
         }
+        var (_, heroProgress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
+        var hero = HeroSummons.Active(heroProgress);
         return new FieldSnapshot
         {
             ServerNow = now.ToUniversalTime().ToString("o"),
@@ -398,8 +402,10 @@ public static class MilitaryService
                 Hall = row.Hall,
                 FinishesAt = row.FinishesAt.ToUniversalTime().ToString("o")
             }).ToArray(),
-            HasCommander = commander != null,
-            Commander = commander == null ? new CommanderDto() : ToDto(commander),
+            HasCommander = commander != null || hero != null,
+            Commander = hero != null
+                ? new CommanderDto { Id = hero.id, Name = hero.name, Title = hero.title, Role = hero.role, Rarity = hero.rarity, Power = hero.power, AbilityName = hero.abilityName, AbilityType = hero.abilityType }
+                : commander == null ? new CommanderDto() : ToDto(commander),
             Npcs = npcs.Select(row => new NpcDto
             {
                 Id = row.Id.ToString(),

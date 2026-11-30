@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Text;
+using CastleWars.Simulation;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -342,6 +343,25 @@ namespace CastleWars.Client
         public void MarchRaw(string json, string key, Action<FieldDto> ok, Action<string> fail)
         {
             StartCoroutine(Post("/api/field/march", json, key, text => FinishField(text, ok, fail), fail));
+        }
+
+        public void Progress(Action<DeskReply> ok, Action<string> fail)
+        {
+            StartCoroutine(Send("GET", "/api/progress", null, null, text => FinishDesk(text, ok, fail), fail));
+        }
+
+        /// <summary>Heroes, research, hospital, quests, campaign, reports: one route, decided by the shared ProgressionDesk.</summary>
+        public void ProgressAct(DeskRequest request, string key, Action<DeskReply> ok, Action<string> fail)
+        {
+            StartCoroutine(Post("/api/progress", JsonUtility.ToJson(request), key, text => FinishDesk(text, ok, fail), fail));
+        }
+
+        private static void FinishDesk(string text, Action<DeskReply> ok, Action<string> fail)
+        {
+            DeskReply reply = null;
+            try { reply = JsonUtility.FromJson<DeskReply>(text); } catch (Exception) { reply = null; }
+            if (reply == null || (reply.progress == null && string.IsNullOrEmpty(reply.error))) { fail("The kingdom ledger could not be read."); return; }
+            ok(reply);
         }
 
         public void Collect(string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)

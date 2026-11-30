@@ -224,7 +224,7 @@ namespace CastleWars.Client
             if (!state.Resources.CanAfford(cost)) return Error("insufficient_resources", "The stores cannot cover that company.");
             state.Resources = state.Resources.Spend(cost);
             WriteState(state);
-            var finish = TrainingRules.ScheduleFinish(queued.Select(o => new TrainingOrder { Id = Guid.Parse(o.id), FinishesAt = new DateTimeOffset(o.finishesAt, TimeSpan.Zero) }).ToList(), now, TrainingRules.DurationSeconds(unit, req.count, hall));
+            var finish = TrainingRules.ScheduleFinish(queued.Select(o => new TrainingOrder { Id = Guid.Parse(o.id), FinishesAt = new DateTimeOffset(o.finishesAt, TimeSpan.Zero) }).ToList(), now, Research.Faster(Prog(), "training_speed", TrainingRules.DurationSeconds(unit, req.count, hall)));
             var list = new List<SavedOrder>(_save.training ?? new SavedOrder[0])
             {
                 new SavedOrder { id = Guid.NewGuid().ToString(), unitId = unit.Id, tier = req.tier, count = req.count, hall = unit.Hall.ToString(), finishesAt = finish.UtcTicks }
@@ -292,7 +292,7 @@ namespace CastleWars.Client
                 if (row.count == 0) troops.Remove(row);
             }
             _save.troops = troops.ToArray();
-            int seconds = MarchMath.TravelSeconds(MarchMath.Distance(npc.x, npc.y), MarchMath.SlowestSpeed(wanted));
+            int seconds = Research.Faster(Prog(), "march_speed", MarchMath.TravelSeconds(MarchMath.Distance(npc.x, npc.y), MarchMath.SlowestSpeed(wanted)));
             _save.hasMarch = true;
             _save.march = new SavedMarch
             {
@@ -440,8 +440,10 @@ namespace CastleWars.Client
                 serverNow = now.ToUniversalTime().ToString("o"),
                 troops = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).OrderBy(t => t.unitId).Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray(),
                 training = (_save.training ?? new SavedOrder[0]).OrderBy(o => o.finishesAt).Select(o => new TrainingDto { id = o.id, unitId = o.unitId, tier = o.tier, count = o.count, hall = o.hall, finishesAt = Iso(o.finishesAt) }).ToArray(),
-                hasCommander = _save.hasCommander,
-                commander = _save.hasCommander ? new CommanderDto { id = _save.commander.id, name = _save.commander.name, title = _save.commander.title, role = _save.commander.role, rarity = _save.commander.rarity, power = _save.commander.power, abilityName = _save.commander.abilityName, abilityType = _save.commander.abilityType } : new CommanderDto(),
+                hasCommander = _save.hasCommander || HeroSummons.Active(Prog()) != null,
+                commander = HeroSummons.Active(Prog()) is HeroCard hero
+                    ? new CommanderDto { id = hero.id, name = hero.name, title = hero.title, role = hero.role, rarity = hero.rarity, power = hero.power, abilityName = hero.abilityName, abilityType = hero.abilityType }
+                    : _save.hasCommander ? new CommanderDto { id = _save.commander.id, name = _save.commander.name, title = _save.commander.title, role = _save.commander.role, rarity = _save.commander.rarity, power = _save.commander.power, abilityName = _save.commander.abilityName, abilityType = _save.commander.abilityType } : new CommanderDto(),
                 npcs = npcs.Select(n => new NpcDto { id = n.id, campId = n.campId, name = n.name, x = n.x, y = n.y, terrain = n.terrain, level = n.level, defeated = n.defeated, troops = (n.troops ?? new SavedStack[0]).Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray() }).ToArray(),
                 hasMarch = _save.hasMarch,
                 march = _save.hasMarch ? new MarchDto { id = _save.march.id, npcId = _save.march.npcId, npcName = npcs.First(n => n.id == _save.march.npcId).name, departsAt = Iso(_save.march.departsAt), arrivesAt = Iso(_save.march.arrivesAt), troops = _save.march.troops.Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray() } : new MarchDto(),

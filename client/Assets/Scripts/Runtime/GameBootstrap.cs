@@ -23,6 +23,7 @@ namespace CastleWars.Client
         public DayNightCycle Day { get; private set; }
         public FieldPresenter Field { get; private set; }
         public CitizenPool Citizens { get; private set; }
+        public KingdomPanel Kingdom { get; private set; }
         public CityPayloadDto City => _city;
         public bool Busy => _refreshing || _pending > 0;
 
@@ -85,6 +86,10 @@ namespace CastleWars.Client
             Hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
             Hud.OnToggleDay += ToggleDay;
             Hud.OnCloseDetail += Deselect;
+            Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
+            Kingdom.Status = message => Hud.ShowStatus(message);
+            Kingdom.Changed = Refresh;
+            Hud.OnKingdom += () => Kingdom.Open();
 
             Field = gameObject.AddComponent<FieldPresenter>();
             Field.Bind(Api, Cam, Hud);
@@ -259,6 +264,14 @@ namespace CastleWars.Client
             Hud.ShowStatus("Welcome, " + auth.displayName + ".");
             Cam.FocusOn(CastleFocus() + new Vector3(2f, 0f, 2f), ZoomBands.CityDefault);
             Refresh();
+            // the campaign intro greets a lord who has not sworn the oath yet
+            if (!ShotDirector.Enabled)
+            {
+                Api.Progress(reply =>
+                {
+                    if (reply.progress != null && reply.progress.campaign != null && reply.progress.campaign.index == 0) Kingdom.Open("CAMPAIGN");
+                }, _ => { });
+            }
         }
 
         // ---------------- city ----------------

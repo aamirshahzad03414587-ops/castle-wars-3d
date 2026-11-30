@@ -307,6 +307,8 @@ public class ServerTests : IAsyncLifetime
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
         var marched = await Json(await Send(client, "/api/field/march", "march-toll", new { npcId = tollId, stacks = new[] { new { unitId = "swordsman", tier = 1, count = 3 } } }));
         Assert.True(marched.RootElement.TryGetProperty("hasMarch", out var hm) && hm.GetBoolean(), marched.RootElement.ToString());
+        Assert.True(marched.RootElement.GetProperty("hasCommander").GetBoolean());
+        Assert.Equal(heroName, marched.RootElement.GetProperty("commander").GetProperty("name").GetString());
         _factory.Clock.UtcNow = DateTimeOffset.Parse(marched.RootElement.GetProperty("march").GetProperty("arrivesAt").GetString()!).AddSeconds(5);
 
         var after = (await Json(await client.GetAsync("/api/progress"))).RootElement.GetProperty("progress");

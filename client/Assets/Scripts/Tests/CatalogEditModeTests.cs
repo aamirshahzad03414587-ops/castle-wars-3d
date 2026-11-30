@@ -34,6 +34,54 @@ namespace CastleWars.Client.Tests
         }
 
         [Test]
+        public void OfflineRealmRunsHeroesQuestsReportsThroughTheSharedDesk()
+        {
+            var realm = new OfflineRealm();
+            realm.Reset();
+            try
+            {
+                realm.Handle("POST", "/api/auth/guest", "{\"deviceId\":\"t\",\"displayName\":\"Test\"}", null);
+                var start = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress;
+                Assert.AreEqual(3, start.tickets);
+                Assert.AreEqual(15, start.research.Count);
+                Assert.AreEqual("c1_oath", start.campaign.stepId);
+                var summon = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"summon\",\"pulls\":1}", "s1-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(summon.error), summon.message);
+                Assert.AreEqual(1, summon.newHeroes.Count);
+                Assert.AreEqual(2, summon.progress.tickets);
+                var replay = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"summon\",\"pulls\":1}", "s1-key-1"));
+                Assert.AreEqual(2, replay.progress.tickets, "an idempotent replay must not pull twice");
+                var oath = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null));
+                Assert.AreEqual(3, oath.progress.tickets);
+                Assert.IsFalse(string.IsNullOrEmpty(JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"free_gold\"}", null)).error));
+
+                realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", null);
+                realm.FastForward(TimeSpan.FromHours(12));
+                realm.Handle("POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":4,\"tier\":1}", null);
+                realm.FastForward(TimeSpan.FromHours(1));
+                var field = JsonUtility.FromJson<FieldDto>(realm.Handle("GET", "/api/field", null, null));
+                Assert.IsTrue(field.hasCommander, "the summoned hero commands");
+                var npc = field.npcs.First(n => n.campId == "broken-toll");
+                realm.Handle("POST", "/api/field/march", "{\"npcId\":\"" + npc.id + "\",\"stacks\":[{\"unitId\":\"swordsman\",\"tier\":1,\"count\":4}]}", null);
+                realm.FastForward(TimeSpan.FromHours(1));
+                var after = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress;
+                Assert.AreEqual(1, after.reports.Count);
+                Assert.AreEqual(1, after.unread);
+                StringAssert.Contains("Broken Toll", after.reports[0].title);
+                StringAssert.Contains(summon.newHeroes[0].name, after.reports[0].payload);
+                Assert.AreEqual(4, after.daily.First(q => q.id == "d_train").progress);
+                Assert.AreEqual(1, after.daily.First(q => q.id == "d_battle").progress);
+                var claimed = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_quest\",\"questId\":\"d_battle\"}", null));
+                Assert.IsTrue(string.IsNullOrEmpty(claimed.error), claimed.message);
+                Assert.AreEqual(4, claimed.progress.tickets);
+            }
+            finally
+            {
+                realm.Reset();
+            }
+        }
+
+        [Test]
         public void VillageHousesStandUprightWithTexturedMaterials()
         {
             foreach (var name in new[] { "Cottage", "House", "Townhouse", "Hall", "LongHouse", "Manor" })

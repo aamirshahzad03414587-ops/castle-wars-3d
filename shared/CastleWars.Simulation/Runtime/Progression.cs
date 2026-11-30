@@ -489,6 +489,14 @@ namespace CastleWars.Simulation
             return bonus;
         }
 
+        /// <summary>A duration shortened by a speed research ("training_speed", "march_speed"); never below one second.</summary>
+        public static int Faster(Progress p, string effect, int seconds)
+        {
+            float pct = p == null ? 0f : Percent(p, effect);
+            if (pct <= 0f) return seconds;
+            return Math.Max(1, (int)Math.Round(seconds / (1f + pct / 100f)));
+        }
+
         /// <summary>The research-driven multipliers for one side of a battle.</summary>
         public static BattleModifiers Modifiers(Progress p, bool defendingHome)
         {

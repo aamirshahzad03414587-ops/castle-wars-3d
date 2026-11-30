@@ -45,6 +45,7 @@ namespace CastleWars.Client
         public Action<int> OnPreset;
         public Action OnToggleDay;
         public Action OnCloseDetail;
+        public Action OnKingdom;
 
         private TextMeshProUGUI _lordName;
         private TextMeshProUGUI _lordInfo;
@@ -210,6 +211,7 @@ namespace CastleWars.Client
 
             // Right-hand thumb buttons
             Round(CityRoot.transform, "FIELD", "Props/flag_red", new Vector2(-120f, 400f), 190f, () => OnField?.Invoke());
+            Round(CityRoot.transform, "KINGDOM", "Buildings/building_castle_blue", new Vector2(-120f, 640f), 170f, () => OnKingdom?.Invoke());
             Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
             Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
             Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
