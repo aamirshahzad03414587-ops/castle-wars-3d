@@ -80,7 +80,7 @@ A player installs the APK and plays offline on the phone: rebuild the ruined cit
 
 ## Next milestone
 
-M3 is in (alliances, chat, help, reinforcements, the 1,000-castle state map and the weekly war window, server-authoritative with an offline bot fallback). M4: hosting prep only (Dockerfile, render.yaml, in-game server switch), no cloud resources. After that: raid marches with travel time, rallies, campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
+M3 is in (alliances, chat, help, reinforcements, the 1,000-castle state map and the weekly war window, server-authoritative with an offline bot fallback). M4 is in locally: Dockerfile, render.yaml (free web + free Postgres + optional free Key Value, see docs/HOSTING.md), realm switch in the APK (this phone / online URL with TEST), raids march 3 minutes before the server resolves them, raided bot keeps regrow 1% of their garrison per 15 min. Nothing is hosted yet. After that: return marches, rallies, campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
 
 ## Phase map
 
