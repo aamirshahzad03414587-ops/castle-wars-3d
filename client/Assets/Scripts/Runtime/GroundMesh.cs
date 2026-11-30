@@ -26,6 +26,18 @@ namespace CastleWars.Client
             string key = resource + "#" + ColorUtility.ToHtmlStringRGB(tint);
             if (Mats.TryGetValue(key, out var m) && m != null) return m;
             m = new Material(ArtLibrary.Material("KayKitAtlas")) { name = "Ground " + texture };
+            if (ArtLibrary.Lowpoly)
+            {
+                // t94u: one flat palette, no photo textures (docs/ART.md)
+                var flat = Flat(texture) * Color.Lerp(Color.white, tint, 0.35f);
+                flat.a = 1f;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                m.mainTexture = Texture2D.whiteTexture;
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", flat); else m.color = flat;
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.05f);
+                Mats[key] = m;
+                return m;
+            }
             var tex = Resources.Load<Texture2D>(resource);
             if (tex != null)
             {
@@ -36,6 +48,21 @@ namespace CastleWars.Client
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.08f);
             Mats[key] = m;
             return m;
+        }
+
+        /// <summary>The art bible's ground colours, by the old texture's name.</summary>
+        public static Color Flat(string texture)
+        {
+            string t = texture.ToLowerInvariant();
+            if (t.Contains("grass")) return new Color(0.42f, 0.62f, 0.26f);
+            if (t.Contains("wood")) return new Color(0.52f, 0.34f, 0.19f);
+            if (t.Contains("blocks") || t.Contains("slates")) return new Color(0.62f, 0.60f, 0.56f);
+            if (t.Contains("cobble")) return new Color(0.70f, 0.67f, 0.60f);
+            if (t.Contains("snow")) return new Color(0.93f, 0.96f, 1f);
+            if (t.Contains("sand")) return new Color(0.91f, 0.78f, 0.54f);
+            if (t.Contains("mud")) return new Color(0.45f, 0.35f, 0.24f);
+            if (t.Contains("rock") || t.Contains("trail")) return new Color(0.66f, 0.52f, 0.36f);
+            return new Color(0.6f, 0.55f, 0.48f);
         }
 
         public static Material Grass => Ground("aerial_grass_rock_diff_1k", new Color(0.74f, 1.0f, 0.52f));

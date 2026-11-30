@@ -53,17 +53,17 @@
    "roughness": 0.5
   },
   {
-   "name": "MI_WoodTrim_Wear",
-   "base": "T_WoodTrim_BaseColor",
-   "normal": "T_WoodTrim_Normal",
+   "name": "MI_WoodTrim",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.36,
+    0.22,
+    0.12,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.85
   },
   {
    "name": "MI_Iron",
@@ -93,55 +93,42 @@
   },
   {
    "name": "MI_CastleBlocks",
-   "base": "T_CastleBlocks_BaseColor",
-   "normal": "T_CastleBlocks_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.44,
+    0.42,
+    0.39,
+    1.0
    ],
    "metallic": 0.0,
    "roughness": 0.85
   },
   {
    "name": "MI_Plaster",
-   "base": "T_Plaster_BaseColor",
-   "normal": "T_Plaster_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.86,
+    0.79,
+    0.63,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
-  },
-  {
-   "name": "MI_WoodTrim",
-   "base": "T_WoodTrim_BaseColor",
-   "normal": "T_WoodTrim_Normal",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.85
   },
   {
    "name": "MI_RoundTiles",
-   "base": "T_RoundTiles_BaseColor",
-   "normal": "T_RoundTiles_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.62,
+    0.22,
+    0.12,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.85
   },
   {
    "name": "MI_Interior",
@@ -158,13 +145,13 @@
   },
   {
    "name": "MI_Soil",
-   "base": "T_Soil_BaseColor",
-   "normal": "T_Soil_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.4,
+    0.29,
+    0.18,
+    1.0
    ],
    "metallic": 0.0,
    "roughness": 1.0
@@ -210,13 +197,13 @@
   },
   {
    "name": "MI_CastleSlates",
-   "base": "T_CastleSlates_BaseColor",
-   "normal": "T_CastleSlates_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.58,
+    0.56,
+    0.52,
+    1.0
    ],
    "metallic": 0.0,
    "roughness": 0.85
@@ -249,26 +236,26 @@
   },
   {
    "name": "MI_RockFace",
-   "base": "T_RockFace_BaseColor",
-   "normal": "T_RockFace_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.46,
+    0.43,
+    0.39,
+    1.0
    ],
    "metallic": 0.0,
    "roughness": 0.95
   },
   {
    "name": "MI_Turf",
-   "base": "T_Turf_BaseColor",
-   "normal": "T_Turf_Normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.3,
+    0.48,
+    0.17,
+    1.0
    ],
    "metallic": 0.0,
    "roughness": 1.0
@@ -662,6 +649,110 @@
    ],
    "metallic": 0.0,
    "roughness": 0.95
+  },
+  {
+   "name": "MI_Pine",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.1,
+    0.3,
+    0.12,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Canopy",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.2,
+    0.42,
+    0.12,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_PineDark",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.07,
+    0.22,
+    0.09,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_StumpTop",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.7,
+    0.55,
+    0.34,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_LowGrass",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.3,
+    0.48,
+    0.17,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_Cloud",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.96,
+    0.97,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 1.0
+  },
+  {
+   "name": "MI_Lily",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.16,
+    0.4,
+    0.14,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  {
+   "name": "MI_Canvas",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.86,
+    0.8,
+    0.66,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
   }
  ]
 }

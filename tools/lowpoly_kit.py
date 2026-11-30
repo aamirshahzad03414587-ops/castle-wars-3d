@@ -1,0 +1,245 @@
+# t94u: the one low-poly kit (docs/ART.md). Every piece that used to come from KayKit, the Quaternius village or a Unity
+# primitive is remodelled here with the shared helpers and palette, then swapped in through ArtLibrary.Alias.
+# Executed inside tools/build_estate.py after its BUILDS table; adds 'Low_*' builds.
+
+def GrassM(): return flat_mat('MI_LowGrass', (0.30, 0.48, 0.17), 0.95)
+def PineM(): return flat_mat('MI_Pine', (0.10, 0.30, 0.12), 0.9)
+def PineDarkM(): return flat_mat('MI_PineDark', (0.07, 0.22, 0.09), 0.9)
+def CanopyM(): return flat_mat('MI_Canopy', (0.20, 0.42, 0.12), 0.9)
+def CloudM(): return flat_mat('MI_Cloud', (0.96, 0.97, 1.0), 1.0)
+def LilyM(): return flat_mat('MI_Lily', (0.16, 0.40, 0.14), 0.8)
+def ReedM(): return flat_mat('MI_Reed', (0.36, 0.48, 0.16), 0.9)
+def CanvasM(): return flat_mat('MI_Canvas', (0.86, 0.80, 0.66), 0.9)
+def StumpM(): return flat_mat('MI_StumpTop', (0.70, 0.55, 0.34), 0.9)
+
+def lp_pine(x, y, h, s=1.0, mat=None):
+    cyl(0.16 * s, h * 0.3, x, y, 0, BarkM(), 6, 'pine trunk')
+    m = mat or PineM()
+    for k, (r, z, hh) in enumerate([(1.0, 0.22, 0.45), (0.78, 0.45, 0.4), (0.52, 0.66, 0.34)]):
+        cyl(r * s * h * 0.28, hh * h, x, y, z * h, m, 7, 'pine tier', r2=0.02)
+
+def lp_round_tree(x, y, h, seed=1):
+    cyl(0.18, h * 0.45, x, y, 0, BarkM(), 6, 'tree trunk', r2=0.13)
+    ico(h * 0.3, x, y, h * 0.62, CanopyM(), 1, 1, 0.9, 1, 'canopy', 0.15, seed)
+    ico(h * 0.2, x + h * 0.18, y + h * 0.05, h * 0.5, CanopyM(), 1, 1, 0.9, 1, 'canopy', 0.15, seed + 1)
+
+def low_tree_single(kind):
+    if kind == 'A': lp_pine(0, 0, 4.6)
+    else: lp_round_tree(0, 0, 4.4, 3)
+
+def low_trees(kind, size):
+    rnd = random.Random(hash((kind, size)) & 0xffff)
+    n = {'small': 3, 'medium': 4, 'large': 6}[size]
+    for i in range(n):
+        a = i * 2.39996 + rnd.uniform(-0.3, 0.3); r = 0.0 if i == 0 else 1.2 + 0.55 * math.sqrt(i)
+        x, y = math.cos(a) * r, math.sin(a) * r
+        h = rnd.uniform(3.4, 5.0) * (1.15 if size == 'large' else 1.0)
+        if kind == 'A': lp_pine(x, y, h, 1.0, PineDarkM() if i % 3 == 2 else PineM())
+        else: lp_round_tree(x, y, h * 0.9, i + 7)
+
+def low_stumps():
+    rnd = random.Random(5)
+    for i in range(4):
+        a = i * 1.7; r = 0.4 + i * 0.5
+        x, y = math.cos(a) * r, math.sin(a) * r
+        cyl(0.28, 0.35, x, y, 0, BarkM(), 7, 'stump'); cyl(0.24, 0.03, x, y, 0.35, StumpM(), 7, 'stump top')
+    hcyl(0.2, 2.0, (0.6, -0.8, 0.2), 'x', BarkM(), 7, 'log')
+
+def low_rock(seed, w, h):
+    ico(1.0, 0, 0, h * 0.35, RockM(), w, w * 0.85, h, 1, 'rock', 0.22, seed)
+
+def low_hill(seed, n, h):
+    rnd = random.Random(seed)
+    for i in range(n):
+        x, y = (rnd.uniform(-1.6, 1.6), rnd.uniform(-1.6, 1.6)) if i > 0 else (0, 0)
+        r = 2.3 if i == 0 else rnd.uniform(1.3, 1.8)
+        hh = h * 3.0 * (1.0 if i == 0 else 0.7)
+        cyl(r, hh * 0.55, x, y, 0, GrassM(), 8, 'hill', r2=r * 0.75)
+        cyl(r * 0.75, hh * 0.45, x, y, hh * 0.55, GrassM(), 8, 'hill top', r2=r * 0.25)
+
+def low_mountain(seed, h):
+    rnd = random.Random(seed)
+    cyl(4.0, h, 0, 0, 0, RockM(), 7, 'mountain', r2=0.3)
+    cyl(1.55, h * 0.3, 0, 0, h * 0.7, SnowM(), 7, 'snow cap', r2=0.25)
+    cyl(2.4, h * 0.5, 2.2, 1.0, 0, RockM(), 6, 'shoulder', r2=0.2)
+    cyl(2.0, h * 0.42, -2.0, -1.3, 0, BarkM() if False else RockM(), 6, 'shoulder', r2=0.2)
+
+def low_cloud(big):
+    parts = [(0, 0, 0, 1.6), (1.4, 0.2, -0.2, 1.1), (-1.4, -0.1, -0.25, 1.15)] + ([(0.6, 0.6, 0.5, 1.0), (2.4, 0, -0.5, 0.75)] if big else [])
+    for i, (x, y, z, r) in enumerate(parts): ico(r, x, y, z, CloudM(), 1, 0.8, 0.7, 1, 'cloud', 0.1, i)
+
+def low_waterlily(big):
+    s = 1.3 if big else 1.0
+    for i, (x, y) in enumerate([(0, 0), (0.5, 0.3), (-0.4, 0.35)]):
+        cyl(0.32 * s, 0.03, x * s, y * s, 0, LilyM(), 8, 'lily pad')
+    ico(0.1 * s, 0.05, 0, 0.06, ClothCream(), 1, 1, 0.7, 1, 'lily bloom')
+
+def low_reeds(n, h):
+    rnd = random.Random(n)
+    for i in range(n):
+        x, y = rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5)
+        beam((x, y, 0), (x + rnd.uniform(-0.1, 0.1), y, h * rnd.uniform(0.7, 1.0)), 0.05, ReedM(), 'reed')
+        if i % 2 == 0: box(0.09, 0.09, 0.3, x, y, h * 0.75, Wood(), 'cattail')
+
+def low_crate(w, d, h, open_=False):
+    box(w, d, h, 0, 0, 0, Wood(), 'crate')
+    for sx in (-1, 1): box(0.06, d + 0.03, h + 0.02, sx * (w / 2 - 0.03), 0, 0, Blocks() if False else Wood(), 'crate edge')
+    box(w + 0.02, d + 0.02, 0.06, 0, 0, h * 0.5, Iron(), 'crate band')
+    if open_: box(w * 0.9, d * 0.9, 0.04, 0, 0, h - 0.04, Sack(), 'crate fill')
+
+def low_flag(mat):
+    beam((0, 0, 0), (0, 0, 2.8), 0.08, Wood(), 'flag pole')
+    ico(0.08, 0, 0, 2.85, Gold(), 1, 1, 1, 1, 'finial')
+    c = box(0.05, 1.4, 0.9, 0, 0, 0, mat, 'flag')
+    transform(c, Matrix.Translation((0, 0.72, 1.75)))
+    spin('Spin_Flag_1', (0, 0, 2.6), [c])
+
+def low_ladder():
+    for x in (-0.3, 0.3): box(0.08, 0.08, 3.0, x, 0, 0, Wood(), 'ladder rail')
+    for k in range(7): box(0.6, 0.06, 0.06, 0, 0, 0.3 + k * 0.4, Wood(), 'rung')
+
+def low_pallet():
+    for k in range(5): box(1.2, 0.18, 0.05, 0, -0.5 + k * 0.25, 0.25, Wood(), 'slat')
+    for y in (-0.5, 0, 0.5): box(1.2, 0.12, 0.22, 0, y, 0, Wood(), 'runner')
+
+def low_lumber():
+    for i in range(3):
+        for j in range(3 - i):
+            hcyl(0.22, 2.6, (0, (j - (2 - i) / 2) * 0.46, 0.22 + i * 0.4), 'x', BarkM(), 7, 'log')
+
+def low_stones():
+    rnd = random.Random(11)
+    for i in range(6):
+        box(rnd.uniform(0.5, 0.75), rnd.uniform(0.4, 0.6), 0.4, (i % 3 - 1) * 0.7, (i // 3) * 0.6 - 0.3, (0.4 if i == 4 else 0), Slate(), 'cut stone')
+
+def low_sack(): ico(0.4, 0, 0, 0.3, Sack(), 1, 0.8, 0.8, 1, 'sack', 0.08, 3)
+
+def low_tent():
+    gable(2.6, 3.0, 2.2, 0, 0, 0, CanvasM(), 0.05, 'tent')
+    beam((0, -1.6, 0), (0, -1.6, 2.4), 0.08, Wood(), 'tent pole'); beam((0, 1.6, 0), (0, 1.6, 2.4), 0.08, Wood(), 'tent pole')
+    box(0.9, 0.06, 1.4, 0, -1.53, 0, Dark(), 'tent door')
+
+def low_weaponrack():
+    box(1.6, 0.12, 0.12, 0, 0, 0.9, Wood(), 'rack bar'); box(1.6, 0.4, 0.1, 0, 0, 0, Wood(), 'rack foot')
+    for x in (-0.75, 0.75): box(0.1, 0.1, 1.2, x, 0, 0, Wood(), 'rack post')
+    for k in range(4):
+        beam((-0.5 + k * 0.33, 0.1, 0.05), (-0.5 + k * 0.33, 0.12, 1.7), 0.04, Wood(), 'spear shaft')
+        cyl(0.05, 0.22, -0.5 + k * 0.33, 0.12, 1.7, Iron(), 6, 'spear head', r2=0.0)
+
+def low_wheelbarrow():
+    box(0.8, 1.0, 0.4, 0, 0.1, 0.35, Wood(), 'barrow tub')
+    hcyl(0.25, 0.08, (0, -0.55, 0.25), 'x', Wood(), 8, 'barrow wheel')
+    for x in (-0.3, 0.3): beam((x, 0.5, 0.5), (x, 1.2, 0.55), 0.06, Wood(), 'handle'); box(0.06, 0.06, 0.4, x, 0.5, 0, Wood(), 'barrow leg')
+
+def low_bucket(arrows):
+    cyl(0.25, 0.4, 0, 0, 0, Wood(), 8, 'bucket', r2=0.28); cyl(0.29, 0.05, 0, 0, 0.32, Iron(), 8, 'bucket hoop')
+    if arrows:
+        for k in range(6):
+            a = k * 1.05; beam((math.cos(a) * 0.1, math.sin(a) * 0.1, 0.1), (math.cos(a) * 0.16, math.sin(a) * 0.16, 0.9), 0.025, Wood(), 'arrow')
+            box(0.03, 0.1, 0.12, math.cos(a) * 0.16, math.sin(a) * 0.16, 0.82, ClothCream(), 'fletch')
+    else: cyl(0.23, 0.02, 0, 0, 0.3, Water(), 8, 'bucket water')
+
+def low_target(): target(0, 0, 0.0, 0.6)
+
+def low_haycart():
+    box(1.6, 2.6, 0.2, 0, 0, 0.7, Wood(), 'cart bed')
+    for sx in (-1, 1): box(0.1, 2.6, 0.4, sx * 0.8, 0, 0.9, Wood(), 'cart side')
+    ico(1.0, 0, 0, 1.15, Straw(), 0.8, 1.25, 0.6, 1, 'hay', 0.1, 4)
+    for sx in (-1, 1): hcyl(0.45, 0.1, (sx * 0.9, -0.4, 0.45), 'x', Wood(), 10, 'cart wheel')
+    beam((0, 1.3, 0.75), (0, 2.6, 0.5), 0.1, Wood(), 'cart shaft')
+
+def low_ruin():
+    box(5.0, 4.0, 0.5, 0, 0, 0, Blocks(), 'ruin base')
+    box(5.0, 0.5, 2.2, 0, -1.75, 0.5, Slate(), 'ruin wall'); box(0.5, 2.5, 1.4, -2.25, -0.25, 0.5, Slate(), 'ruin wall')
+    box(1.8, 0.5, 1.2, 1.6, 1.75, 0.5, Slate(), 'ruin wall')
+    for i in range(5): box(0.5, 0.4, 0.35, -1 + i * 0.6, 0.6 + (i % 2) * 0.4, 0.5, Blocks(), 'rubble')
+    beam((-1.5, -1.5, 2.6), (1.2, 1.2, 0.5), 0.2, Wood(), 'fallen beam')
+
+def low_field():
+    box(6.0, 6.0, 0.15, 0, 0, 0, Soil(), 'field soil')
+    for k in range(6): box(5.6, 0.45, 0.45, 0, -2.5 + k, 0.15, Wheat(), 'wheat row')
+
+def low_stage(level):
+    """A building plot: a staked timber outline (A), plus walls going up (B) and scaffolding (C)."""
+    box(6.0, 6.0, 0.25, 0, 0, 0, Soil(), 'plot soil')
+    for x, y in [(-2.8, -2.8), (2.8, -2.8), (2.8, 2.8), (-2.8, 2.8)]: box(0.2, 0.2, 0.9, x, y, 0, Wood(), 'stake')
+    fence([(-2.8, -2.8), (2.8, -2.8), (2.8, 2.8), (-2.8, 2.8), (-2.8, -2.8)], 0.6)
+    if level >= 1:
+        box(4.6, 0.5, 1.6, 0, -2.0, 0.25, Slate(), 'rising wall'); box(0.5, 4.0, 1.1, -2.05, 0.2, 0.25, Slate(), 'rising wall')
+        crates(1.0, 1.2, 3, 4, 0.6)
+    if level >= 2:
+        for x in (-2.4, 0, 2.4):
+            for y in (-2.4, 2.4): beam((x, y, 0.25), (x, y, 4.0), 0.14, Wood(), 'scaffold pole')
+        for z in (1.6, 3.2): box(5.2, 0.8, 0.08, 0, -2.4, z, Wood(), 'scaffold deck'); box(5.2, 0.8, 0.08, 0, 2.4, z, Wood(), 'scaffold deck')
+        low_ladder_at = box(0.5, 0.06, 0.06, 2.6, -2.4, 0.3, Wood(), 'rung')
+
+def low_scaffold(): low_stage(2)
+
+def low_fence_wood(): fence([(0, -1.5), (0, 1.5)], 1.1)
+
+def low_fence_stone():
+    box(0.5, 3.0, 0.8, 0, 0, 0, Slate(), 'drystone wall')
+    box(0.6, 3.0, 0.15, 0, 0, 0.8, Blocks(), 'wall cap')
+
+def low_cannonball(): ico(0.4, 0, 0, 0.4, RockM(), 1, 1, 1, 1, 'shot', 0.05, 2)
+
+def low_home(kind):
+    if kind == 'A': timber_house(4.0, 4.0, 2.6)
+    else:
+        timber_house(4.4, 5.0, 3.2)
+        box(0.7, 0.7, 2.2, 1.2, 1.4, 4.6, Blocks(), 'chimney')
+
+def low_cottage():
+    timber_house(4.6, 4.4, 2.8)
+    box(0.7, 0.7, 2.0, -1.2, 1.2, 4.2, Blocks(), 'chimney')
+
+def low_house():
+    timber_house(6.0, 6.0, 4.6)
+    box(0.8, 0.8, 2.6, 1.8, 1.6, 6.6, Blocks(), 'chimney')
+    for t in (-2.0, 0, 2.0): window(t, -3.05, 3.6, 'y-', 0.7, 1.0)
+
+def low_townhouse():
+    timber_house(6.0, 7.0, 6.0)
+    box(6.6, 7.6, 0.25, 0, 0, 3.6, Wood(), 'jetty floor')
+    box(0.8, 0.8, 2.6, -1.8, 2.0, 8.4, Blocks(), 'chimney')
+    for t in (-2.0, 0, 2.0): window(t, -3.55, 4.6, 'y-', 0.7, 1.1)
+
+def low_longhouse():
+    timber_house(6.0, 11.0, 3.6)
+    box(0.8, 0.8, 2.4, 0, 3.5, 6.2, Blocks(), 'chimney')
+
+def low_hall():
+    timber_house(8.0, 9.0, 6.0)
+    box(1.0, 1.0, 3.0, 2.6, 2.4, 9.0, Blocks(), 'chimney')
+    for t in (-2.6, 0, 2.6): window(t, -4.55, 4.4, 'y-', 0.8, 1.3)
+
+def low_tower():
+    box(4.0, 4.0, 0.6, 0, 0, 0, Blocks(), 'tower plinth'); box(3.4, 3.4, 9.0, 0, 0, 0.6, Slate(), 'tower')
+    merlons_rect(3.6, 3.6, 9.6)
+    for f in ('y-', 'x+'): slit(0, -1.75, 5.0, f) if f == 'y-' else slit(1.75, 0, 5.0, f)
+    arch_door(0, -1.75, 0.6, 1.2, 2.2)
+
+BUILDS.update({
+    'Low_TreeSingleA': lambda: low_tree_single('A'), 'Low_TreeSingleB': lambda: low_tree_single('B'),
+    'Low_TreesA_small': lambda: low_trees('A', 'small'), 'Low_TreesA_medium': lambda: low_trees('A', 'medium'), 'Low_TreesA_large': lambda: low_trees('A', 'large'),
+    'Low_TreesB_small': lambda: low_trees('B', 'small'), 'Low_TreesB_medium': lambda: low_trees('B', 'medium'), 'Low_TreesB_large': lambda: low_trees('B', 'large'),
+    'Low_Stumps': low_stumps,
+    'Low_RockA': lambda: low_rock(1, 1.0, 0.45), 'Low_RockB': lambda: low_rock(2, 0.9, 0.8), 'Low_RockC': lambda: low_rock(3, 1.1, 1.0),
+    'Low_RockD': lambda: low_rock(4, 0.9, 0.9), 'Low_RockE': lambda: low_rock(5, 1.4, 0.8),
+    'Low_HillA': lambda: low_hill(1, 1, 0.45), 'Low_HillB': lambda: low_hill(2, 1, 0.6), 'Low_HillC': lambda: low_hill(3, 1, 0.8),
+    'Low_HillsA': lambda: low_hill(4, 3, 0.75), 'Low_HillsB': lambda: low_hill(5, 3, 0.45), 'Low_HillsC': lambda: low_hill(6, 3, 0.6),
+    'Low_MountainA': lambda: low_mountain(1, 7.0), 'Low_MountainB': lambda: low_mountain(2, 9.0), 'Low_MountainC': lambda: low_mountain(3, 8.0),
+    'Low_CloudBig': lambda: low_cloud(True), 'Low_CloudSmall': lambda: low_cloud(False),
+    'Low_LilyA': lambda: low_waterlily(False), 'Low_LilyB': lambda: low_waterlily(True),
+    'Low_ReedsA': lambda: low_reeds(5, 1.2), 'Low_ReedsB': lambda: low_reeds(4, 1.6), 'Low_ReedsC': lambda: low_reeds(7, 1.5),
+    'Low_Barrel': lambda: barrel(0, 0, 0, 0.42, 1.0), 'Low_BucketArrows': lambda: low_bucket(True), 'Low_BucketWater': lambda: low_bucket(False),
+    'Low_Crate': lambda: low_crate(0.9, 0.9, 0.9), 'Low_CrateSmall': lambda: low_crate(0.6, 0.6, 0.6), 'Low_CrateLong': lambda: low_crate(1.8, 0.9, 0.7),
+    'Low_CrateOpen': lambda: low_crate(1.5, 0.9, 0.9, True),
+    'Low_FlagBlue': lambda: low_flag(ClothBlue()), 'Low_FlagRed': lambda: low_flag(ClothRed()), 'Low_FlagGreen': lambda: low_flag(ClothGreen()), 'Low_FlagYellow': lambda: low_flag(Bloom()),
+    'Low_Ladder': low_ladder, 'Low_Pallet': low_pallet, 'Low_Lumber': low_lumber, 'Low_Stones': low_stones, 'Low_Sack': low_sack, 'Low_Tent': low_tent,
+    'Low_WeaponRack': low_weaponrack, 'Low_Wheelbarrow': low_wheelbarrow, 'Low_Target': low_target, 'Low_HayCart': low_haycart,
+    'Low_Ruin': low_ruin, 'Low_Field': low_field, 'Low_StageA': lambda: low_stage(0), 'Low_StageB': lambda: low_stage(1), 'Low_StageC': lambda: low_stage(2),
+    'Low_Scaffold': low_scaffold, 'Low_FenceWood': low_fence_wood, 'Low_FenceStone': low_fence_stone, 'Low_Shot': low_cannonball,
+    'Low_HomeA': lambda: low_home('A'), 'Low_HomeB': lambda: low_home('B'), 'Low_Tower': low_tower,
+    'Low_Cottage': low_cottage, 'Low_House': low_house, 'Low_Townhouse': low_townhouse, 'Low_LongHouse': low_longhouse, 'Low_Hall': low_hall,
+})

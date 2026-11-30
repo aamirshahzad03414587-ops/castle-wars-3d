@@ -21,7 +21,23 @@ def image(path, name, non_color=False):
         if non_color: img.colorspace_settings.name = 'Non-Color'
     return img
 
+# t94u art bible (docs/ART.md): one flat-shaded low-poly style with one palette and no photo textures.
+LOWPOLY = os.environ.get('CW_LOWPOLY', '1') == '1'
+PALETTE = {  # material name -> flat colour (the same space as flat_mat's other tints)
+    'MI_CastleSlates': (0.58, 0.56, 0.52), 'MI_CastleBlocks': (0.44, 0.42, 0.39), 'MI_RoundTiles': (0.62, 0.22, 0.12),
+    'MI_WoodTrim': (0.36, 0.22, 0.12), 'MI_WoodTrim_Wear': (0.36, 0.22, 0.12), 'MI_Plaster': (0.86, 0.79, 0.63),
+    'MI_RockFace': (0.46, 0.43, 0.39), 'MI_Soil': (0.40, 0.29, 0.18), 'MI_Turf': (0.30, 0.48, 0.17),
+}
+def palette_for(name):
+    if name in PALETTE: return PALETTE[name]
+    low = name.lower()
+    for key, rgb in (('tile', PALETTE['MI_RoundTiles']), ('roof', PALETTE['MI_RoundTiles']), ('wood', PALETTE['MI_WoodTrim']), ('plank', PALETTE['MI_WoodTrim']),
+                     ('plaster', PALETTE['MI_Plaster']), ('brick', PALETTE['MI_CastleBlocks']), ('stone', PALETTE['MI_CastleSlates']), ('rock', PALETTE['MI_RockFace'])):
+        if key in low: return rgb
+    return (0.6, 0.55, 0.48)
+
 def stone_mat(name, base, normal, rough=0.85, tint=None):
+    if LOWPOLY: return flat_mat(name, palette_for(name), rough)
     if name in MATS: return MATS[name]
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; b = nt.nodes['Principled BSDF']
@@ -42,6 +58,7 @@ def flat_mat(name, rgb, rough=0.8):
 
 def kit_mat(piece, matname):
     """The MegaKit's own textured material (e.g. MI_RoundTiles), taken from one of its glTF pieces."""
+    if LOWPOLY: return flat_mat(matname, palette_for(matname), 0.85)
     if matname in MATS: return MATS[matname]
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=K + piece + '.gltf')
@@ -89,9 +106,14 @@ def box(sx, sy, sz, x, y, z, mat, name='box'):
     """Axis box, centred on x,y with its base at z."""
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts: v.co = Vector((v.co.x * sx + x, v.co.y * sy + y, (v.co.z + 0.5) * sz + z))
+    if LOWPOLY:
+        # clean bevels: one chamfer on every edge, sized to the box so thin boards stay thin
+        off = min(0.06, 0.18 * min(abs(sx), abs(sy), abs(sz)))
+        if off > 0.004: bmesh.ops.bevel(bm, geom=list(bm.edges), offset=off, segments=1, affect='EDGES', profile=0.5)
     return obj_from_bm(bm, name, mat)
 
 def cyl(r, h, x, y, z, mat, seg=20, name='cyl', r2=None):
+    if LOWPOLY: seg = max(6, int(round(seg * 0.5)))  # low-poly facets
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=h)
     for v in bm.verts: v.co = Vector((v.co.x + x, v.co.y + y, v.co.z + h / 2 + z))
@@ -99,7 +121,7 @@ def cyl(r, h, x, y, z, mat, seg=20, name='cyl', r2=None):
     return o
 
 def cone(r, h, x, y, z):
-    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=r, radius2=0.02, depth=h)
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=10 if LOWPOLY else 20, radius1=r, radius2=0.02, depth=h)
     for v in bm.verts: v.co = Vector((v.co.x + x, v.co.y + y, v.co.z + h / 2 + z))
     o = obj_from_bm(bm, 'roof', Tiles(), 'cyl')
     # roof tiles run down the slope: scale UVs so a tile course is ~0.5 m

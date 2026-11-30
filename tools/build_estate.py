@@ -291,6 +291,7 @@ def smithy():
     cyl(0.45, 0.7, 4.4, -1.4, 0, Wood(), 12, 'quench tub'); cyl(0.4, 0.05, 4.4, -1.4, 0.66, Water(), 12, 'quench water')
 
 def ico(r, x, y, z, mat, sx=1.0, sy=1.0, sz=1.0, sub=2, name='ico', jitter=0.0, seed=0):
+    if LOWPOLY: sub = min(sub, 1)  # faceted
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
     rnd = random.Random(seed)
     for v in bm.verts:
@@ -1232,6 +1233,8 @@ BUILDS = {
     'Map_DeadTree': map_dead_tree, 'Map_MudPool': map_mud_pool, 'Map_StiltHut': map_stilt_hut,
     'Map_JungleTree': map_jungle_tree, 'Map_JungleTree2': lambda: map_jungle_tree(2), 'Map_Ferns': map_ferns, 'Map_JungleRuin': map_jungle_ruin,
 }
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lowpoly_kit.py')).read())  # t94u low-poly kit
 
 def finish_estate(name):
     objs = list(PARTS)
