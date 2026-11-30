@@ -57,6 +57,8 @@ namespace CastleWars.Client
         public Action OnKingdom;
         public Action OnAlliance;
         public Action OnWorld;
+        public Action OnShop;
+        public Action OnChat;
 
         private TextMeshProUGUI _lordName;
         private TextMeshProUGUI _lordInfo;
@@ -250,6 +252,8 @@ namespace CastleWars.Client
             Round(CityRoot.transform, "KINGDOM", "Castle/Castle_Keep", new Vector2(-120f, 640f), 170f, () => OnKingdom?.Invoke());
             Round(CityRoot.transform, "ALLIANCE", "Props/flag_blue", new Vector2(-330f, 330f), 150f, () => OnAlliance?.Invoke());
             Round(CityRoot.transform, "STATE", "Castle/Castle_Tower", new Vector2(-330f, 540f), 150f, () => OnWorld?.Invoke());
+            Round(CityRoot.transform, "SHOP", "Props/tent", new Vector2(-120f, 860f), 150f, () => OnShop?.Invoke());
+            Round(CityRoot.transform, "CHAT", "Props/flag_yellow", new Vector2(-330f, 750f), 150f, () => OnChat?.Invoke());
             Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
             Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
             Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
@@ -376,7 +380,7 @@ namespace CastleWars.Client
                 float amount = 0f, cap = 0f, rate = 0f;
                 if (city.resources != null) foreach (var r in city.resources) if (r.id == pair.Key) amount = r.amount;
                 if (city.storage != null) foreach (var s in city.storage) if (s.id == pair.Key) { cap = s.cap; rate = s.perHour; }
-                pair.Value.text = Format(Mathf.FloorToInt(amount)) + (cap > 0f && pair.Key != "tickets" ? "<size=62%><color=#A89F8C>/" + Format(Mathf.FloorToInt(cap)) + "</color></size>" : "");
+                pair.Value.text = Format(Mathf.FloorToInt(amount)) + (cap > 0f && pair.Key != "tickets" && pair.Key != "gold" ? "<size=62%><color=#A89F8C>/" + Format(Mathf.FloorToInt(cap)) + "</color></size>" : "");
                 var rt = _rates[pair.Key];
                 if (Mathf.Abs(rate) < 0.01f) rt.text = "";
                 else

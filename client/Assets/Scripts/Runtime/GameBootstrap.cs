@@ -25,6 +25,9 @@ namespace CastleWars.Client
         public CitizenPool Citizens { get; private set; }
         public KingdomPanel Kingdom { get; private set; }
         public AlliancePanel Alliance { get; private set; }
+        public ShopPanel Shop { get; private set; }
+        public ChatPanel Chat { get; private set; }
+        public QuestTracker Tracker { get; private set; }
         public WorldMapPresenter WorldMap { get; private set; }
         public CityPayloadDto City => _city;
         public bool Busy => _refreshing || _pending > 0;
@@ -100,6 +103,18 @@ namespace CastleWars.Client
             Alliance.Status = message => Hud.ShowStatus(message);
             Alliance.Changed = Refresh;
             Hud.OnAlliance += () => Alliance.Open();
+            Shop = ShopPanel.Create(Hud.SafeRoot, Api);
+            Shop.Status = message => Hud.ShowStatus(message);
+            Shop.Changed = Refresh;
+            Hud.OnShop += () => Shop.Open();
+            Chat = ChatPanel.Create(Hud.SafeRoot, Api);
+            Chat.Status = message => Hud.ShowStatus(message);
+            Chat.Changed = () => Tracker?.Refresh(true);
+            Hud.OnChat += () => Chat.Open();
+            Tracker = QuestTracker.Create(Hud.CityRoot.transform, Api);
+            Tracker.Status = message => Hud.ShowStatus(message);
+            Tracker.Changed = Refresh;
+            Tracker.OpenDetails = () => Kingdom.Open(Tracker.Current != null && Tracker.Current.finished ? "QUESTS" : "CAMPAIGN");
             WorldMap = gameObject.AddComponent<WorldMapPresenter>();
             WorldMap.Bind(Api, Cam, Hud, Alliance);
             Alliance.OpenMap = view => WorldMap.Open(view);
@@ -325,6 +340,7 @@ namespace CastleWars.Client
             {
                 _refreshing = false;
                 ApplyCity(city);
+                Tracker?.Refresh();
             }, message =>
             {
                 _refreshing = false;
