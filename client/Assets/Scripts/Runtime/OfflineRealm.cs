@@ -693,6 +693,15 @@ namespace CastleWars.Client
                 long sec = (long)span.TotalSeconds;
                 _save.world.lastBotTick -= sec;
                 _save.world.war.lastBotTick -= sec;
+                // gather columns and worked-out sites run on absolute times too
+                if (_save.world.gathers != null)
+                    foreach (var g in _save.world.gathers)
+                    {
+                        g.departsAt -= sec; g.arrivesAt -= sec;
+                        if (g.gatherEndsAt > 0) g.gatherEndsAt -= sec;
+                        if (g.returnsAt > 0) g.returnsAt -= sec;
+                    }
+                if (_save.world.nodes != null) foreach (var n in _save.world.nodes) if (n.respawnAt > 0) n.respawnAt -= sec;
             }
             Persist();
         }

@@ -245,6 +245,56 @@ namespace CastleWars.Client.Tests
             }
         }
 
+        [Test]
+        public void OfflineRealmGathersFromAMapSiteOnAFullStateMap()
+        {
+            var realm = new OfflineRealm();
+            realm.Reset();
+            try
+            {
+                realm.Handle("POST", "/api/auth/guest", "{\"deviceId\":\"g\",\"displayName\":\"Gatherer\"}", null);
+                var first = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.Greater(first.castleCount, 900, "the state map is full of lords");
+                Assert.AreEqual(0, first.you.keepLevel, "a new lord starts at level 0");
+                Assert.IsTrue(first.you.shielded, "under the beginner shield");
+                Assert.Greater(first.nodes.Count, 20);
+                CollectionAssert.IsSubsetOf(new[] { "food", "lumber", "stone", "ore" }, first.nodes.Select(n => n.kind).Distinct().ToArray());
+                Assert.AreEqual(0, first.home.Sum(t => t.count), "no troops are handed out");
+
+                RepairKeep(realm, true);
+                var placed = JsonUtility.FromJson<MutationDto>(realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", "g-barracks-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(placed.error), placed.message);
+                realm.FastForward(TimeSpan.FromHours(1));
+                var trained = JsonUtility.FromJson<FieldDto>(realm.Handle("POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":4,\"tier\":1}", null));
+                Assert.IsTrue(string.IsNullOrEmpty(trained.error), trained.message);
+                Assert.AreEqual(1, trained.training.Length, "the company drills before it can march");
+                realm.FastForward(TimeSpan.FromMinutes(2));
+
+                var w = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.AreEqual(4, w.home.Sum(t => t.count));
+                var site = w.nodes.First(n => n.kind == "lumber" && !n.occupied);
+                var sent = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", JsonUtility.ToJson(new WorldRequest { action = "gather", targetId = site.id, troops = w.home }), "g-march-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(sent.error), sent.message);
+                Assert.AreEqual(1, sent.world.gathers.Count);
+                Assert.AreEqual(0, sent.world.home.Sum(t => t.count));
+                int carry = sent.world.gathers[0].capacity;
+                Assert.Greater(carry, 0);
+                float lumber = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null)).resources.First(r => r.id == "lumber").amount;
+
+                realm.FastForward(TimeSpan.FromHours(3));
+                var back = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.AreEqual(0, back.gathers.Count);
+                Assert.AreEqual(4, back.home.Sum(t => t.count));
+                Assert.AreEqual(site.amount - carry, back.nodes.First(n => n.id == site.id).amount);
+                float after = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null)).resources.First(r => r.id == "lumber").amount;
+                Assert.GreaterOrEqual(after, lumber + carry, "the cargo is in the stores");
+            }
+            finally
+            {
+                realm.Reset();
+            }
+        }
+
         /// <summary>The real opening: repair the level-0 keep through the upgrade route, let the masons finish, optionally swear the oath.</summary>
         private static void RepairKeep(OfflineRealm realm, bool oath)
         {

@@ -16,6 +16,8 @@ namespace CastleWars.Client
     /// sized by keep level, flags for you / allies / others) on a hex meadow, and across the border river the paired
     /// state's war targets under red flags. Data comes from the /api/world view; tapping a castle selects it and the
     /// bottom card offers REINFORCE (ally) or ATTACK (war target, only while the weekly window is open).
+    /// Resource sites (farmland, forest, quarry, ore vein; real kit models) stand between the keeps; tapping one offers
+    /// GATHER, and every gather column is drawn on the road out, at the site, and on the road home with its cargo.
     /// </summary>
     public sealed class WorldMapPresenter : MonoBehaviour
     {
@@ -46,6 +48,10 @@ namespace CastleWars.Client
         private string _signature = "";
         private readonly Dictionary<string, Vector3> _spots = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, CastleView> _castles = new Dictionary<string, CastleView>();
+        private readonly Dictionary<string, NodeView> _nodes = new Dictionary<string, NodeView>();
+        private readonly Dictionary<string, Vector3> _nodeSpots = new Dictionary<string, Vector3>();
+        private TextMeshProUGUI _marches;
+        private float _nextPoll;
         private Vector3 _outward = Vector3.forward;
         private float _riverAt = 60f;
         private GameObject _ring;
@@ -105,7 +111,8 @@ namespace CastleWars.Client
             Columns();
             _head.text = "<color=#EEC261>" + view.stateName + "</color>   " + view.castleCount.ToString("N0", CultureInfo.InvariantCulture) + " / " + view.cap.ToString("N0", CultureInfo.InvariantCulture) + " castles"
                 + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
-            Select(string.IsNullOrEmpty(SelectedId) || !_castles.ContainsKey(SelectedId) ? view.you.id : SelectedId);
+            Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
+            Marches();
         }
 
         // ---------------- raid columns ----------------
@@ -122,7 +129,8 @@ namespace CastleWars.Client
         {
             var v = View;
             _clockOffset = DateTimeOffset.TryParse(v.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var sn) ? sn.ToUnixTimeSeconds() - DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
-            var sig = string.Join(";", v.war.marching.Select(m => m.id));
+            long nowS = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
+            var sig = string.Join(";", v.war.marching.Select(m => m.id)) + "|" + string.Join(";", v.gathers.Select(g => g.id + g.phase));
             if (sig == _columnSig && _columnRoot != null) return;
             _columnSig = sig;
             if (_columnRoot != null) Destroy(_columnRoot.gameObject);
@@ -149,6 +157,37 @@ namespace CastleWars.Client
                 Label(col.Root, m.count + " → " + m.targetName, new Color(0.6f, 0.8f, 1f), 5f);
                 _columns.Add(col);
             }
+            foreach (var g in v.gathers)
+            {
+                if (!_nodeSpots.TryGetValue(g.nodeId, out var site)) site = Origin + new Vector3(g.x - v.you.x, 0f, g.y - v.you.y) * Spacing;
+                var home = Spot(v.you.id);
+                bool back = g.phase == "returning";
+                bool working = g.phase == "gathering";
+                var col = new Column
+                {
+                    Root = new GameObject("Gather column " + g.id).transform,
+                    From = back ? site : home, To = back ? home : site,
+                    Departs = back ? g.gatherEndsAt : g.departsAt, Arrives = back ? g.returnsAt : (working ? 0 : g.arrivesAt)
+                };
+                col.Root.SetParent(_columnRoot, false);
+                var dir = col.To - col.From; dir.y = 0f;
+                col.Root.rotation = Quaternion.LookRotation(dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward);
+                int shown = Mathf.Clamp(g.count / 4, 2, 6);
+                var stacks = g.troops.Where(t => t.count > 0).ToList();
+                for (int i = 0; i < shown && stacks.Count > 0; i++)
+                {
+                    var role = FieldPresenter.RoleFor(stacks[i % stacks.Count].unitId);
+                    var local = working ? Quaternion.Euler(0f, i * (360f / shown), 0f) * new Vector3(0f, 0f, 4.2f) : new Vector3(((i % 2) - 0.5f) * 1.6f, 0f, -(i / 2) * 2.2f);
+                    var rig = CharacterRig.Create(role, col.Root, local, 1.55f * 1.4f, i);
+                    rig.transform.localRotation = Quaternion.Euler(0f, (working ? i * (360f / shown) + 180f : 0f) + (rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f), 0f);
+                    rig.Play(working ? "PickUp" : "Walking_A", 0f, 1f, (i * 0.17f) % 1f);
+                }
+                if (back) ArtLibrary.Spawn(g.kind == "lumber" ? "Props/resource_lumber" : g.kind == "food" ? "Props/sack" : "Props/resource_stone", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.7f, 0f);
+                else if (!working) ArtLibrary.Spawn("Props/flag_blue", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.6f, 0f);
+                string label = working ? "gathering " + g.cargo + " " + g.kind : back ? "↩ " + g.cargo + " " + g.kind : g.count + " → " + WorldDesk.NodeLabel(g.kind, g.level);
+                Label(col.Root, label, new Color(0.75f, 0.95f, 0.6f), 5.5f);
+                _columns.Add(col);
+            }
             PlaceColumns();
         }
 
@@ -157,6 +196,7 @@ namespace CastleWars.Client
             double now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + _clockOffset;
             foreach (var c in _columns)
             {
+                if (c.Arrives == 0) { c.Root.position = c.To; continue; } // a column at work stands on its site
                 float t = c.Arrives > c.Departs ? Mathf.Clamp01((float)((now - c.Departs) / (c.Arrives - c.Departs))) : 1f;
                 c.Root.position = Vector3.Lerp(c.From, c.To, Mathf.Lerp(0.08f, 0.92f, t));
             }
@@ -165,12 +205,12 @@ namespace CastleWars.Client
         /// <summary>Capture hook: put the columns where they would be at a given fraction of the march.</summary>
         public void ColumnsAt(float fraction)
         {
-            foreach (var c in _columns) c.Root.position = Vector3.Lerp(c.From, c.To, Mathf.Lerp(0.08f, 0.92f, fraction));
+            foreach (var c in _columns) c.Root.position = c.Arrives == 0 ? c.To : Vector3.Lerp(c.From, c.To, Mathf.Lerp(0.08f, 0.92f, fraction));
             _frozen = true;
         }
         private bool _frozen;
 
-        public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : Origin;
+        public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : _nodeSpots.TryGetValue(id ?? "", out var n) ? n : Origin;
 
         public void FocusCastle(string id, float distance = 70f)
         {
@@ -184,12 +224,13 @@ namespace CastleWars.Client
         {
             var v = View;
             var you = v.you;
-            var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")));
+            var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")))
+                + "|" + string.Join(";", v.nodes.Select(n => n.id + (n.amount * 4 / Math.Max(1, n.max)) + (n.occupied ? "o" : "") + (n.respawnIn > 0 ? "r" : "")));
             if (sig == _signature) return;
             _signature = sig;
             if (_board != null) Destroy(_board.gameObject);
             if (_sites != null) Destroy(_sites.gameObject);
-            _spots.Clear(); _castles.Clear();
+            _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear();
             _board = new GameObject("State map board").transform;
             _sites = new GameObject("State map castles").transform;
 
@@ -205,6 +246,15 @@ namespace CastleWars.Client
                 far = Mathf.Max(far, Vector3.Dot(p - Origin, _outward));
             }
             _riverAt = far + 16f;
+            // resource sites inside the drawn part of the state
+            float reach = 0f;
+            foreach (var c in v.nearby) reach = Mathf.Max(reach, (_spots[c.id] - Origin).magnitude);
+            foreach (var n in v.nodes)
+            {
+                var p = Origin + new Vector3(n.x - you.x, 0f, n.y - you.y) * Spacing;
+                if ((p - Origin).magnitude > reach + 2f || Vector3.Dot(p - Origin, _outward) > _riverAt - 6f) continue;
+                _nodeSpots[n.id] = p; _nodes[n.id] = n;
+            }
 
             // war targets in rows beyond the river, nearest power first in the middle
             var side = Vector3.Cross(Vector3.up, _outward);
@@ -254,6 +304,7 @@ namespace CastleWars.Client
             rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             foreach (var pair in _castles) Castle(pair.Value, _spots[pair.Key]);
+            foreach (var pair in _nodes) Site(pair.Value, _nodeSpots[pair.Key]);
             _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             _ring.name = "Selection";
             Destroy(_ring.GetComponent<Collider>());
@@ -265,6 +316,7 @@ namespace CastleWars.Client
         private bool Clear(Vector3 pos)
         {
             foreach (var p in _spots.Values) if ((p - pos).sqrMagnitude < 11f * 11f) return false;
+            foreach (var p in _nodeSpots.Values) if ((p - pos).sqrMagnitude < 8f * 8f) return false;
             return true;
         }
 
@@ -307,6 +359,47 @@ namespace CastleWars.Client
             }
         }
 
+        /// <summary>A resource site from the hex kit: wheat field and sacks, a stand of trees and cut logs, a quarry of stone, or a dark ore outcrop.</summary>
+        private void Site(NodeView n, Vector3 at)
+        {
+            var root = new GameObject("Site " + n.id).transform;
+            root.SetParent(_sites, false);
+            root.position = at;
+            float yaw = Mathf.Floor(Noise(n.x, n.y, 9) * 6f) * 60f;
+            bool dry = n.amount <= 0 || n.respawnIn > 0;
+            var pale = ArtLibrary.Tinted("KayKitAtlas", dry ? new Color(0.62f, 0.58f, 0.5f) : Color.white);
+            float s = TileScale * (0.85f + n.level * 0.07f);
+            switch (n.kind)
+            {
+                case "food":
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Neutral/building_grain", root, Vector3.zero, s, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/sack", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
+                    break;
+                case "lumber":
+                    if (!dry) ArtLibrary.Paint(ArtLibrary.Spawn(n.level >= 3 ? "Nature/trees_A_large" : "Nature/trees_B_medium", root, Vector3.zero, s, yaw), pale);
+                    else ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_cut", root, Vector3.zero, s, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_lumber", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.4f, 0f, -2f), TileScale, yaw), pale);
+                    break;
+                case "stone":
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_C", root, Vector3.zero, s * 1.2f, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2f), TileScale, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-3f, 0f, -2.4f), TileScale * 0.8f, yaw + 40f), pale);
+                    break;
+                default:
+                    var ore = ArtLibrary.Tinted("KayKitAtlas", dry ? new Color(0.5f, 0.48f, 0.46f) : new Color(0.58f, 0.42f, 0.36f));
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_E", root, Vector3.zero, s * 1.25f, yaw), ore);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_A", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-2.6f, 0f, 2f), s * 0.8f, yaw + 90f), ore);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/wheelbarrow", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
+                    break;
+            }
+            var col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 2.5f, 0f);
+            col.size = new Vector3(9f, 5f, 9f);
+            root.gameObject.AddComponent<MapCastle>().Id = n.id;
+            var color = dry ? new Color(0.7f, 0.66f, 0.6f) : n.kind == "food" ? new Color(0.95f, 0.85f, 0.45f) : n.kind == "lumber" ? new Color(0.6f, 0.9f, 0.5f) : n.kind == "stone" ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.95f, 0.65f, 0.5f);
+            Label(root, WorldDesk.NodeLabel(n.kind, n.level) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 8.5f);
+        }
+
         private static void Label(Transform root, string text, Color color, float y)
         {
             var go = new GameObject("Label");
@@ -340,6 +433,7 @@ namespace CastleWars.Client
 
         public void Select(string id)
         {
+            if (View != null && _nodes.TryGetValue(id ?? "", out var site)) { SelectSite(site); return; }
             if (View == null || !_castles.TryGetValue(id ?? "", out var c)) return;
             SelectedId = id;
             if (_ring != null) _ring.transform.position = Spot(id) + Vector3.up * 0.15f;
@@ -372,6 +466,56 @@ namespace CastleWars.Client
             }
         }
 
+        /// <summary>The site card: stock, rate and march time, then GATHER with the soldiers at home, or RECALL for your own column there.</summary>
+        private void SelectSite(NodeView n)
+        {
+            SelectedId = n.id;
+            if (_ring != null) _ring.transform.position = Spot(n.id) + Vector3.up * 0.15f;
+            var mine = View.gathers.FirstOrDefault(g => g.nodeId == n.id);
+            string stock = n.respawnIn > 0 ? "worked out · grows back in " + (n.respawnIn / 60 + 1) + " min" : n.amount.ToString("N0", CultureInfo.InvariantCulture) + " / " + n.max.ToString("N0", CultureInfo.InvariantCulture) + " " + n.kind;
+            var pick = AlliancePanel.Pick(View.home, 60);
+            int carry = WorldDesk.Capacity(pick);
+            _info.text = "<color=#EEC261>" + WorldDesk.NodeLabel(n.kind, n.level) + "</color>   <size=80%>" + stock + "</size>\n"
+                + n.ratePerMinute.ToString("0", CultureInfo.InvariantCulture) + " " + n.kind + " a minute · march " + n.marchSeconds + " s each way · " + n.distance + " leagues"
+                + (mine != null ? "\n<color=#9EE07A>Your column: " + mine.phase + " · carrying " + mine.cargo + " / " + mine.capacity + "</color>" : pick.Count > 0 ? "\nSend " + pick.Sum(t => t.count) + " soldiers · carry " + carry : "\n<color=#FF8A7A>No soldiers at home: train some at the barracks.</color>");
+            _action = null;
+            if (mine != null)
+            {
+                _actLabel.text = mine.phase == "returning" ? "ON THE WAY HOME" : "RECALL";
+                _act.interactable = mine.phase != "returning";
+                _action = () => Panel.Act(new WorldRequest { action = "recall_gather", requestId = mine.id }, "The column turns for home.", Refresh);
+            }
+            else if (n.occupied || n.respawnIn > 0 || n.amount <= 0)
+            {
+                _actLabel.text = n.occupied ? "OCCUPIED" : "WORKED OUT";
+                _act.interactable = false;
+            }
+            else
+            {
+                int busy = View.gathers.Count;
+                _actLabel.text = busy >= View.gatherSlots ? "COLUMNS OUT " + busy + "/" + View.gatherSlots : "GATHER " + pick.Sum(t => t.count);
+                _act.interactable = pick.Count > 0 && busy < View.gatherSlots;
+                _action = () => Panel.Act(new WorldRequest { action = "gather", targetId = n.id, troops = pick }, "The column marches to the site.", Refresh);
+            }
+        }
+
+        /// <summary>Your gather columns, with their phase and the next timer, in the left panel.</summary>
+        private void Marches()
+        {
+            if (_marches == null || View == null) return;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
+            var lines = new List<string> { "<color=#EEC261>GATHER COLUMNS " + View.gathers.Count + "/" + View.gatherSlots + "</color>" };
+            foreach (var g in View.gathers)
+            {
+                long next = g.phase == "outbound" ? g.arrivesAt : g.phase == "gathering" ? g.gatherEndsAt : g.returnsAt;
+                long left = Math.Max(0, next - now);
+                string verb = g.phase == "outbound" ? "to " + WorldDesk.NodeLabel(g.kind, g.level) : g.phase == "gathering" ? "gathering " + g.cargo + " " + g.kind : "home with " + g.cargo + " " + g.kind;
+                lines.Add(g.count + " " + verb + "  <color=#9EE07A>" + (left / 60) + ":" + (left % 60).ToString("00") + "</color>");
+            }
+            if (View.gathers.Count == 0) lines.Add("<size=85%>Tap a farmland, forest, quarry or ore vein.</size>");
+            _marches.text = string.Join("\n", lines);
+        }
+
         private void LateUpdate()
         {
             // a city refresh (after an action) re-shows the city HUD; the map keeps it hidden while open
@@ -381,7 +525,19 @@ namespace CastleWars.Client
         private void Update()
         {
             if (!IsOpen) return;
-            if (!_frozen) PlaceColumns();
+            if (!_frozen)
+            {
+                PlaceColumns();
+                if (Time.unscaledTime >= _nextPoll && View != null)
+                {
+                    _nextPoll = Time.unscaledTime + 1f;
+                    Marches();
+                    long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
+                    // a column reached its site, finished, or came home: ask the realm for the new state
+                    if (View.gathers.Any(g => (g.phase == "outbound" && g.arrivesAt <= now) || (g.phase == "gathering" && g.gatherEndsAt <= now) || (g.phase == "returning" && g.returnsAt <= now)))
+                    { _nextPoll = Time.unscaledTime + 4f; Refresh(); }
+                }
+            }
             var pointer = Pointer.current;
             if (pointer == null) return;
             if (pointer.press.wasPressedThisFrame) _pressAt = pointer.position.ReadValue();
@@ -422,6 +578,11 @@ namespace CastleWars.Client
             var lt = UiSkin.Rect(legend, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -20f));
             var l = UiSkin.Text(lt, "<color=#8DB8FF>Blue flag</color>  you & allies\n<color=#7CC46A>Green flag</color>  other alliances\n<color=#E8D36A>Yellow flag</color>  unaligned\n<color=#FF6B57>Red flag</color>  enemy state", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             l.richText = true;
+            var mp = UiSkin.Rect(_ui, "Gather columns", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -140f), new Vector2(620f, 230f));
+            UiSkin.Image(mp, UiSkin.Panel, new Color(1f, 1f, 1f, 0.85f));
+            var mt = UiSkin.Rect(mp, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -24f));
+            _marches = UiSkin.Text(mt, "", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            _marches.richText = true;
             _ui.gameObject.SetActive(false);
         }
     }

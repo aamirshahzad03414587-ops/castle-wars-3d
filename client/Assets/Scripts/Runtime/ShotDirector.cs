@@ -111,11 +111,29 @@ namespace CastleWars.Client
             realm.Reset();
             game.Api.Offline = realm;
             Call(realm, "POST", "/api/auth/guest", "{\"deviceId\":\"shots\",\"displayName\":\"Aamir\"}");
-            Progress(realm, 14);
             game.PlayOffline();
             while (game.City == null) yield return null;
             game.Day.Phase = 0.34f;
             game.Day.Frozen = true;
+            yield return Settle(120);
+            // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
+            var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 8f, 35f, 50f);
+            yield return Settle(40);
+            yield return Capture("00c_new_player_start");
+            game.Select("RoyalCastle");
+            yield return Settle(20);
+            yield return Capture("00d_new_player_repair_keep");
+            game.Deselect();
+
+            // the shots below show a lord some days in; the fixture plays those days through the real routes
+            Progress(realm, 14);
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
             yield return Settle(120);
             yield return IconShot(game);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_QUICK") == "1")
@@ -164,6 +182,16 @@ namespace CastleWars.Client
                 Note("train " + order.Item2 + " " + order.Item1 + ": " + (string.IsNullOrEmpty(trained.error) ? "ok" : trained.message));
                 realm.FastForward(TimeSpan.FromHours(3));
             }
+            // a company in the drill yard: troops are trained, never handed out (t70u)
+            var drill = JsonUtility.FromJson<FieldDto>(Call(realm, "POST", "/api/field/train", "{\"unitId\":\"spearman\",\"count\":12,\"tier\":1}"));
+            Note("train 12 spearman (queued): " + (string.IsNullOrEmpty(drill.error) ? "ok, " + drill.training.Length + " order(s) in the yard" : drill.message));
+            game.Field.Open();
+            yield return Wait(() => game.Field.Data != null, 10f);
+            yield return Settle(40);
+            yield return Capture("05a_training_queue");
+            game.Field.Close();
+            yield return Settle(10);
+            realm.FastForward(TimeSpan.FromHours(1));
             Call(realm, "POST", "/api/field/commander", "{\"description\":\"a stern warden of the ruined gate who fights at the front\"}");
             var field = JsonUtility.FromJson<FieldDto>(Call(realm, "GET", "/api/field", null));
             NpcDto target = null;
@@ -449,6 +477,8 @@ namespace CastleWars.Client
             game.WorldMap.Close();
             yield return Settle(5);
 
+            yield return GatherShots(game, realm);
+
             // jump the realm clock into the weekly window (Friday 18:00 UTC + 1 h) and raid the paired state
             var window = WarWindow.Evaluate(realm.Clock());
             var shift = window.Open ? TimeSpan.Zero : window.StartsAt.AddHours(1) - realm.Clock();
@@ -498,6 +528,74 @@ namespace CastleWars.Client
             yield return Capture("26_state_map_war");
             game.WorldMap.Close();
             yield return Settle(10);
+        }
+
+        /// <summary>The resource sites on the state map and one gather column: out, at work, and home with the cargo.</summary>
+        private IEnumerator GatherShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var wv = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;
+            Note("sites near the keep: " + wv.nodes.Count + " (" + string.Join(", ", wv.nodes.GetRange(0, Math.Min(6, wv.nodes.Count)).ConvertAll(n => WorldDesk.NodeLabel(n.kind, n.level) + " " + n.amount + " @" + n.distance)) + ")");
+            var site = wv.nodes.Find(n => n.kind == "lumber" && !n.occupied && n.amount > 0) ?? wv.nodes[0];
+            bool ready = false;
+            game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(20);
+            game.WorldMap.Select(site.id);
+            game.WorldMap.FocusCastle(site.id, 80f);
+            game.Cam.Pitch = 40f;
+            game.Cam.Snap();
+            yield return Settle(40);
+            yield return Capture("21b_map_resource_sites");
+            game.WorldMap.Close();
+            yield return Settle(5);
+
+            var pick = AlliancePanel.Pick(wv.home, 16);
+            var sent = JsonUtility.FromJson<WorldReply>(Call(realm, "POST", "/api/world", JsonUtility.ToJson(new WorldRequest { action = "gather", targetId = site.id, troops = pick })));
+            Note("gather: " + (string.IsNullOrEmpty(sent.error) ? "ok " : "ERROR " + sent.error + " ") + sent.message);
+            if (!string.IsNullOrEmpty(sent.error) || sent.world.gathers.Count == 0) yield break;
+            var g = sent.world.gathers[0];
+            Note("column " + g.count + " soldiers, carry " + g.capacity + ", out " + (g.arrivesAt - g.departsAt) + " s");
+            realm.FastForward(TimeSpan.FromSeconds((g.arrivesAt - g.departsAt) * 0.5));
+            ready = false;
+            game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(10);
+            game.WorldMap.ColumnsAt(0.5f);
+            game.WorldMap.Select(site.id);
+            var you = game.WorldMap.View.you.id;
+            var mid = Vector3.Lerp(game.WorldMap.Spot(you), game.WorldMap.Spot(site.id), 0.5f);
+            View(game, mid, 46f, 36f, 58f);
+            yield return Settle(40);
+            yield return Capture("21c_gather_march");
+            game.WorldMap.Close();
+            yield return Settle(5);
+
+            realm.FastForward(TimeSpan.FromSeconds((g.arrivesAt - g.departsAt) * 0.5 + 40));
+            ready = false;
+            game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            var at = game.Alliance.View.gathers.Count > 0 ? game.Alliance.View.gathers[0] : null;
+            Note("at the site: " + (at != null ? at.phase + " " + at.cargo + "/" + at.capacity + ", done in " + (at.gatherEndsAt - at.arrivesAt) + " s" : "none"));
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(10);
+            game.WorldMap.Select(site.id);
+            game.WorldMap.FocusCastle(site.id, 50f);
+            game.Cam.Pitch = 36f;
+            game.Cam.Snap();
+            yield return Settle(40);
+            yield return Capture("21d_gathering");
+            game.WorldMap.Close();
+            yield return Settle(5);
+
+            // the column walks home and the cargo lands in the stores
+            var before = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            realm.FastForward(TimeSpan.FromHours(2));
+            Call(realm, "GET", "/api/world", null);
+            var after = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            decimal Lumber(CityPayloadDto c) { foreach (var r in c.resources) if (r.id == "lumber") return (decimal)r.amount; return 0m; }
+            Note("lumber " + Lumber(before) + " -> " + Lumber(after) + " (includes 2 h of mill output)");
         }
 
         private string World(OfflineRealm realm, string body)
