@@ -586,6 +586,7 @@ namespace CastleWars.Client
             if (city.buildings != null) foreach (var b in city.buildings) if (b.kind == "CityWalls") wallLevel = b.level;
             CityRampart.Build(_buildings, wallLevel);
             if (CityTerrain.Instance != null) CityTerrain.Instance.PaintCity(footprints, castle);
+            CityDecor.Build(_buildings, footprints, castle);
             Citizens.Retarget(doors);
             var gate = CityTerrain.CellCenter(castle.x, castle.y, castle.width, castle.height);
             var facing = Quaternion.Euler(0f, BuildingVisuals.FacingYaw, 0f) * Vector3.forward;

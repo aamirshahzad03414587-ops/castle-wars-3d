@@ -121,6 +121,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grounds") { yield return GroundsShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
@@ -980,6 +981,62 @@ namespace CastleWars.Client
                 yield return null;
             }
             game.Hud.CityRoot.SetActive(true);
+        }
+
+        /// <summary>t88u: the dressed city (lamps, fences, gardens, goods) and the river through the grounds with its bridges.</summary>
+        private IEnumerator GroundsShots(GameBootstrap game, OfflineRealm realm)
+        {
+            Progress(realm, 6);
+            realm.FastForward(TimeSpan.FromHours(8));
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            yield return Real(5f);
+            CloseSplashes();
+            var decor = UnityEngine.Object.FindFirstObjectByType<CityDecor>();
+            Note("decor: " + (decor != null ? decor.transform.childCount : -1) + " prop(s)");
+            game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MaxDistance = 140f; game.Cam.MinPitch = 15f;
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(0f, 0f, -2f), ZoomBands.CityDefault - 4f, 35f, 42f);
+            yield return Real(1.5f);
+            yield return Capture("150_city_dressed");
+            bool hud = game.Hud.CityRoot.activeSelf;
+            game.Hud.CityRoot.SetActive(false);
+            View(game, new Vector3(CityTerrain.Center.x, 0f, 2f), 110f, 0f, 50f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("151_city_overview_river");
+            View(game, keep0 + new Vector3(-12f, 0f, -10f), 26f, 25f, 34f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("152_city_props_close");
+            float rz = CityTerrain.RiverCenterZ(CityTerrain.BridgeX);
+            View(game, new Vector3(CityTerrain.BridgeX, 0f, rz), 30f, 25f, 28f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("153_river_bridge");
+            float wx = -CityRampart.Margin;
+            View(game, new Vector3(wx + 6f, 0f, CityTerrain.RiverCenterZ(wx)), 30f, 60f, 26f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("154_river_water_gate");
+            float jx = CityTerrain.Center.x - 19f;
+            View(game, new Vector3(jx, 0f, CityTerrain.RiverCenterZ(jx) + 2f), 20f, -30f, 30f);
+            yield return Real(1.2f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("155_river_jetty");
+            yield return Real(1.0f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("155b_river_jetty_later");
+            float fx = CityTerrain.Center.x + 23f;
+            View(game, new Vector3(fx, 0f, CityTerrain.RiverCenterZ(fx)), 24f, 200f, 30f);
+            yield return Real(1.2f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("156_river_footbridge");
+            game.Hud.CityRoot.SetActive(hud);
         }
 
         /// <summary>t88u: the unique Blender halls in lineups of four, wide and close, with their idle parts counted.</summary>
