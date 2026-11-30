@@ -34,6 +34,25 @@ namespace CastleWars.Client.Tests
         }
 
         [Test]
+        public void VillageHousesStandUprightWithTexturedMaterials()
+        {
+            foreach (var name in new[] { "Cottage", "House", "Townhouse", "Hall", "LongHouse", "Manor" })
+            {
+                var model = Resources.Load<GameObject>("Art/Village/" + name);
+                Assert.IsNotNull(model, name);
+                var go = UnityEngine.Object.Instantiate(model);
+                go.transform.rotation = Quaternion.identity; // Spawn() overwrites the root rotation, so the mesh itself must be Y-up
+                var b = new Bounds(go.transform.position, Vector3.zero);
+                foreach (var r in go.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                Assert.Greater(b.min.y, -0.5f, name + " sits on the ground");
+                Assert.Greater(b.size.y, 5f, name + " is a standing house, height " + b.size.y);
+                var mats = go.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).ToList();
+                Assert.IsTrue(mats.Any(m => m != null && m.name.StartsWith("MI_RoundTiles") && m.GetTexture("_BaseMap") != null), name + " has a textured tile roof");
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
         public void EveryTroopTypeHasAHumanModel()
         {
             foreach (var unit in UnitCatalog.All)
