@@ -105,6 +105,10 @@ namespace CastleWars.Client
             _terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             PaintBase(origin);
+            // t83u/t84u: the ground is drawn by plain meshes (see GroundMesh); the terrain keeps heights and the collider
+            _terrain.drawHeightmap = false;
+            GroundMesh.Base(transform, _terrain);
+            Overlays(_baseAlpha);
             Water(origin);
             Scenery();
         }
@@ -153,20 +157,33 @@ namespace CastleWars.Client
                     float wz = origin.z + (zi + 0.5f) / _alphaRes * Size;
                     float dirt = 0f;
                     float river = RiverDistance(wx, wz);
-                    if (river < 11f) dirt = Mathf.Clamp01((11f - river) / 4f);
+                    if (river < 7.5f) dirt = Mathf.Clamp01((7.5f - river) / 3f);
                     // A road from the castle gate to the river ford and on to the region.
                     float roadX = Center.x + Mathf.Sin(wz * 0.05f) * 3f;
                     if (wz < -CityRampart.Margin && Mathf.Abs(wx - roadX) < 2.6f) dirt = Mathf.Max(dirt, 1f - Mathf.Abs(wx - roadX) / 2.2f);
                     float patch = Mathf.PerlinNoise(wx * 0.07f, wz * 0.07f);
                     dirt = Mathf.Max(dirt, Mathf.Clamp01((patch - 0.72f) * 2.5f) * 0.6f);
                     float h = Elevation(wx, wz);
-                    if (h > 6f) dirt = Mathf.Max(dirt, Mathf.Clamp01((h - 6f) / 5f) * 0.7f);
+                    // grassy hills with bare rocky crowns only on the high ridges
+                    if (h > 15f) dirt = Mathf.Max(dirt, Mathf.Clamp01((h - 15f) / 5f) * Mathf.Clamp01((Mathf.PerlinNoise(wx * 0.045f + 11f, wz * 0.045f) - 0.35f) * 3f));
                     _baseAlpha[zi, xi, 0] = 1f - dirt;
                     _baseAlpha[zi, xi, 1] = dirt;
                     _baseAlpha[zi, xi, 2] = 0f;
                 }
             }
             _data.SetAlphamaps(0, 0, _baseAlpha);
+        }
+
+        private GameObject _dirt, _cobble;
+        private string _paintSig = "";
+
+        /// <summary>Dirt lanes (dirt + cobble weight, so streets sit on a dirt verge) and cobbled streets as meshes.</summary>
+        private void Overlays(float[,,] alpha)
+        {
+            if (_dirt != null) Destroy(_dirt);
+            if (_cobble != null) Destroy(_cobble);
+            _dirt = GroundMesh.Overlay(transform, "Ground dirt", _terrain, (i, j) => alpha[j, i, 1] + alpha[j, i, 2], _alphaRes, 2, 0.42f, 0.035f, GroundMesh.DirtTile, GroundMesh.Dirt);
+            _cobble = GroundMesh.Overlay(transform, "Ground cobble", _terrain, (i, j) => alpha[j, i, 2], _alphaRes, 1, 0.5f, 0.07f, GroundMesh.CobbleTile, GroundMesh.Cobble);
         }
 
         /// <summary>Paints packed earth under every hall and a cobbled square around the keep.</summary>
@@ -200,6 +217,8 @@ namespace CastleWars.Client
             foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.75f, 0.4f);
             Stamp(alpha, origin, new RectInt(castle.x, castle.y - 1, castle.width, castle.height + 1), 2, 0.9f, 0.5f);
             _data.SetAlphamaps(0, 0, alpha);
+            var sig = castle.ToString() + string.Join(";", System.Linq.Enumerable.Select(footprints, f => f.ToString()));
+            if (sig != _paintSig) { _paintSig = sig; Overlays(alpha); }
         }
 
         private void Stamp(float[,,] alpha, Vector3 origin, RectInt cells, int layer, float strength, float feather)
