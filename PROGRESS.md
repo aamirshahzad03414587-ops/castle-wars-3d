@@ -49,3 +49,10 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - master fast-forwarded 7781c0c..fde7cf8 and pushed (secret scan clean).
 - Render manual deploy dep-dc6p26eq1p3s73dhcm20 (commit fde7cf8) live at 19:07 Dubai; previous dep-dc6mpv5g1s2s73d3g2rg (fe730d8) is the rollback target.
 - Verified live: /health database ok; smoke_api.py SMOKE_OK; tools/live_gather.py LIVE_GATHER_OK (guest keep 0, food 120/lumber 150/stone 120/ore 60/gold 0, 0 troops, 961/1000 castles, idempotency 422 mismatch, keep repair → oath → barracks → 3 swordsmen → ore gather 54 home, site 1200→1146).
+
+## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
+- 4 continents per world map with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Much larger maps; each state (e.g. 001) holds 900-1,000 players; new players land on a random continent.
+- Castle exterior changes shape per level: small house at level 1 growing into a big castle.
+- Every inner building gets a unique shape and working animations where sensible (farms, mills, mines, a river through the grounds). Resource buildings produce by level and time.
+- Upgrade costs rise steeply with level; no building above the castle level; the castle needs specific buildings at set levels before it can upgrade.
+- Intro story cinematic for new lords: a small cart arrives with a few people, then the King/advisor guide helps set up the first buildings.
