@@ -356,9 +356,574 @@ def chest(open_=False):
             cyl(0.07, 0.02, math.cos(a) * 0.35, math.sin(a) * 0.22, h + 0.08 + (k % 3) * 0.04, gold, 10, 'coin')
         ico(0.09, 0.12, -0.05, h + 0.2, flat_mat('MI_Jewel', (0.75, 0.08, 0.12), 0.2), 1, 1, 1, 1, 'jewel')
 
+# ---------------- t88u: unique halls (academy, hospital, tavern, warehouse, market, embassy, watchtower, gatehouse) ----------------
+# Same kit and textures as the estate halls. Idle parts: Spin_Flag_* (cloth swinging about its pole),
+# Spin_Sway_* (hanging signs and linen rocking about their hinge), Spin_Turn_* (turning steadily about the vertical),
+# Spin_Up_* (slow swing about the vertical, like the quarry crane).
+def ClothRed(): return flat_mat('MI_ClothRed', (0.55, 0.10, 0.08), 0.9)
+def ClothBlue(): return flat_mat('MI_ClothBlue', (0.12, 0.22, 0.52), 0.9)
+def ClothGreen(): return flat_mat('MI_ClothGreen', (0.18, 0.40, 0.18), 0.9)
+def ClothCream(): return flat_mat('MI_ClothCream', (0.86, 0.80, 0.66), 0.9)
+def Copper(): return flat_mat('MI_Copper', (0.30, 0.55, 0.47), 0.45)
+def Marble(): return flat_mat('MI_Marble', (0.86, 0.84, 0.79), 0.55)
+def Herb(): return flat_mat('MI_Herb', (0.50, 0.32, 0.62), 0.9)
+def Bloom(): return flat_mat('MI_Bloom', (0.92, 0.80, 0.25), 0.9)
+def Sack(): return flat_mat('MI_Sack', (0.62, 0.50, 0.34), 0.95)
+
+_FLAGS = [0]
+def flag(x, y, z0, h, mat, w=1.3, fh=0.85, dx=1.0, dy=0.0, pole=0.12):
+    """A pole with a cloth flag that swings about the pole (Spin_Flag_n)."""
+    beam((x, y, z0), (x, y, z0 + h), pole, Wood(), 'pole')
+    ico(pole * 0.9, x, y, z0 + h + 0.05, Gold(), 1, 1, 1, 1, 'finial')
+    c = box(w, 0.05, fh, 0, 0, 0, mat, 'flag')
+    yaw = math.atan2(dy, dx)
+    transform(c, Matrix.Translation((x, y, z0 + h - fh - 0.12)) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Translation((w / 2, 0, 0)))
+    _FLAGS[0] += 1
+    spin('Spin_Flag_%d' % _FLAGS[0], (x, y, z0 + h), [c])
+
+def banner(x, y, z_top, mat, w=0.9, h=2.4, face='y-'):
+    """A long cloth banner hanging from a short rod, swaying about the rod (Spin_Sway_n)."""
+    _FLAGS[0] += 1
+    sgn = -1 if face[1] == '-' else 1
+    if face[0] == 'y':
+        rod = beam((x - w / 2 - 0.1, y + sgn * 0.12, z_top), (x + w / 2 + 0.1, y + sgn * 0.12, z_top), 0.07, Wood(), 'rod')
+        c = box(w, 0.05, h, x, y + sgn * 0.15, z_top - h, mat, 'banner')
+        t = box(w * 0.5, 0.06, 0.5, x, y + sgn * 0.15, z_top - h - 0.35, mat, 'banner tail')
+    else:
+        rod = beam((x + sgn * 0.12, y - w / 2 - 0.1, z_top), (x + sgn * 0.12, y + w / 2 + 0.1, z_top), 0.07, Wood(), 'rod')
+        c = box(0.05, w, h, x + sgn * 0.15, y, z_top - h, mat, 'banner')
+        t = box(0.06, w * 0.5, 0.5, x + sgn * 0.15, y, z_top - h - 0.35, mat, 'banner tail')
+    spin('Spin_Sway_%d' % _FLAGS[0], (x, y + sgn * 0.15, z_top) if face[0] == 'y' else (x + sgn * 0.15, y, z_top), [c, t])
+
+def roof_x(w, d, h, x, y, z, mat=None, over=0.5, ends=None):
+    """Pitched roof over a w x d box with the ridge along x."""
+    bm = bmesh.new(); W, D = w / 2 + over, d / 2 + over
+    v = [bm.verts.new(p) for p in [(-W, -D, 0), (-W, D, 0), (-W, 0, h), (W, -D, 0), (W, D, 0), (W, 0, h)]]
+    for f in [(0, 2, 1), (3, 4, 5), (0, 3, 5, 2), (1, 2, 5, 4), (0, 1, 4, 3)]: bm.faces.new([v[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for vv in bm.verts: vv.co += Vector((x, y, z))
+    o = obj_from_bm(bm, 'roof', mat or Tiles())
+    for dd in o.data.uv_layers.active.data: dd.uv = (dd.uv[0] * 2.0, dd.uv[1] * 2.0)
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        a = bm.verts.new((x + sx * w / 2, y - d / 2, z)); b = bm.verts.new((x + sx * w / 2, y + d / 2, z)); c = bm.verts.new((x + sx * w / 2, y, z + h))
+        bm.faces.new((a, c, b) if sx < 0 else (b, c, a))
+    obj_from_bm(bm, 'gable ends', ends or Slate())
+    return o
+
+def pyramid(s, h, x, y, z, mat=None, over=0.4):
+    bm = bmesh.new(); S = s / 2 + over
+    base = [bm.verts.new((x + a * S, y + b * S, z)) for a, b in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
+    top = bm.verts.new((x, y, z + h))
+    for i in range(4): bm.faces.new((base[i], base[(i + 1) % 4], top))
+    bm.faces.new(list(reversed(base)))
+    o = obj_from_bm(bm, 'roof', mat or Tiles())
+    for dd in o.data.uv_layers.active.data: dd.uv = (dd.uv[0] * 2.0, dd.uv[1] * 2.0)
+    return o
+
+def window(x, y, z, facing='y-', w=0.8, h=1.2):
+    sgn = -1 if facing[1] == '-' else 1
+    if facing[0] == 'y':
+        box(w, 0.12, h, x, y + sgn * 0.04, z, Dark(), 'window'); box(w + 0.25, 0.18, 0.15, x, y + sgn * 0.06, z - 0.12, Blocks(), 'sill')
+        box(w + 0.25, 0.18, 0.18, x, y + sgn * 0.06, z + h, Blocks(), 'head')
+    else:
+        box(0.12, w, h, x + sgn * 0.04, y, z, Dark(), 'window'); box(0.18, w + 0.25, 0.15, x + sgn * 0.06, y, z - 0.12, Blocks(), 'sill')
+        box(0.18, w + 0.25, 0.18, x + sgn * 0.06, y, z + h, Blocks(), 'head')
+
+def ring(c, r, axis_m, t, mat, n=20, name='ring'):
+    """A ring of beams of radius r round point c, in the plane given by rotation matrix axis_m (default XZ plane)."""
+    out = []
+    for k in range(n):
+        a0 = 2 * math.pi * k / n; a1 = 2 * math.pi * (k + 1) / n
+        p0 = Vector((math.cos(a0) * r, 0, math.sin(a0) * r)); p1 = Vector((math.cos(a1) * r, 0, math.sin(a1) * r))
+        out.append(beam(c + axis_m @ p0, c + axis_m @ p1, t, mat, name))
+    return out
+
+def crates(x, y, n, seed=1, s=0.8):
+    rnd = random.Random(seed)
+    for i in range(n):
+        dx = (i % 3) * (s + 0.05); dz = (i // 3) * s
+        box(s, s, s, x + dx + (s * 0.5 if i >= 3 else 0), y + rnd.uniform(-0.08, 0.08), dz, Wood(), 'crate')
+        box(s + 0.04, 0.06, 0.1, x + dx + (s * 0.5 if i >= 3 else 0), y - s / 2, dz + s * 0.45, Iron(), 'crate band')
+
+def barrel(x, y, z=0.0, r=0.42, h=1.0):
+    cyl(r, h, x, y, z, Wood(), 14, 'barrel', r2=r * 0.9)
+    for t in (0.18, 0.82): cyl(r + 0.03, 0.07, x, y, z + h * t, Iron(), 14, 'hoop')
+
+def sacks(x, y, n, seed=2):
+    rnd = random.Random(seed)
+    for i in range(n):
+        ico(0.38, x + (i % 3) * 0.6 + rnd.uniform(-0.1, 0.1), y + (i // 3) * 0.5, 0.3 + (0.45 if i >= 3 else 0), Sack(), 1, 0.85, 0.8, 1, 'sack', 0.08, seed + i)
+
+def academy():
+    random.seed(21)
+    w, d, h = 8.0, 6.0, 4.8
+    box(w + 0.8, d + 0.8, 0.7, -0.8, 0.8, 0, Blocks(), 'plinth')
+    box(w, d, h, -0.8, 0.8, 0.7, Slate(), 'hall')
+    box(w + 0.3, d + 0.3, 0.3, -0.8, 0.8, 0.7 + h - 0.3, Blocks(), 'course')
+    roof_x(w, d, 2.6, -0.8, 0.8, 0.7 + h)
+    arch_door(-0.8, 0.8 - d / 2, 0.7, 1.6, 2.9, 'y-')
+    for t in (-3.4, 1.8): window(t, 0.8 - d / 2, 1.8, 'y-', 0.7, 2.0)
+    for z in range(3): box(3.0 - z * 0.5, 0.6, 0.23, -0.8, 0.8 - d / 2 - 0.6 - (2 - z) * 0.5 + 0.5, z * 0.23, Blocks(), 'step')
+    # the observatory tower with a copper dome and a turning armillary sphere
+    tx, ty = 3.9, 2.6
+    cyl(2.0, 0.8, tx, ty, 0, Blocks(), 20, 'tower plinth')
+    cyl(1.7, 9.2, tx, ty, 0.8, Slate(), 20, 'tower')
+    cyl(1.95, 0.4, tx, ty, 10.0, Blocks(), 20, 'tower course')
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=10, radius=1.8)
+    for v in bm.verts: v.co = Vector((v.co.x + tx, v.co.y + ty, max(0.0, v.co.z) + 10.4))
+    obj_from_bm(bm, 'dome', Copper(), 'cyl')
+    for k in range(3): window(tx + math.cos(-1.9) * 1.66, ty + math.sin(-1.9) * 1.66, 3.0 + k * 2.4, 'y-', 0.4, 1.1)
+    c = Vector((tx, ty, 13.4))
+    beam((tx, ty, 12.0), c + Vector((0, 0, -0.9)), 0.12, Iron(), 'orrery stand')
+    parts = ring(c, 0.9, Matrix.Identity(3), 0.08, Gold(), 20, 'meridian')
+    parts += ring(c, 0.9, Matrix.Rotation(math.radians(90), 3, 'X') @ Matrix.Rotation(math.radians(23), 3, 'Y'), 0.07, Gold(), 20, 'ecliptic')
+    parts += ring(c, 0.75, Matrix.Rotation(math.radians(90), 3, 'Z'), 0.06, Gold(), 18, 'colure')
+    parts.append(ico(0.22, c.x, c.y, c.z, Ember(), 1, 1, 1, 1, 'sun'))
+    spin('Spin_Turn_Orrery', c, parts)
+    # a lectern, a bookshelf cart and two scholars' benches in the court
+    box(0.5, 0.4, 1.1, -3.6, -4.0, 0, Wood(), 'lectern'); box(0.7, 0.5, 0.08, -3.6, -4.0, 1.1, ClothRed(), 'book')
+    box(1.6, 0.6, 1.4, 1.6, -3.6, 0, Wood(), 'shelf')
+    for i in range(4): box(0.18, 0.4, 0.5, 1.0 + i * 0.35, -3.8, 0.75, [ClothRed(), ClothBlue(), ClothGreen(), Sack()][i], 'tome')
+    for x in (-1.6, 0.4): box(1.4, 0.4, 0.45, x, -5.2, 0, Wood(), 'bench')
+    banner(-3.6, 0.8 - d / 2, 4.9, ClothBlue(), 0.8, 2.2)
+    banner(1.8, 0.8 - d / 2, 4.9, ClothBlue(), 0.8, 2.2)
+
+def hospital():
+    random.seed(22)
+    timber_house(7.0, 5.0, 3.2, -0.6, 1.6, wall=Plaster())
+    box(0.9, 0.9, 6.2, -3.4, 3.4, 0, Blocks(), 'chimney')
+    # the open ward: a cloth roof on posts with three cots
+    for x in (-4.4, -0.2):
+        for y in (-1.6, -4.6): beam((x, y, 0), (x, y, 2.4), 0.16, Wood(), 'post')
+    bm = bmesh.new()
+    v = [bm.verts.new(p) for p in [(-4.8, -5.0, 2.2), (0.2, -5.0, 2.2), (0.2, -1.2, 2.7), (-4.8, -1.2, 2.7)]]
+    bm.faces.new(v); bm.faces.new(list(reversed([bm.verts.new(p.co + Vector((0, 0, 0.06))) for p in v])))
+    obj_from_bm(bm, 'ward awning', ClothCream())
+    for i in range(3):
+        x = -3.8 + i * 1.5
+        box(0.9, 2.0, 0.45, x, -3.2, 0, Wood(), 'cot'); box(0.8, 1.9, 0.14, x, -3.2, 0.45, ClothCream(), 'mattress'); box(0.6, 0.35, 0.12, x, -2.4, 0.59, ClothCream(), 'pillow')
+        box(0.82, 1.1, 0.06, x, -3.6, 0.6, ClothRed(), 'blanket')
+    # the herb garden
+    for i, m in enumerate([Herb(), Greens(), Bloom(), Herb()]):
+        box(1.2, 2.6, 0.25, 2.0 + (i % 2) * 1.6, -2.2 - (i // 2) * 2.8 + 1.2, 0, Soil(), 'herb bed')
+        for k in range(5): ico(0.2, 2.0 + (i % 2) * 1.6 + random.uniform(-0.35, 0.35), -2.2 - (i // 2) * 2.8 + 1.2 + (k - 2) * 0.45, 0.3, m, 1, 1, 0.8, 1, 'herb', 0.15, i * 10 + k)
+    # well and a washing line with linen drying
+    cyl(0.8, 0.8, 4.4, 3.4, 0, Blocks(), 14, 'well'); cyl(0.65, 0.05, 4.4, 3.4, 0.76, Water(), 14, 'well water')
+    for x in (3.7, 5.1): beam((x, 3.4, 0.8), (x, 3.4, 2.4), 0.12, Wood(), 'well post')
+    beam((3.6, 3.4, 2.4), (5.2, 3.4, 2.4), 0.12, Wood(), 'well beam'); pyramid(1.6, 0.8, 4.4, 3.4, 2.4, None, 0.15)
+    for x in (2.2, 5.6): beam((x, 0.6, 0), (x, 0.6, 2.2), 0.1, Wood(), 'line post')
+    beam((2.2, 0.6, 2.1), (5.6, 0.6, 2.1), 0.03, Cloth(), 'line')
+    sheets = [box(0.9, 0.04, 1.0, 2.9 + i * 1.1, 0.6, 1.1, ClothCream() if i != 1 else Cloth(), 'linen') for i in range(3)]
+    spin('Spin_Sway_Linen', (3.9, 0.6, 2.1), sheets)
+    barrel(-4.6, 4.0)
+
+def tavern():
+    random.seed(23)
+    timber_house(6.4, 5.0, 5.2, -0.4, 1.2, wall=Plaster(), roof_h=3.2)
+    box(6.6, 0.25, 0.25, -0.4, 1.2 - 2.5 - 0.02, 3.1, Wood(), 'floor beam')
+    for t in (-2.2, 0.0, 1.4): box(0.18, 0.2, 2.6, -0.4 + t, 1.2 - 2.56, 3.2, Wood(), 'brace')
+    for t in (-1.6, 0.8): window(-0.4 + t, 1.2 - 2.5, 3.8, 'y-', 0.8, 1.0)
+    box(1.1, 1.1, 9.4, 2.2, 3.2, 0, Blocks(), 'chimney'); box(1.3, 1.3, 0.3, 2.2, 3.2, 9.4, Blocks(), 'chimney cap')
+    box(0.3, 0.3, 0.3, -1.4, 1.2 - 2.6, 2.4, Ember(), 'lantern')
+    # the swinging sign on an iron bracket off the front corner
+    bx, by, bz = 2.8, 1.2 - 2.5, 4.6
+    beam((bx, by, bz), (bx + 1.5, by, bz), 0.1, Iron(), 'bracket'); beam((bx, by, bz - 0.7), (bx + 1.0, by, bz), 0.06, Iron(), 'strut')
+    sign = [box(1.0, 0.08, 0.75, bx + 1.0, by, bz - 0.95, Wood(), 'sign'),
+            cyl(0.18, 0.4, bx + 1.0, by - 0.06, bz - 0.8, Gold(), 12, 'tankard'), cyl(0.18, 0.4, bx + 1.0, by + 0.06, bz - 0.8, Gold(), 12, 'tankard'),
+            beam((bx + 0.6, by, bz), (bx + 0.6, by, bz - 0.2), 0.03, Iron(), 'chain'), beam((bx + 1.4, by, bz), (bx + 1.4, by, bz - 0.2), 0.03, Iron(), 'chain')]
+    spin('Spin_Sway_Sign', (bx + 1.0, by, bz), sign)
+    # the beer garden: tables, benches, barrels and a keg rack
+    for (x, y) in [(-3.2, -3.6), (0.6, -4.4)]:
+        box(1.8, 0.8, 0.1, x, y, 0.75, Wood(), 'table')
+        for dx in (-0.7, 0.7): box(0.12, 0.6, 0.75, x + dx, y, 0, Wood(), 'trestle')
+        for dy in (-0.75, 0.75): box(1.8, 0.35, 0.45, x, y + dy, 0, Wood(), 'bench')
+        cyl(0.1, 0.22, x - 0.3, y, 0.85, Gold(), 10, 'mug'); cyl(0.1, 0.22, x + 0.4, y + 0.1, 0.85, Gold(), 10, 'mug')
+    for i in range(3): barrel(3.6, -1.6 - i * 0.95)
+    for i in range(3): hcyl(0.4, 1.0, (4.6, -1.6 - i * 0.9, 0.4), 'x', Wood(), 14, 'keg')
+    hcyl(0.4, 1.0, (4.6, -2.05, 1.15), 'x', Wood(), 14, 'keg')
+
+def warehouse():
+    random.seed(24)
+    w, d, h = 9.0, 6.4, 4.4
+    box(w + 0.6, d + 0.6, 0.5, 0, 1.4, 0, Blocks(), 'plinth')
+    box(w, d, h, 0, 1.4, 0.5, Wood(), 'barn')
+    for x in (-w / 2, -w / 6, w / 6, w / 2):
+        for y in (1.4 - d / 2, 1.4 + d / 2): box(0.35, 0.35, h, x, y, 0.5, Wood(), 'post')
+    roof_x(w, d, 3.0, 0, 1.4, 0.5 + h, ends=Wood())
+    box(3.0, 0.14, 3.2, 0, 1.4 - d / 2 - 0.05, 0.5, Dark(), 'barn door')
+    for sx in (-1, 1):
+        box(1.45, 0.12, 3.1, sx * 0.76, 1.4 - d / 2 - 0.1, 0.5, Wood(), 'door leaf')
+        beam((sx * 1.4, 1.4 - d / 2 - 0.18, 0.6), (sx * 0.1, 1.4 - d / 2 - 0.18, 3.5), 0.12, Wood(), 'door brace')
+    # the loft hatch on the gable end and a hoist arm with a crate on its rope
+    box(0.14, 1.4, 1.4, w / 2 + 0.04, 1.4, 5.2, Dark(), 'loft hatch')
+    piv = Vector((w / 2 + 0.2, 1.4, 6.9))
+    parts = [beam(piv, piv + Vector((2.2, 0, 0)), 0.22, Wood(), 'hoist arm'),
+             beam(piv + Vector((2.0, 0, 0)), piv + Vector((2.0, 0, -3.6)), 0.03, Cloth(), 'rope'),
+             box(0.9, 0.9, 0.8, piv.x + 2.0, piv.y, piv.z - 4.4, Wood(), 'hoisted crate')]
+    spin('Spin_Up_Hoist', piv, parts)
+    crates(-4.2, -3.6, 6, 3)
+    crates(2.2, -4.2, 4, 4, 0.7)
+    sacks(-1.0, -3.4, 5, 5)
+    for i in range(2): box(1.2, 1.2, 0.15, 3.6 + i * 0.1, -1.2, i * 0.15, Wood(), 'pallet')
+    for i in range(3): barrel(-5.4, 0.8 + i * 1.0)
+
+def marketplace():
+    random.seed(25)
+    box(12.0, 12.0, 0.12, 0, 0, 0, Blocks(), 'paving')
+    stripes = [(ClothRed(), ClothCream()), (ClothBlue(), ClothCream()), (ClothGreen(), ClothCream()), (ClothRed(), Bloom())]
+    goods = [Wheat(), Greens(), Gold(), Herb()]
+    for i, (sx, sy) in enumerate([(-3.4, -3.0), (3.4, -3.0), (-3.4, 3.2), (3.4, 3.2)]):
+        for dx in (-1.3, 1.3):
+            for dy in (-0.9, 0.9): beam((sx + dx, sy + dy, 0.12), (sx + dx, sy + dy, 2.5 if dy > 0 else 2.0), 0.12, Wood(), 'stall post')
+        box(2.8, 1.0, 0.9, sx, sy - 0.4, 0.12, Wood(), 'counter')
+        for k in range(6):
+            m = stripes[i][k % 2]
+            o = box(0.5, 2.4, 0.06, 0, 0, 0, m, 'awning')
+            transform(o, Matrix.Translation((sx - 1.25 + k * 0.5, sy, 2.25)) @ Matrix.Rotation(math.radians(-12), 4, 'X'))
+        for k in range(4): ico(0.3, sx - 0.9 + k * 0.6, sy - 0.4, 1.12, goods[i], 1, 0.9, 0.6, 1, 'goods', 0.12, i * 7 + k)
+        crates(sx - 1.2, sy + 1.6, 2, i, 0.6)
+        flag(sx + 1.3, sy + 0.9, 2.5, 1.1, stripes[i][0], 0.7, 0.4)
+    # the market cross with a pennant and a carter's wagon
+    cyl(1.0, 0.4, 0, 0.1, 0.12, Blocks(), 12, 'cross step'); cyl(0.6, 0.4, 0, 0.1, 0.52, Blocks(), 12, 'cross step')
+    box(0.4, 0.4, 3.2, 0, 0.1, 0.9, Blocks(), 'cross shaft'); box(1.2, 0.3, 0.3, 0, 0.1, 3.4, Blocks(), 'cross arm')
+    flag(0, 0.1, 4.1, 1.4, ClothBlue(), 1.0, 0.5, pole=0.08)
+    box(1.6, 2.6, 0.7, -5.1, 0.2, 0.7, Wood(), 'wagon bed')
+    for dy in (-0.8, 0.8):
+        for dx in (-0.85, 0.85): hcyl(0.5, 0.12, (-5.1 + dx, 0.2 + dy, 0.5), 'x', Wood(), 14, 'wagon wheel')
+    sacks(-5.6, -0.3, 4, 9)
+
+def embassy():
+    random.seed(26)
+    w, d, h = 9.0, 5.6, 5.6
+    box(w + 1.2, d + 3.6, 0.6, 0, 0.0, 0, Blocks(), 'podium')
+    for z in range(3): box(5.0, 0.6, 0.2, 0, -(d + 3.6) / 2 - 0.3 - (2 - z) * 0.5 + 0.3, z * 0.2, Blocks(), 'step')
+    box(w, d, h, 0, 1.4, 0.6, Marble(), 'hall')
+    box(w + 0.4, d + 0.4, 0.4, 0, 1.4, 0.6 + h, Blocks(), 'entablature')
+    gable(w + 0.4, 8.4, 2.0, 0, 0.1, 1.0 + h, None, 0.3)
+    bm = bmesh.new()
+    for yy, flip in ((-4.1, False), (4.3, True)):
+        a = bm.verts.new((-(w + 0.4) / 2, yy, 1.0 + h)); b = bm.verts.new(((w + 0.4) / 2, yy, 1.0 + h)); c = bm.verts.new((0, yy, 3.0 + h))
+        bm.faces.new((c, b, a) if flip else (a, b, c))
+    obj_from_bm(bm, 'pediment', Marble())
+    box(w + 0.4, 2.9, 0.4, 0, -2.65, 0.6 + h, Blocks(), 'portico beam')
+    for i in range(6):
+        x = -w / 2 + 0.5 + i * (w - 1.0) / 5
+        cyl(0.36, h, x, -3.7, 0.6, Marble(), 14, 'column'); box(0.9, 0.9, 0.25, x, -3.7, 0.6 + h - 0.25, Marble(), 'capital'); box(0.9, 0.9, 0.2, x, -3.7, 0.6, Marble(), 'base')
+    arch_door(0, 1.4 - d / 2, 0.6, 1.8, 3.4, 'y-')
+    for t in (-3.0, 3.0): window(t, 1.4 - d / 2, 2.0, 'y-', 0.8, 2.0)
+    for t in (-2.0, 2.0): banner(t, 1.4 - d / 2, 5.6, ClothRed(), 0.9, 2.6)
+    for x in (-5.8, 5.8): flag(x, -4.6, 0, 8.0, ClothBlue() if x < 0 else ClothRed(), 1.8, 1.1, 1.0 if x < 0 else -1.0)
+    for x in (-2.8, 2.8): box(1.0, 1.0, 0.8, x, -4.6, 0, Blocks(), 'planter'); ico(0.6, x, -4.6, 1.2, Greens(), 1, 1, 1.1, 2, 'topiary', 0.1, int(x * 10))
+
+def watchtower():
+    random.seed(27)
+    s = 3.4
+    box(s + 0.8, s + 0.8, 0.6, 0, 0, 0, Blocks(), 'plinth')
+    box(s, s, 4.6, 0, 0, 0.6, Slate(), 'stone base')
+    arch_door(0, -s / 2, 0.6, 1.1, 2.2, 'y-')
+    for x in (-s / 2 + 0.2, s / 2 - 0.2):
+        for y in (-s / 2 + 0.2, s / 2 - 0.2): beam((x, y, 5.2), (x * 0.85, y * 0.85, 10.4), 0.3, Wood(), 'leg')
+    for z in (6.8, 8.6):
+        for a, b in [((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))]:
+            k = (s / 2 - 0.2) * (1 - (z - 5.2) / 5.2 * 0.15)
+            beam((a[0] * k, a[1] * k, z), (b[0] * k, b[1] * k, z), 0.16, Wood(), 'girt')
+    box(s + 1.6, s + 1.6, 0.3, 0, 0, 10.4, Wood(), 'platform')
+    for a, b in [((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))]:
+        k = s / 2 + 0.7
+        beam((a[0] * k, a[1] * k, 11.5), (b[0] * k, b[1] * k, 11.5), 0.14, Wood(), 'rail')
+        beam((a[0] * k, a[1] * k, 10.7), (a[0] * k, a[1] * k, 12.9), 0.18, Wood(), 'roof post')
+    pyramid(s + 1.4, 2.6, 0, 0, 12.9)
+    # a brazier on the platform and a ladder up the stone base
+    cyl(0.55, 0.5, 0.9, -0.9, 10.7, Iron(), 12, 'brazier', r2=0.75); ico(0.45, 0.9, -0.9, 11.25, Ember(), 1, 1, 0.6, 1, 'fire')
+    for x in (-0.45, 0.45): beam((x - 1.4, -s / 2 - 0.4, 0.6), (x - 1.4, -s / 2 - 0.15, 10.4), 0.1, Wood(), 'ladder rail')
+    for i in range(16): beam((-1.85, -s / 2 - 0.38 + i * 0.016, 1.2 + i * 0.6), (-0.95, -s / 2 - 0.38 + i * 0.016, 1.2 + i * 0.6), 0.06, Wood(), 'rung')
+    flag(0, 0, 15.5, 2.0, ClothBlue(), 1.4, 0.8)
+    barrel(2.6, -2.2); crates(-3.4, 1.6, 2, 7, 0.7)
+
+def gatehouse():
+    random.seed(28)
+    # two round drum towers with conical roofs either side of an arched gate passage, a portcullis half raised
+    gw, gd, gh = 5.2, 5.0, 7.0
+    box(gw + 0.6, gd + 0.6, 0.8, 0, 0, 0, Blocks(), 'plinth')
+    box(gw, gd, gh, 0, 0, 0.8, Slate(), 'gate block')
+    merlons_rect(gw, gd, 0.8 + gh)
+    arch_door(0, -gd / 2, 0.8, 2.0, 3.8, 'y-', wood=False)
+    for i in range(5): box(0.08, 0.1, 1.9, -0.8 + i * 0.4, -gd / 2 - 0.12, 2.0, Iron(), 'portcullis bar')
+    for z in (2.3, 2.9, 3.5): box(2.0, 0.1, 0.08, 0, -gd / 2 - 0.12, z, Iron(), 'portcullis rail')
+    for i in range(5): box(0.1, 0.12, 0.3, -0.8 + i * 0.4, -gd / 2 - 0.12, 1.75, Iron(), 'portcullis spike')
+    for sx in (-1, 1):
+        x = sx * (gw / 2 + 1.3)
+        cyl(2.3, 1.0, x, 0.2, 0, Blocks(), 20, 'drum plinth')
+        cyl(2.0, gh + 2.6, x, 0.2, 1.0, Slate(), 20, 'drum tower')
+        cyl(2.3, 0.5, x, 0.2, gh + 3.1, Blocks(), 20, 'drum corbel')
+        cone(2.4, 4.4, x, 0.2, gh + 3.6)
+        for k in range(3): slit(x, 0.2 - 2.0, 2.6 + k * 2.4, 'y-')
+        flag(x, 0.2, gh + 7.8, 1.6, ClothBlue(), 1.3, 0.8, -sx * 1.0)
+    banner(0, -gd / 2, 0.8 + gh - 0.2, ClothBlue(), 1.2, 1.6)
+    # torches by the passage
+    for sx in (-1, 1): box(0.2, 0.2, 0.35, sx * 1.6, -gd / 2 - 0.2, 3.3, Ember(), 'torch')
+    # wall stubs that the city wall runs into
+    for sx in (-1, 1):
+        box(3.0, 2.0, 0.9, sx * (gw / 2 + 4.6), 0.4, 0, Blocks(), 'wall footing'); box(3.0, 1.6, 5.4, sx * (gw / 2 + 4.6), 0.4, 0.9, Slate(), 'wall stub')
+        for i in range(2): box(0.8, 0.45, 0.8, sx * (gw / 2 + 3.8 + i * 1.6), -0.25, 6.3, Slate(), 'merlon')
+
+
+def target(x, y, yaw=0.0, r=0.6):
+    """A straw butt on a timber A-frame, face towards -Y rotated by yaw."""
+    o = []
+    m = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(yaw, 4, 'Z')
+    for p in [hcyl(r, 0.3, (0, 0, 1.25), 'y', Straw(), 18, 'butt'), hcyl(r * 0.66, 0.32, (0, 0, 1.25), 'y', Cloth(), 18, 'ring'),
+              hcyl(r * 0.4, 0.34, (0, 0, 1.25), 'y', ClothRed(), 18, 'ring'), hcyl(r * 0.16, 0.36, (0, 0, 1.25), 'y', Bloom(), 12, 'gold'),
+              beam((-0.5, 0.45, 0), (0, 0.2, 2.0), 0.1, Wood(), 'leg'), beam((0.5, 0.45, 0), (0, 0.2, 2.0), 0.1, Wood(), 'leg'), beam((0, 0.9, 0), (0, 0.2, 1.8), 0.1, Wood(), 'leg')]:
+        transform(p, m); o.append(p)
+    return o
+
+def archery():
+    random.seed(31)
+    # a timber shooting shed at the back, the lanes running out in front to the butts
+    for x in (-4.6, -1.6, 1.6, 4.6):
+        for y in (2.6, 5.0): beam((x, y, 0), (x, y, 2.8), 0.22, Wood(), 'shed post')
+    bm = bmesh.new(); v = [bm.verts.new(p) for p in [(-5.2, 2.0, 2.7), (5.2, 2.0, 2.7), (5.2, 5.6, 3.6), (-5.2, 5.6, 3.6)]]
+    bm.faces.new(v); bm.faces.new(list(reversed([bm.verts.new(p.co + Vector((0, 0, 0.14))) for p in v])))
+    obj_from_bm(bm, 'shed roof', Tiles())
+    box(10.0, 0.3, 2.8, 0, 5.4, 0, Wood(), 'shed back')
+    box(10.6, 0.3, 0.35, 0, 2.2, 0, Wood(), 'shooting line')
+    for x in (-3.0, 0.0, 3.0): box(0.2, 0.6, 1.0, x, 4.6, 0.6, Wood(), 'bow rack')
+    for i in range(8): beam((-4.0 + i * 0.2, 4.4, 0.2), (-4.0 + i * 0.22, 4.7, 2.0), 0.05, Wood(), 'bow')
+    for x in (2.6, 4.0): barrel(x, 3.8, 0, 0.3, 0.8)
+    for x in (2.6, 4.0):
+        for k in range(6): beam((x - 0.15 + k * 0.06, 3.8, 0.6), (x - 0.2 + k * 0.08, 3.8, 1.3), 0.025, Wood(), 'arrow')
+    # three lanes of packed earth with butts at the far end; the middle butt swings on its chains
+    for x in (-3.4, 0.0, 3.4): box(1.6, 7.0, 0.05, x, -1.6, 0, Soil(), 'lane')
+    target(-3.4, -4.8); target(3.4, -4.8)
+    beam((-1.0, -5.0, 0), (-1.0, -5.0, 3.0), 0.16, Wood(), 'gallows post'); beam((1.0, -5.0, 0), (1.0, -5.0, 3.0), 0.16, Wood(), 'gallows post')
+    beam((-1.2, -5.0, 3.0), (1.2, -5.0, 3.0), 0.18, Wood(), 'gallows beam')
+    sw = [hcyl(0.55, 0.22, (0, -5.0, 1.7), 'y', Straw(), 18, 'hanging butt'), hcyl(0.36, 0.24, (0, -5.0, 1.7), 'y', ClothRed(), 18, 'ring'),
+          hcyl(0.14, 0.26, (0, -5.0, 1.7), 'y', Bloom(), 12, 'gold'),
+          beam((-0.3, -5.0, 2.2), (-0.5, -5.0, 3.0), 0.03, Iron(), 'chain'), beam((0.3, -5.0, 2.2), (0.5, -5.0, 3.0), 0.03, Iron(), 'chain')]
+    spin('Spin_Sway_Butt', (0, -5.0, 3.0), sw)
+    for k in range(5): beam((-3.5 + k * 0.05, -4.65, 1.3 + k * 0.05), (-3.5 + k * 0.05, -4.2, 1.32 + k * 0.05), 0.03, Wood(), 'stuck arrow')
+    flag(5.2, 2.0, 0, 5.0, ClothRed(), 1.1, 0.7, -1.0)
+
+def stables():
+    random.seed(32)
+    w, d, h = 10.0, 4.6, 3.0
+    box(w + 0.6, d + 0.6, 0.4, 0, 2.6, 0, Blocks(), 'plinth')
+    box(w, 0.3, h, 0, 2.6 + d / 2, 0.4, Wood(), 'back wall')
+    for sx in (-1, 1): box(0.3, d, h, sx * w / 2, 2.6, 0.4, Wood(), 'end wall')
+    roof_x(w, d, 2.0, 0, 2.6, 0.4 + h, ends=Wood())
+    # five stalls with half doors, a horse's head looking out of three
+    horse = flat_mat('MI_HorseBay', (0.36, 0.22, 0.12), 0.8); mane = flat_mat('MI_HorseMane', (0.12, 0.08, 0.06), 0.9)
+    for i in range(6): box(0.2, d, h, -w / 2 + i * w / 5, 2.6, 0.4, Wood(), 'stall wall')
+    for i in range(5):
+        x = -w / 2 + w / 10 + i * w / 5
+        box(w / 5 - 0.3, 0.15, 1.3, x, 2.6 - d / 2, 0.4, Wood(), 'half door')
+        box(w / 5 - 0.3, 0.1, h - 1.3, x, 2.6 - d / 2 + 0.4, 1.7, Dark(), 'stall dark')
+        if i in (0, 2, 3):
+            hd = [ico(0.32, x, 2.6 - d / 2 - 0.35, 2.15, horse, 0.55, 1.4, 0.6, 2, 'horse head'),
+                  ico(0.25, x, 2.6 - d / 2 + 0.05, 1.95, horse, 0.7, 0.9, 1.2, 1, 'horse neck'),
+                  box(0.1, 0.5, 0.25, x, 2.6 - d / 2 - 0.05, 2.35, mane, 'mane'),
+                  box(0.08, 0.1, 0.22, x - 0.1, 2.6 - d / 2 - 0.15, 2.45, horse, 'ear'), box(0.08, 0.1, 0.22, x + 0.1, 2.6 - d / 2 - 0.15, 2.45, horse, 'ear')]
+            spin('Spin_Sway_Horse%d' % i, (x, 2.6 - d / 2 + 0.2, 1.9), hd)
+    # a weathervane horse turning on the ridge
+    beam((0, 2.6, 0.4 + h + 2.0), (0, 2.6, 0.4 + h + 3.2), 0.07, Iron(), 'vane rod')
+    vane = [box(0.9, 0.04, 0.4, 0.2, 2.6, 0.4 + h + 3.0, Iron(), 'vane horse'), box(0.04, 0.04, 0.4, -0.5, 2.6, 0.4 + h + 3.0, Iron(), 'vane tail'),
+            beam((-0.6, 2.6, 0.4 + h + 2.85), (0.8, 2.6, 0.4 + h + 2.85), 0.05, Iron(), 'vane arrow')]
+    spin('Spin_Up_Vane', (0, 2.6, 0.4 + h + 3.0), vane)
+    # the paddock: rail fence, water trough, hay bales
+    fence([(-5.6, -0.2), (-5.6, -5.6), (5.6, -5.6), (5.6, -0.2)], 1.1)
+    box(2.4, 0.7, 0.6, -2.8, -1.2, 0, Wood(), 'trough'); box(2.2, 0.5, 0.05, -2.8, -1.2, 0.55, Water(), 'trough water')
+    for i in range(4): box(1.1, 0.7, 0.6, 2.4 + (i % 2) * 1.15, -1.4, (i // 2) * 0.6, Straw(), 'hay bale')
+    hcyl(0.5, 1.0, (3.4, -3.4, 0.5), 'x', Straw(), 14, 'hay roll')
+
+def drill_ground():
+    random.seed(33)
+    box(11.0, 11.0, 0.06, 0, 0, 0, Soil(), 'drill earth')
+    # a sparring ring of posts and rope
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        beam((math.cos(a) * 3.6, math.sin(a) * 3.6 - 0.6, 0), (math.cos(a) * 3.6, math.sin(a) * 3.6 - 0.6, 1.2), 0.16, Wood(), 'ring post')
+        a1 = 2 * math.pi * (k + 1) / 12
+        beam((math.cos(a) * 3.6, math.sin(a) * 3.6 - 0.6, 1.05), (math.cos(a1) * 3.6, math.sin(a1) * 3.6 - 0.6, 1.05), 0.05, Cloth(), 'rope')
+    # the quintain in the ring: a turning arm with a shield and a sandbag
+    beam((0, -0.6, 0), (0, -0.6, 2.2), 0.22, Wood(), 'quintain post')
+    q = Vector((0, -0.6, 2.1))
+    arm = [beam(q + Vector((-1.4, 0, 0)), q + Vector((1.2, 0, 0)), 0.14, Wood(), 'quintain arm'),
+           box(0.08, 0.8, 1.0, 1.2, -0.6, 1.5, ClothRed(), 'quintain shield'), box(0.1, 0.6, 0.1, 1.2, -0.6, 2.0, Gold(), 'shield boss'),
+           beam(q + Vector((-1.3, 0, 0)), q + Vector((-1.3, 0, -0.6)), 0.03, Cloth(), 'bag rope'), ico(0.3, -1.3, -0.6, 1.25, Sack(), 1, 1, 1.3, 1, 'sandbag')]
+    spin('Spin_Turn_Quintain', q, arm)
+    # pells, a weapons rack, a tent and a captain's stand with a banner
+    for (x, y) in [(-4.2, 3.6), (-2.6, 4.4), (4.4, 2.0)]:
+        cyl(0.22, 1.9, x, y, 0, Wood(), 10, 'pell'); box(0.5, 0.4, 0.75, x, y, 1.0, Straw(), 'pell straw')
+    for i in range(6): beam((2.4 + i * 0.25, 4.4, 0), (2.4 + i * 0.25, 4.7, 2.4), 0.06, Wood(), 'spear')
+    beam((2.2, 4.5, 1.2), (4.0, 4.5, 1.2), 0.1, Wood(), 'rack')
+    cyl(1.6, 2.4, -3.8, -3.8, 0, ClothCream(), 8, 'tent', r2=0.06)
+    box(0.8, 0.1, 1.4, -3.8, -5.3, 0, Dark(), 'tent flap')
+    flag(-3.8, -3.8, 2.3, 1.2, ClothBlue(), 0.8, 0.45, pole=0.07)
+    box(1.6, 1.2, 0.8, 4.2, -4.2, 0, Wood(), 'stand'); flag(4.8, -4.6, 0.8, 3.4, ClothRed(), 1.2, 0.8, -1.0)
+
+def hero_hall():
+    random.seed(34)
+    w, d, h = 9.0, 6.4, 5.2
+    box(w + 1.0, d + 1.0, 0.7, 0, 1.6, 0, Blocks(), 'plinth')
+    box(w, d, h, 0, 1.6, 0.7, Slate(), 'hall')
+    roof_x(w, d, 3.6, 0, 1.6, 0.7 + h)
+    for sx in (-1, 1): ico(0.4, sx * (w / 2 + 0.5), 1.6, 0.7 + h + 3.3, Gold(), 1, 1, 1, 1, 'ridge ball')
+    for t in range(4): box(0.6, 0.6, h + 0.2, -w / 2 + 0.6 + t * (w - 1.2) / 3, 1.6 - d / 2 - 0.15, 0.7, Blocks(), 'buttress')
+    arch_door(0, 1.6 - d / 2 - 0.2, 0.7, 2.0, 3.6, 'y-')
+    for t in (-2.4, 2.4): window(t, 1.6 - d / 2 - 0.1, 2.4, 'y-', 0.7, 2.2)
+    for t in (-3.6, 3.6): banner(t, 1.6 - d / 2 - 0.45, 5.4, ClothRed(), 0.7, 2.4)
+    # the hero statue on a plinth in the forecourt: a knight resting on his sword
+    st = Blocks()
+    box(1.8, 1.8, 1.4, 0, -3.8, 0, st, 'statue plinth'); box(2.1, 2.1, 0.2, 0, -3.8, 1.4, st, 'plinth cap')
+    bronze = flat_mat('MI_Bronze', (0.42, 0.30, 0.16), 0.4)
+    cyl(0.26, 1.0, -0.15, -3.8, 1.6, bronze, 10, 'leg'); cyl(0.26, 1.0, 0.15, -3.8, 1.6, bronze, 10, 'leg')
+    cyl(0.42, 1.2, 0, -3.8, 2.6, bronze, 12, 'torso', r2=0.5); ico(0.28, 0, -3.8, 4.1, bronze, 1, 1, 1.1, 2, 'helm')
+    ico(0.2, -0.55, -3.8, 3.6, bronze, 1, 1, 1, 1, 'pauldron'); ico(0.2, 0.55, -3.8, 3.6, bronze, 1, 1, 1, 1, 'pauldron')
+    beam((0, -4.25, 1.6), (0, -4.25, 3.2), 0.1, bronze, 'sword'); box(0.7, 0.1, 0.1, 0, -4.25, 3.1, bronze, 'crossguard')
+    beam((-0.5, -3.95, 3.5), (-0.05, -4.2, 3.15), 0.14, bronze, 'arm'); beam((0.5, -3.95, 3.5), (0.05, -4.2, 3.15), 0.14, bronze, 'arm')
+    for x in (-3.6, 3.6):
+        cyl(0.3, 1.4, x, -3.8, 0, Blocks(), 10, 'brazier stand'); cyl(0.45, 0.35, x, -3.8, 1.4, Iron(), 12, 'brazier', r2=0.6)
+        ico(0.4, x, -3.8, 1.8, Ember(), 1, 1, 0.7, 1, 'fire')
+    flag(w / 2 + 0.2, 1.6 + d / 2, 0, 11.0, ClothRed(), 1.6, 1.0)
+
+def alliance_hall():
+    random.seed(35)
+    # a round pavilion hall under a tall tiled cone, ringed by the banners of the allied houses
+    cyl(5.0, 0.6, 0, 0.6, 0, Blocks(), 24, 'plinth')
+    cyl(3.8, 4.6, 0, 0.6, 0.6, Slate(), 24, 'rotunda')
+    cyl(4.1, 0.4, 0, 0.6, 5.2, Blocks(), 24, 'course')
+    cone(4.6, 5.0, 0, 0.6, 5.6)
+    cyl(0.9, 1.4, 0, 0.6, 9.6, Blocks(), 12, 'lantern'); cone(1.1, 1.6, 0, 0.6, 11.0)
+    arch_door(0, 0.6 - 3.75, 0.6, 1.8, 3.2, 'y-')
+    for a in (-1.0, -2.1):
+        window(math.cos(a) * 3.75, 0.6 + math.sin(a) * 3.75 + 0.05, 2.0, 'y-', 0.6, 1.8)
+    cols = [ClothBlue(), ClothRed(), ClothGreen(), Bloom(), ClothCream(), Herb()]
+    for k in range(6):
+        a = math.radians(200 + k * 28)
+        x, y = math.cos(a) * 5.6, 0.6 + math.sin(a) * 5.6
+        flag(x, y, 0, 6.0 - (k % 2) * 0.8, cols[k], 1.2, 0.8, math.cos(a + 1.5), math.sin(a + 1.5))
+    # a round table under an awning in front: where the houses sign their pacts
+    cyl(1.0, 0.1, 0, -4.6, 0.85, Wood(), 16, 'pact table'); cyl(0.2, 0.85, 0, -4.6, 0, Wood(), 8, 'table foot')
+    box(0.6, 0.4, 0.04, 0, -4.6, 0.95, ClothCream(), 'pact')
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        box(0.5, 0.5, 0.5, math.cos(a) * 1.5, -4.6 + math.sin(a) * 1.5, 0, Wood(), 'stool')
+
+def trade_post():
+    random.seed(36)
+    timber_house(7.0, 5.0, 3.4, -1.2, 2.0, wall=Plaster(), roof_h=2.8)
+    # a covered loading dock on the side and a caravan wagon with a cloth tilt
+    for y in (0.2, 3.8): beam((2.6, y, 0), (2.6, y, 2.8), 0.2, Wood(), 'dock post')
+    bm = bmesh.new(); v = [bm.verts.new(p) for p in [(2.3, -0.2, 3.6), (4.6, -0.2, 2.8), (4.6, 4.2, 2.8), (2.3, 4.2, 3.6)]]
+    bm.faces.new(v); bm.faces.new(list(reversed([bm.verts.new(p.co + Vector((0, 0, 0.12))) for p in v])))
+    obj_from_bm(bm, 'dock roof', Tiles())
+    box(2.2, 4.0, 0.8, 3.5, 2.0, 0, Wood(), 'dock')
+    crates(2.7, 2.6, 3, 11, 0.7)
+    wx, wy = 1.0, -3.6
+    box(3.2, 1.6, 0.6, wx, wy, 0.8, Wood(), 'wagon bed')
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=12, radius1=0.85, radius2=0.85, depth=3.0)
+    for v in bm.verts:
+        v.co = Matrix.Rotation(math.radians(90), 3, 'Y') @ v.co
+        v.co = Vector((v.co.x + wx, v.co.y + wy, max(v.co.z, 0) + 1.4))
+    obj_from_bm(bm, 'wagon tilt', ClothCream(), 'cyl')
+    for dx in (-1.1, 1.1):
+        for dy in (-0.85, 0.85): hcyl(0.6, 0.12, (wx + dx, wy + dy, 0.6), 'y', Wood(), 14, 'wagon wheel')
+    beam((wx - 1.6, wy, 0.9), (wx - 3.4, wy, 0.4), 0.1, Wood(), 'shaft')
+    # the merchant's scale on the counter by the door
+    box(2.0, 0.7, 1.0, -3.6, -1.2, 0, Wood(), 'counter')
+    sc = Vector((-3.6, -1.2, 1.9))
+    beam((-3.6, -1.2, 1.0), sc, 0.06, Iron(), 'scale post')
+    arm = [beam(sc + Vector((-0.6, 0, 0)), sc + Vector((0.6, 0, 0)), 0.05, Gold(), 'scale beam'),
+           cyl(0.25, 0.05, -4.2, -1.2, 1.45, Gold(), 12, 'pan'), cyl(0.25, 0.05, -3.0, -1.2, 1.45, Gold(), 12, 'pan'),
+           beam((-4.2, -1.2, 1.5), sc + Vector((-0.6, 0, 0)), 0.02, Iron(), 'chain'), beam((-3.0, -1.2, 1.5), sc + Vector((0.6, 0, 0)), 0.02, Iron(), 'chain')]
+    spin('Spin_Sway_Scale', sc, arm)
+    sacks(-5.0, 0.4, 3, 12)
+    flag(-4.6, -2.6, 0, 5.0, ClothGreen(), 1.1, 0.7)
+
+def prison():
+    random.seed(37)
+    w, d, h = 7.0, 5.6, 4.6
+    box(w + 0.6, d + 0.6, 0.6, 0, 1.6, 0, Blocks(), 'plinth')
+    box(w, d, h, 0, 1.6, 0.6, Blocks(), 'gaol')
+    merlons_rect(w, d, 0.6 + h, 0, 1.6, mw=0.6, mh=0.6, thick=0.4, gap=0.6)
+    box(2.2, 2.2, 3.0, w / 2 - 1.1, 1.6 + d / 2 - 1.1, 0.6 + h, Slate(), 'turret'); merlons_rect(2.2, 2.2, 3.6 + h, w / 2 - 1.1, 1.6 + d / 2 - 1.1, mw=0.4, mh=0.5, thick=0.3, gap=0.4)
+    arch_door(-1.6, 1.6 - d / 2, 0.6, 1.3, 2.5, 'y-')
+    for x in (0.6, 2.4):
+        box(0.8, 0.12, 0.7, x, 1.6 - d / 2 - 0.02, 2.4, Dark(), 'cell window')
+        for k in range(3): box(0.06, 0.14, 0.72, x - 0.25 + k * 0.25, 1.6 - d / 2 - 0.06, 2.4, Iron(), 'bar')
+    # the stocks and a barred cage cart in the yard
+    box(1.8, 0.3, 0.8, -3.0, -3.0, 0, Wood(), 'stocks base'); box(1.8, 0.25, 0.5, -3.0, -3.0, 0.8, Wood(), 'stocks board')
+    for x in (-3.9, -2.1): beam((x, -3.0, 0), (x, -3.0, 1.5), 0.14, Wood(), 'stocks post')
+    box(2.6, 1.6, 0.4, 2.4, -3.4, 0.6, Wood(), 'cage floor'); box(2.6, 1.6, 0.15, 2.4, -3.4, 2.4, Wood(), 'cage roof')
+    for k in range(8): beam((1.2 + k * 0.34, -4.2, 1.0), (1.2 + k * 0.34, -4.2, 2.4), 0.06, Iron(), 'cage bar')
+    for k in range(5): beam((1.2 + k * 0.6, -2.6, 1.0), (1.2 + k * 0.6, -2.6, 2.4), 0.06, Iron(), 'cage bar')
+    for dx in (-0.9, 0.9): hcyl(0.5, 0.12, (2.4 + dx, -4.25, 0.5), 'y', Wood(), 14, 'cage wheel')
+    # a hanging lantern on a bracket that sways
+    lx, ly = -0.2, 1.6 - d / 2 - 0.1
+    beam((lx, ly, 3.6), (lx, ly - 0.9, 3.6), 0.08, Iron(), 'lantern arm')
+    ln = [beam((lx, ly - 0.85, 3.6), (lx, ly - 0.85, 3.2), 0.03, Iron(), 'lantern chain'), box(0.3, 0.3, 0.4, lx, ly - 0.85, 2.8, Ember(), 'lantern'),
+          box(0.36, 0.36, 0.06, lx, ly - 0.85, 3.2, Iron(), 'lantern cap')]
+    spin('Spin_Sway_Lantern', (lx, ly - 0.85, 3.6), ln)
+    flag(w / 2 - 1.1, 1.6 + d / 2 - 1.1, 4.2 + h, 1.6, Dark(), 1.0, 0.6)
+
+def tower_battery():
+    random.seed(38)
+    # a squat round artillery tower with a ballista that traverses on its roof
+    cyl(3.6, 1.0, 0, 0, 0, Blocks(), 24, 'plinth')
+    cyl(3.2, 7.0, 0, 0, 1.0, Slate(), 24, 'battery', r2=2.9)
+    cyl(3.3, 0.5, 0, 0, 8.0, Blocks(), 24, 'corbel')
+    merlons_ring(3.3, 8.5)
+    arch_door(0, -3.1, 1.0, 1.4, 2.6, 'y-')
+    for k in range(4):
+        a = -math.pi / 2 + (k - 1.5) * 0.7
+        slit(math.cos(a) * 3.05, math.sin(a) * 3.05, 4.6, 'y-')
+    c = Vector((0, 0, 9.0))
+    b = [cyl(0.5, 0.5, 0, 0, 9.0, Wood(), 12, 'ballista mount'),
+         beam(c + Vector((0, 1.4, 0.8)), c + Vector((0, -2.0, 0.8)), 0.22, Wood(), 'stock'),
+         beam(c + Vector((-1.4, -1.4, 0.8)), c + Vector((0, -1.7, 0.8)), 0.14, Wood(), 'bow arm'),
+         beam(c + Vector((1.4, -1.4, 0.8)), c + Vector((0, -1.7, 0.8)), 0.14, Wood(), 'bow arm'),
+         beam(c + Vector((-1.4, -1.4, 0.8)), c + Vector((0, 0.6, 0.85)), 0.03, Cloth(), 'string'),
+         beam(c + Vector((1.4, -1.4, 0.8)), c + Vector((0, 0.6, 0.85)), 0.03, Cloth(), 'string'),
+         beam(c + Vector((0, 0.5, 0.95)), c + Vector((0, -2.4, 0.95)), 0.07, Iron(), 'bolt'),
+         beam(c + Vector((0, 0, 0.5)), c + Vector((0, 0, 0.8)), 0.3, Wood(), 'pivot')]
+    spin('Spin_Up_Ballista', c, b)
+    for k in range(5): beam((-4.0, -2.4 + k * 0.2, 0.2), (-4.0, 0.0 + k * 0.2, 0.25), 0.07, Wood(), 'spare bolt')
+    for k in range(3): ico(0.4, 3.8 + (k % 2) * 0.6, -1.6 + k * 0.5, 0.4, Rock(), 1, 1, 1, 1, 'shot', 0.1, k)
+    flag(1.8, 1.8, 9.0, 3.0, ClothBlue(), 1.2, 0.7)
+
+def treasury():
+    random.seed(39)
+    w, d, h = 7.0, 7.0, 4.6
+    box(w + 1.0, d + 1.0, 0.8, 0, 0.8, 0, Blocks(), 'plinth')
+    box(w, d, h, 0, 0.8, 0.8, Marble(), 'vault')
+    for sx in (-1, 1):
+        for sy in (-1, 1): box(0.9, 0.9, h + 0.6, sx * w / 2, 0.8 + sy * d / 2, 0.8, Blocks(), 'pier')
+    box(w + 0.4, d + 0.4, 0.5, 0, 0.8, 0.8 + h, Blocks(), 'cornice')
+    cyl(2.6, 0.8, 0, 0.8, 1.3 + h, Marble(), 20, 'drum')
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=10, radius=2.6)
+    for v in bm.verts: v.co = Vector((v.co.x, v.co.y + 0.8, max(0.0, v.co.z) * 0.95 + 2.1 + h))
+    obj_from_bm(bm, 'gold dome', Gold(), 'cyl')
+    cyl(0.25, 1.2, 0, 0.8, 4.5 + h, Gold(), 10, 'spire', r2=0.04)
+    arch_door(0, 0.8 - d / 2, 0.8, 1.8, 3.0, 'y-')
+    box(1.7, 0.12, 2.0, 0, 0.8 - d / 2 - 0.12, 0.8, Iron(), 'vault door')
+    for k in range(5): box(1.7, 0.16, 0.1, 0, 0.8 - d / 2 - 0.16, 1.1 + k * 0.4, Gold(), 'door band')
+    # guards' lanterns, coin chests and a gold pile being counted
+    for x in (-2.4, 2.4): banner(x, 0.8 - d / 2, 4.8, Bloom(), 0.8, 2.2)
+    for x in (-3.4, 3.4):
+        box(1.0, 0.7, 0.6, x, -4.0, 0, Wood(), 'coin chest'); box(1.02, 0.72, 0.1, x, -4.0, 0.3, Gold(), 'chest band')
+    ico(0.6, 1.6, -4.4, 0.0, Gold(), 1.2, 1.0, 0.5, 2, 'coin pile', 0.1, 3)
+    for k in range(6): cyl(0.12, 0.04 * (k + 1), -1.2 + k * 0.3, -4.6, 0, Gold(), 10, 'coin stack')
+    box(1.2, 0.6, 0.8, -0.2, -4.0, 0, Wood(), 'counting desk')
+
 BUILDS = {
     'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Chest': chest, 'Estate_ChestOpen': lambda: chest(True), 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
+    'Estate_Academy': academy, 'Estate_Hospital': hospital, 'Estate_Tavern': tavern, 'Estate_Warehouse': warehouse,
+    'Estate_Market': marketplace, 'Estate_Embassy': embassy, 'Estate_Watchtower': watchtower, 'Estate_Gatehouse': gatehouse,
+    'Estate_Archery': archery, 'Estate_Stables': stables, 'Estate_DrillGround': drill_ground, 'Estate_HeroHall': hero_hall,
+    'Estate_AllianceHall': alliance_hall, 'Estate_TradePost': trade_post, 'Estate_Prison': prison, 'Estate_Battery': tower_battery, 'Estate_Treasury': treasury,
 }
 
 def finish_estate(name):
@@ -398,7 +963,7 @@ def finish_estate(name):
 os.makedirs(out, exist_ok=True)
 names = os.environ.get('CW_ESTATE', ','.join(BUILDS)).split(',')
 for n in names:
-    reset(); PARTS.clear(); SPIN.clear()
+    reset(); PARTS.clear(); SPIN.clear(); _FLAGS[0] = 0
     BUILDS[n]()
     o = finish_estate(n)
     if preview:
