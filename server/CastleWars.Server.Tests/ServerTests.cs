@@ -1,0 +1,397 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using CastleWars.Server.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace CastleWars.Server.Tests;
+
+[Collection("api")]
+public class ServerTests : IAsyncLifetime
+{
+    private readonly ApiFactory _factory;
+
+    public ServerTests(ApiFactory factory) => _factory = factory;
+
+    public Task InitializeAsync() => _factory.ResetAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Health_and_modules_describe_what_is_actually_built()
+    {
+        var client = _factory.CreateClient();
+        var health = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        var modules = await Json(await client.GetAsync("/api/modules"));
+        var names = modules.RootElement.EnumerateArray().ToDictionary(
+            item => item.GetProperty("name").GetString()!,
+            item => item.GetProperty("status").GetString()!);
+        Assert.Equal("active", names["Auth"]);
+        Assert.Equal("active", names["Construction"]);
+        Assert.Equal("active", names["Economy"]);
+        Assert.Equal("active", names["Military"]);
+        Assert.Equal("active", names["Combat"]);
+        Assert.Equal("active", names["WorldMap"]);
+        Assert.Equal("planned", names["Purchases"]);
+        Assert.Equal("planned", names["Admin"]);
+
+        var catalog = await Json(await client.GetAsync("/api/catalog"));
+        Assert.Equal(27, catalog.RootElement.GetProperty("buildings").GetArrayLength());
+        Assert.Equal("temporary", catalog.RootElement.GetProperty("balance").GetString());
+    }
+
+    [Fact]
+    public async Task Guest_city_survives_restart_and_construction_is_server_timed()
+    {
+        var client = _factory.CreateClient();
+        var device = "device-" + Guid.NewGuid().ToString("N");
+        var first = await Guest(client, device, "Aamir");
+        var accountId = first.GetProperty("accountId").GetGuid();
+        var token = first.GetProperty("accessToken").GetString()!;
+        Authed(client, token);
+
+        var city = await Json(await client.GetAsync("/api/city"));
+        Assert.Equal("Aamir", city.RootElement.GetProperty("displayName").GetString());
+        Assert.Equal("state-001", city.RootElement.GetProperty("stateId").GetString());
+        Assert.Equal("Ember March", city.RootElement.GetProperty("stateName").GetString());
+        Assert.Equal(120, Amount(city.RootElement, "gold"), 0);
+        Assert.Equal(1, city.RootElement.GetProperty("buildings").GetArrayLength());
+        Assert.False(city.RootElement.GetProperty("cosmeticsAffectStats").GetBoolean());
+
+        var denied = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await denied.GetAsync("/api/city")).StatusCode);
+
+        var missing = await client.PostAsJsonAsync("/api/city/buildings", new { buildingId = "Farm", x = 0, y = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        var placed = await Send(client, "/api/city/buildings", "place-farm-1", new { buildingId = "Farm", x = 0, y = 0 });
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+        var placedBody = await Json(placed);
+        Assert.Equal(40, Amount(placedBody.RootElement.GetProperty("city"), "gold"), 0);
+        var farm = Building(placedBody.RootElement.GetProperty("city"), "Farm");
+        Assert.Equal(0, farm.GetProperty("level").GetInt32());
+        Assert.True(farm.GetProperty("busy").GetBoolean());
+        Assert.False(farm.GetProperty("bespokeMesh").GetBoolean() == false && farm.GetProperty("kind").GetString() == "Farm");
+        Assert.True(farm.GetProperty("bespokeMesh").GetBoolean());
+
+        var replay = await Send(client, "/api/city/buildings", "place-farm-1", new { buildingId = "Farm", x = 0, y = 0 });
+        Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
+        var replayBody = await Json(replay);
+        Assert.Equal(40, Amount(replayBody.RootElement.GetProperty("city"), "gold"), 0);
+
+        var queued = await Send(client, "/api/city/buildings", "place-mill-1", new { buildingId = "LumberMill", x = 4, y = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, queued.StatusCode);
+        Assert.Equal("queue_full", (await Json(queued)).RootElement.GetProperty("error").GetString());
+
+        var harbor = await Send(client, "/api/city/buildings", "place-harbor-1", new { buildingId = "Harbor", x = 0, y = 4 });
+        Assert.Equal("prerequisites", (await Json(harbor)).RootElement.GetProperty("error").GetString());
+
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        var done = await Json(await client.GetAsync("/api/city"));
+        Assert.Equal(1, Building(done.RootElement, "Farm").GetProperty("level").GetInt32());
+        Assert.False(Building(done.RootElement, "Farm").GetProperty("busy").GetBoolean());
+
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(1);
+        var later = await Json(await client.GetAsync("/api/city"));
+        Assert.True(Amount(later.RootElement, "food") > 100);
+        Assert.True(Amount(later.RootElement, "gold") > 40);
+
+        var again = _factory.CreateClient();
+        var returned = await Guest(again, device, "Someone Else");
+        Assert.Equal(accountId, returned.GetProperty("accountId").GetGuid());
+        Assert.Equal("Aamir", returned.GetProperty("displayName").GetString());
+        Authed(again, returned.GetProperty("accessToken").GetString()!);
+        var restored = await Json(await again.GetAsync("/api/city"));
+        Assert.Equal(1, Building(restored.RootElement, "Farm").GetProperty("level").GetInt32());
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CastleWarsDb>();
+        var entries = await db.LedgerEntries.Where(entry => entry.AccountId == accountId).ToListAsync();
+        decimal gold = 0;
+        foreach (var entry in entries)
+        {
+            using var deltas = JsonDocument.Parse(entry.DeltasJson);
+            if (deltas.RootElement.TryGetProperty("gold", out var value)) gold += value.GetDecimal();
+        }
+        var stored = await db.CityResources.SingleAsync(row => row.Resource == "gold" && row.City.AccountId == accountId);
+        Assert.Equal(stored.Amount, gold);
+        Assert.Contains(entries, entry => entry.Action == "grant");
+        Assert.Contains(entries, entry => entry.Action == "place");
+
+        var tamper = await Assert.ThrowsAnyAsync<Exception>(() =>
+            db.Database.ExecuteSqlRawAsync("UPDATE ledger_entries SET action = 'tamper'"));
+        Assert.Contains("append-only", tamper.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Email_account_refresh_and_cosmetics_do_not_mint_resources()
+    {
+        var client = _factory.CreateClient();
+        var created = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = "aamir@dailytrend.test",
+            password = "castle-wars",
+            displayName = "Aamir"
+        });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var duplicate = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = "aamir@dailytrend.test",
+            password = "castle-wars",
+            displayName = "Aamir"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        var bad = await client.PostAsJsonAsync("/api/auth/login", new { email = "aamir@dailytrend.test", password = "wrong-password" });
+        Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
+        var login = (await Json(await client.PostAsJsonAsync("/api/auth/login", new { email = "aamir@dailytrend.test", password = "castle-wars" }))).RootElement;
+        var refresh = login.GetProperty("refreshToken").GetString();
+        Authed(client, login.GetProperty("accessToken").GetString()!);
+        var before = await Json(await client.GetAsync("/api/city"));
+        var goldBefore = Amount(before.RootElement, "gold");
+
+        var renamed = await client.PostAsJsonAsync("/api/profile/name", new { displayName = "Lord Aamir" });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var skins = await client.PostAsJsonAsync("/api/profile/cosmetics", new { castleSkinId = "royal-gold", legionSkinId = "crimson-legion" });
+        var skinBody = await Json(skins);
+        Assert.False(skinBody.RootElement.GetProperty("affectsStats").GetBoolean());
+        var after = await Json(await client.GetAsync("/api/city"));
+        Assert.Equal("royal-gold", after.RootElement.GetProperty("castleSkinId").GetString());
+        Assert.Equal(goldBefore, Amount(after.RootElement, "gold"), 0);
+
+        var refreshed = (await Json(await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = refresh }))).RootElement;
+        Assert.False(string.IsNullOrWhiteSpace(refreshed.GetProperty("accessToken").GetString()));
+        var reused = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = refresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
+    }
+
+    [Fact]
+    public async Task War_window_follows_the_server_clock()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        _factory.Clock.UtcNow = new DateTimeOffset(2026, 11, 27, 18, 0, 0, TimeSpan.Zero);
+        var open = await Json(await client.GetAsync("/api/kingdom/war"));
+        Assert.True(open.RootElement.GetProperty("open").GetBoolean());
+        _factory.Clock.UtcNow = new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
+        var closed = await Json(await client.GetAsync("/api/kingdom/war"));
+        Assert.False(closed.RootElement.GetProperty("open").GetBoolean());
+    }
+
+    [Fact]
+    public async Task WebSocket_pushes_the_authoritative_city()
+    {
+        var client = _factory.CreateClient();
+        var guest = await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        var token = guest.GetProperty("accessToken").GetString()!;
+        var wsClient = _factory.Server.CreateWebSocketClient();
+        var uri = new UriBuilder(_factory.Server.BaseAddress)
+        {
+            Scheme = "ws",
+            Path = "/ws/city",
+            Query = "access_token=" + Uri.EscapeDataString(token)
+        }.Uri;
+        using var socket = await wsClient.ConnectAsync(uri, CancellationToken.None);
+        var buffer = new byte[256 * 1024];
+        var message = await socket.ReceiveAsync(buffer, CancellationToken.None);
+        var text = Encoding.UTF8.GetString(buffer, 0, message.Count);
+        Assert.Contains("RoyalCastle", text, StringComparison.Ordinal);
+        Assert.Contains("Aamir", text, StringComparison.Ordinal);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Infantry_commander_march_and_battle_reward_are_server_side()
+    {
+        var client = _factory.CreateClient();
+        var guest = await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        var accountId = guest.GetProperty("accountId").GetGuid();
+        var field = await Json(await client.GetAsync("/api/field"));
+        Assert.Equal(3, field.RootElement.GetProperty("npcs").GetArrayLength());
+        var toll = field.RootElement.GetProperty("npcs").EnumerateArray().First(npc => npc.GetProperty("campId").GetString() == "broken-toll");
+        var tollId = toll.GetProperty("id").GetString();
+
+        var placed = await Send(client, "/api/city/buildings", "place-barracks", new { buildingId = "Barracks", x = 0, y = 0 });
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        var city = await Json(await client.GetAsync("/api/city"));
+        Assert.Equal(1, Building(city.RootElement, "Barracks").GetProperty("level").GetInt32());
+
+        var trained = await Send(client, "/api/field/train", "train-militia", new { unitId = "militia", count = 3, tier = 1 });
+        Assert.Equal(HttpStatusCode.OK, trained.StatusCode);
+        var replay = await Send(client, "/api/field/train", "train-militia", new { unitId = "militia", count = 3, tier = 1 });
+        Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
+        var horse = await Send(client, "/api/field/train", "train-horse", new { unitId = "lightCavalry", count = 1, tier = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, horse.StatusCode);
+
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        var ready = await Json(await client.GetAsync("/api/field"));
+        Assert.Equal(3, ready.RootElement.GetProperty("troops")[0].GetProperty("count").GetInt32());
+
+        var appointed = await Send(client, "/api/field/commander", "appoint-mara", new { description = "Mara the shield of the gate" });
+        Assert.Equal(HttpStatusCode.OK, appointed.StatusCode);
+        var appointedBody = await Json(appointed);
+        Assert.True(appointedBody.RootElement.GetProperty("hasCommander").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(appointedBody.RootElement.GetProperty("commander").GetProperty("name").GetString()));
+
+        var marched = await Send(client, "/api/field/march", "march-toll", new
+        {
+            npcId = tollId,
+            stacks = new[] { new { unitId = "militia", tier = 1, count = 3 } }
+        });
+        Assert.Equal(HttpStatusCode.OK, marched.StatusCode);
+        var marchBody = await Json(marched);
+        Assert.True(marchBody.RootElement.GetProperty("hasMarch").GetBoolean());
+        var arrives = DateTimeOffset.Parse(marchBody.RootElement.GetProperty("march").GetProperty("arrivesAt").GetString()!);
+        _factory.Clock.UtcNow = arrives.AddSeconds(5);
+        var after = await Json(await client.GetAsync("/api/field"));
+        Assert.False(after.RootElement.GetProperty("hasMarch").GetBoolean());
+        Assert.True(after.RootElement.GetProperty("hasReport").GetBoolean());
+        var report = after.RootElement.GetProperty("reportJson").GetString();
+        Assert.Contains("rounds", report, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("winner", report, StringComparison.OrdinalIgnoreCase);
+        var tollAfter = after.RootElement.GetProperty("npcs").EnumerateArray().First(npc => npc.GetProperty("campId").GetString() == "broken-toll");
+        Assert.True(tollAfter.GetProperty("defeated").GetBoolean());
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CastleWarsDb>();
+        var reward = await db.LedgerEntries.SingleAsync(entry => entry.AccountId == accountId && entry.Action == "battle_reward");
+        using var deltas = JsonDocument.Parse(reward.DeltasJson);
+        Assert.Equal(50m, deltas.RootElement.GetProperty("gold").GetDecimal());
+        Assert.Contains("rounds", reward.ResultJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_second_lord_joins_the_open_state()
+    {
+        var client = _factory.CreateClient();
+        var first = await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "One");
+        var second = await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Two");
+        Assert.Equal("state-001", first.GetProperty("stateId").GetString());
+        Assert.Equal(first.GetProperty("stateId").GetString(), second.GetProperty("stateId").GetString());
+    }
+
+    private async Task<JsonElement> Guest(HttpClient client, string deviceId, string name)
+    {
+        var response = await client.PostAsJsonAsync("/api/auth/guest", new { deviceId, displayName = name });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await Json(response);
+        Authed(client, body.RootElement.GetProperty("accessToken").GetString()!);
+        return body.RootElement;
+    }
+
+    private static void Authed(HttpClient client, string token) =>
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    private static async Task<HttpResponseMessage> Send(HttpClient client, string path, string key, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = JsonContent.Create(body)
+        };
+        request.Headers.Add("Idempotency-Key", key);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<JsonDocument> Json(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.BadRequest || response.StatusCode == HttpStatusCode.Conflict || response.StatusCode == HttpStatusCode.Unauthorized,
+            text);
+        return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+    }
+
+    private static float Amount(JsonElement city, string id)
+    {
+        foreach (var row in city.GetProperty("resources").EnumerateArray())
+        {
+            if (row.GetProperty("id").GetString() == id) return row.GetProperty("amount").GetSingle();
+        }
+        throw new InvalidOperationException(id);
+    }
+
+    private static JsonElement Building(JsonElement city, string kind)
+    {
+        foreach (var row in city.GetProperty("buildings").EnumerateArray())
+        {
+            if (row.GetProperty("kind").GetString() == kind) return row;
+        }
+        throw new InvalidOperationException(kind);
+    }
+}
+
+[Collection("cap")]
+public class CapTests : IAsyncLifetime
+{
+    private readonly CapFactory _factory;
+    public CapTests(CapFactory factory) => _factory = factory;
+    public Task InitializeAsync() => _factory.ResetAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task A_full_state_opens_the_next_one()
+    {
+        var client = _factory.CreateClient();
+        var first = await client.PostAsJsonAsync("/api/auth/guest", new { deviceId = "device-" + Guid.NewGuid().ToString("N"), displayName = "One" });
+        var second = await client.PostAsJsonAsync("/api/auth/guest", new { deviceId = "device-" + Guid.NewGuid().ToString("N"), displayName = "Two" });
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        var secondBody = await second.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("state-001", firstBody.GetProperty("stateId").GetString());
+        Assert.Equal("state-002", secondBody.GetProperty("stateId").GetString());
+    }
+}
+
+[Collection("limit")]
+public class RateLimitTests : IAsyncLifetime
+{
+    private readonly LimitFactory _factory;
+    public RateLimitTests(LimitFactory factory) => _factory = factory;
+    public Task InitializeAsync() => _factory.ResetAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task The_api_returns_429_after_the_window_is_spent()
+    {
+        var client = _factory.CreateClient();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/modules")).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.GetAsync("/api/modules")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_memory_limiter_resets_with_a_new_window()
+    {
+        var limiter = new MemoryWindowLimiter();
+        Assert.True(await limiter.AllowAsync("memory-window", 1, TimeSpan.FromMilliseconds(30), CancellationToken.None));
+        Assert.False(await limiter.AllowAsync("memory-window", 1, TimeSpan.FromMilliseconds(30), CancellationToken.None));
+        await Task.Delay(40);
+        Assert.True(await limiter.AllowAsync("memory-window", 1, TimeSpan.FromMilliseconds(30), CancellationToken.None));
+    }
+}
+
+[Collection("redis")]
+public class RedisLimitTests : IAsyncLifetime
+{
+    private readonly RedisFactory _factory;
+    public RedisLimitTests(RedisFactory factory) => _factory = factory;
+    public Task InitializeAsync() => _factory.ResetAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Redis_enforces_the_same_window()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.GetAsync("/api/catalog")).StatusCode);
+    }
+}

@@ -1,0 +1,85 @@
+using System.Text.Json;
+
+namespace CastleWars.Server.Contracts;
+
+public static class ApiJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+}
+
+public sealed class ResourceRow
+{
+    public string Id { get; set; } = "";
+    public float Amount { get; set; }
+}
+
+public sealed class StorageRow
+{
+    public string Id { get; set; } = "";
+    public float Cap { get; set; }
+    public float ProtectedAmount { get; set; }
+    public float PerHour { get; set; }
+}
+
+public sealed class CostRow
+{
+    public string Id { get; set; } = "";
+    public int Amount { get; set; }
+}
+
+public sealed class BuildingRow
+{
+    public string Id { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Level { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int Stage { get; set; }
+    public bool Busy { get; set; }
+    public string FinishesAt { get; set; } = "";
+    public int NextLevel { get; set; }
+    public int NextSeconds { get; set; }
+    public bool CanUpgrade { get; set; }
+    public string BlockCode { get; set; } = "";
+    public string BlockMessage { get; set; } = "";
+    public bool BespokeMesh { get; set; }
+    public CostRow[] Costs { get; set; } = Array.Empty<CostRow>();
+}
+
+public sealed class BuildOptionRow
+{
+    public string Kind { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int Seconds { get; set; }
+    public bool Available { get; set; }
+    public string BlockCode { get; set; } = "";
+    public string BlockMessage { get; set; } = "";
+    public bool BespokeMesh { get; set; }
+    public CostRow[] Costs { get; set; } = Array.Empty<CostRow>();
+}
+
+public sealed class CityPayload
+{
+    public string ServerNow { get; set; } = "";
+    public string AccountId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public bool IsGuest { get; set; }
+    public string StateId { get; set; } = "";
+    public string StateName { get; set; } = "";
+    public int CastleLevel { get; set; }
+    public int QueueSlots { get; set; }
+    public int QueueUsed { get; set; }
+    public int Power { get; set; }
+    public string CastleSkinId { get; set; } = "";
+    public string LegionSkinId { get; set; } = "";
+    public bool CosmeticsAffectStats { get; set; }
+    public ResourceRow[] Resources { get; set; } = Array.Empty<ResourceRow>();
+    public StorageRow[] Storage { get; set; } = Array.Empty<StorageRow>();
+    public BuildingRow[] Buildings { get; set; } = Array.Empty<BuildingRow>();
+    public BuildOptionRow[] BuildOptions { get; set; } = Array.Empty<BuildOptionRow>();
+}

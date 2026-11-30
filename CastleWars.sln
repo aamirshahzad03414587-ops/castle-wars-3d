@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "shared", "shared", "{DF75860A-D42C-453D-A4A9-52078C05E5B4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CastleWars.Simulation", "shared\CastleWars.Simulation\CastleWars.Simulation.csproj", "{B38FB3B0-BBEF-4A24-8648-9690DA534ED5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CastleWars.Simulation.Tests", "shared\CastleWars.Simulation.Tests\CastleWars.Simulation.Tests.csproj", "{B102E029-C929-40A0-AB3B-C0F574208831}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "server", "server", "{7E6E9B96-5C5F-40D8-80D5-377EC9923182}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CastleWars.Server", "server\CastleWars.Server\CastleWars.Server.csproj", "{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CastleWars.Server.Tests", "server\CastleWars.Server.Tests\CastleWars.Server.Tests.csproj", "{421AD8DF-E887-405B-9227-8FBED7B62642}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B38FB3B0-BBEF-4A24-8648-9690DA534ED5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B38FB3B0-BBEF-4A24-8648-9690DA534ED5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B38FB3B0-BBEF-4A24-8648-9690DA534ED5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B38FB3B0-BBEF-4A24-8648-9690DA534ED5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B102E029-C929-40A0-AB3B-C0F574208831}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B102E029-C929-40A0-AB3B-C0F574208831}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B102E029-C929-40A0-AB3B-C0F574208831}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B102E029-C929-40A0-AB3B-C0F574208831}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50}.Release|Any CPU.Build.0 = Release|Any CPU
+		{421AD8DF-E887-405B-9227-8FBED7B62642}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{421AD8DF-E887-405B-9227-8FBED7B62642}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{421AD8DF-E887-405B-9227-8FBED7B62642}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{421AD8DF-E887-405B-9227-8FBED7B62642}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B38FB3B0-BBEF-4A24-8648-9690DA534ED5} = {DF75860A-D42C-453D-A4A9-52078C05E5B4}
+		{B102E029-C929-40A0-AB3B-C0F574208831} = {DF75860A-D42C-453D-A4A9-52078C05E5B4}
+		{6FD8A6F9-AA55-4AEC-82C4-0E33C4714A50} = {7E6E9B96-5C5F-40D8-80D5-377EC9923182}
+		{421AD8DF-E887-405B-9227-8FBED7B62642} = {7E6E9B96-5C5F-40D8-80D5-377EC9923182}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,614 @@
+using System;
+using System.Collections.Generic;
+
+namespace CastleWars.Simulation
+{
+    public static class CityGrid
+    {
+        public const int Size = 24;
+        public const int CastleX = 10;
+        public const int CastleY = 10;
+    }
+
+    public static class RuleCodes
+    {
+        public const string UnknownBuilding = "unknown_building";
+        public const string Duplicate = "duplicate_building";
+        public const string OutOfBounds = "out_of_bounds";
+        public const string Overlap = "overlap";
+        public const string Prerequisites = "prerequisites";
+        public const string CannotAfford = "insufficient_resources";
+        public const string QueueFull = "queue_full";
+        public const string Busy = "busy";
+        public const string MaxLevel = "max_level";
+        public const string NotFound = "not_found";
+    }
+
+    public sealed class PlacedBuilding
+    {
+        public Guid Id { get; set; }
+        public BuildingId Kind { get; set; }
+        public int Level { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public DateTimeOffset? FinishesAt { get; set; }
+
+        public PlacedBuilding Copy()
+        {
+            return new PlacedBuilding
+            {
+                Id = Id,
+                Kind = Kind,
+                Level = Level,
+                X = X,
+                Y = Y,
+                FinishesAt = FinishesAt
+            };
+        }
+    }
+
+    /// <summary>
+    /// A troop stack used only by the upkeep formula. This build does not store troops.
+    /// </summary>
+    public sealed class TroopStack
+    {
+        public string UnitId { get; set; }
+        public int Tier { get; set; }
+        public int Count { get; set; }
+    }
+
+    public sealed class CityState
+    {
+        public List<PlacedBuilding> Buildings { get; set; }
+        public ResourceBag Resources { get; set; }
+        public DateTimeOffset LastResourceAt { get; set; }
+        public List<TroopStack> Troops { get; set; }
+
+        public CityState Clone()
+        {
+            var buildings = new List<PlacedBuilding>(Buildings.Count);
+            for (int i = 0; i < Buildings.Count; i++)
+            {
+                buildings.Add(Buildings[i].Copy());
+            }
+            var troops = new List<TroopStack>(Troops.Count);
+            for (int i = 0; i < Troops.Count; i++)
+            {
+                var troop = Troops[i];
+                troops.Add(new TroopStack { UnitId = troop.UnitId, Tier = troop.Tier, Count = troop.Count });
+            }
+            return new CityState
+            {
+                Buildings = buildings,
+                Resources = Resources,
+                LastResourceAt = LastResourceAt,
+                Troops = troops
+            };
+        }
+    }
+
+    public sealed class SettleResult
+    {
+        public CityState State { get; set; }
+        public ResourceBag Accrued { get; set; }
+    }
+
+    public sealed class ActionResult
+    {
+        public bool Ok { get; set; }
+        public string Code { get; set; }
+        public string Message { get; set; }
+        public CityState State { get; set; }
+        public ResourceBag Accrued { get; set; }
+        public ResourceBag Spent { get; set; }
+    }
+
+    public sealed class BuildOption
+    {
+        public BuildingId Kind { get; set; }
+        public string Name { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public ResourceBag Cost { get; set; }
+        public int Seconds { get; set; }
+        public bool Available { get; set; }
+        public string BlockCode { get; set; }
+        public string BlockMessage { get; set; }
+        public bool BespokeMesh { get; set; }
+    }
+
+    /// <summary>
+    /// Pure city rules. The server loads a city, calls this, and writes the result back.
+    /// Offline time is one closed-form pass between real timestamps. Cities are not simulated while nobody is looking.
+    /// </summary>
+    public static class CityEngine
+    {
+        public static CityState CreateNew(DateTimeOffset now)
+        {
+            return new CityState
+            {
+                LastResourceAt = now,
+                Resources = StarterResources(),
+                Troops = new List<TroopStack>(),
+                Buildings = new List<PlacedBuilding>
+                {
+                    new PlacedBuilding
+                    {
+                        Id = Guid.NewGuid(),
+                        Kind = BuildingId.RoyalCastle,
+                        Level = 1,
+                        X = CityGrid.CastleX,
+                        Y = CityGrid.CastleY,
+                        FinishesAt = null
+                    }
+                }
+            };
+        }
+
+        public static CityState CreateNew(DateTimeOffset now, Guid castleId)
+        {
+            var city = CreateNew(now);
+            city.Buildings[0].Id = castleId;
+            return city;
+        }
+
+        /// <summary>
+        /// A ruined settlement, not the live game's fully built level-1 castle.
+        /// The purse covers one basic hall, not two. The keep's tax is what lets the second hall be paid for later.
+        /// </summary>
+        public static ResourceBag StarterResources()
+        {
+            return ResourceBag.Of(
+                (ResourceId.Gold, 120m),
+                (ResourceId.Food, 80m),
+                (ResourceId.Wood, 70m),
+                (ResourceId.Stone, 50m),
+                (ResourceId.Iron, 40m),
+                (ResourceId.Tickets, 8m),
+                (ResourceId.HeroXp, 80m),
+                (ResourceId.Shards, 10m));
+        }
+
+        public static SettleResult Settle(CityState city, DateTimeOffset now)
+        {
+            var state = city.Clone();
+            var before = state.Resources;
+            if (now <= state.LastResourceAt)
+            {
+                return new SettleResult { State = state, Accrued = new ResourceBag() };
+            }
+
+            var events = new List<PlacedBuilding>();
+            for (int i = 0; i < state.Buildings.Count; i++)
+            {
+                var building = state.Buildings[i];
+                if (building.FinishesAt.HasValue && building.FinishesAt.Value <= now)
+                {
+                    events.Add(building);
+                }
+            }
+            events.Sort(CompareEvents);
+
+            DateTimeOffset cursor = state.LastResourceAt;
+            for (int i = 0; i < events.Count; i++)
+            {
+                DateTimeOffset at = events[i].FinishesAt.Value;
+                if (at < cursor)
+                {
+                    at = cursor;
+                }
+                if (at > cursor)
+                {
+                    Accrue(state, cursor, at);
+                    cursor = at;
+                }
+                Complete(events[i]);
+            }
+            if (cursor < now)
+            {
+                Accrue(state, cursor, now);
+            }
+            state.LastResourceAt = now;
+            return new SettleResult
+            {
+                State = state,
+                Accrued = state.Resources.Subtract(before)
+            };
+        }
+
+        public static ActionResult Place(CityState city, Guid id, BuildingId kind, int x, int y, DateTimeOffset now)
+        {
+            var settled = Settle(city, now);
+            BuildingDefinition def;
+            try
+            {
+                def = BuildingCatalog.Get(kind);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return Fail(settled, RuleCodes.UnknownBuilding, "That building is not in the ledger.");
+            }
+            if (kind == BuildingId.RoyalCastle || ContainsKind(settled.State, kind))
+            {
+                return Fail(settled, RuleCodes.Duplicate, "You already have a " + def.Name + ".");
+            }
+            if (!Fits(x, y, def.Width, def.Height))
+            {
+                return Fail(settled, RuleCodes.OutOfBounds, "That plot is outside the city.");
+            }
+            if (OverlapsAny(settled.State, x, y, def.Width, def.Height, Guid.Empty))
+            {
+                return Fail(settled, RuleCodes.Overlap, "That ground is taken.");
+            }
+            int castleLevel = CastleLevel(settled.State);
+            if (castleLevel < def.MinCastleLevel)
+            {
+                return Fail(settled, RuleCodes.Prerequisites,
+                    def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ". Yours is " + castleLevel + ".");
+            }
+            if (QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
+            {
+                return Fail(settled, RuleCodes.QueueFull, "Every mason is already at work.");
+            }
+            var spec = BuildingCatalog.Level(kind, 1);
+            if (!settled.State.Resources.CanAfford(spec.Cost))
+            {
+                return Fail(settled, RuleCodes.CannotAfford, "The stores cannot cover that.");
+            }
+            var spentFrom = settled.State.Resources;
+            settled.State.Resources = settled.State.Resources.Spend(spec.Cost);
+            settled.State.Buildings.Add(new PlacedBuilding
+            {
+                Id = id,
+                Kind = kind,
+                Level = 0,
+                X = x,
+                Y = y,
+                FinishesAt = now.AddSeconds(spec.Seconds)
+            });
+            return new ActionResult
+            {
+                Ok = true,
+                Code = string.Empty,
+                Message = string.Empty,
+                State = settled.State,
+                Accrued = settled.Accrued,
+                Spent = spentFrom.Subtract(settled.State.Resources)
+            };
+        }
+
+        public static ActionResult Upgrade(CityState city, Guid id, DateTimeOffset now)
+        {
+            var settled = Settle(city, now);
+            PlacedBuilding building = Find(settled.State, id);
+            if (building == null)
+            {
+                return Fail(settled, RuleCodes.NotFound, "That building is not in your city.");
+            }
+            if (building.FinishesAt.HasValue && building.FinishesAt.Value > now)
+            {
+                return Fail(settled, RuleCodes.Busy, "Masons are already working here.");
+            }
+            if (building.Level >= BuildingCatalog.MaxLevel)
+            {
+                return Fail(settled, RuleCodes.MaxLevel, "This building has reached level 30.");
+            }
+            int castleLevel = CastleLevel(settled.State);
+            if (QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
+            {
+                return Fail(settled, RuleCodes.QueueFull, "Every mason is already at work.");
+            }
+            var spec = BuildingCatalog.Level(building.Kind, building.Level + 1);
+            if (!settled.State.Resources.CanAfford(spec.Cost))
+            {
+                return Fail(settled, RuleCodes.CannotAfford, "The stores cannot cover that.");
+            }
+            var spentFrom = settled.State.Resources;
+            settled.State.Resources = settled.State.Resources.Spend(spec.Cost);
+            building.FinishesAt = now.AddSeconds(spec.Seconds);
+            return new ActionResult
+            {
+                Ok = true,
+                Code = string.Empty,
+                Message = string.Empty,
+                State = settled.State,
+                Accrued = settled.Accrued,
+                Spent = spentFrom.Subtract(settled.State.Resources)
+            };
+        }
+
+        public static IReadOnlyList<BuildOption> BuildOptions(CityState settledCity, DateTimeOffset now)
+        {
+            int castleLevel = CastleLevel(settledCity);
+            bool queueFull = QueueUsed(settledCity, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel);
+            var options = new List<BuildOption>(BuildingCatalog.All.Count);
+            for (int i = 0; i < BuildingCatalog.All.Count; i++)
+            {
+                var def = BuildingCatalog.All[i];
+                if (def.Id == BuildingId.RoyalCastle)
+                {
+                    continue;
+                }
+                var spec = BuildingCatalog.Level(def.Id, 1);
+                string code = string.Empty;
+                string message = string.Empty;
+                bool available = true;
+                if (ContainsKind(settledCity, def.Id))
+                {
+                    available = false;
+                    code = RuleCodes.Duplicate;
+                    message = "You already have a " + def.Name + ".";
+                }
+                else if (castleLevel < def.MinCastleLevel)
+                {
+                    available = false;
+                    code = RuleCodes.Prerequisites;
+                    message = def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ".";
+                }
+                else if (queueFull)
+                {
+                    available = false;
+                    code = RuleCodes.QueueFull;
+                    message = "Every mason is already at work.";
+                }
+                else if (!settledCity.Resources.CanAfford(spec.Cost))
+                {
+                    available = false;
+                    code = RuleCodes.CannotAfford;
+                    message = "The stores cannot cover that.";
+                }
+                options.Add(new BuildOption
+                {
+                    Kind = def.Id,
+                    Name = def.Name,
+                    Width = def.Width,
+                    Height = def.Height,
+                    Cost = spec.Cost,
+                    Seconds = spec.Seconds,
+                    Available = available,
+                    BlockCode = code,
+                    BlockMessage = message,
+                    BespokeMesh = def.BespokeMesh
+                });
+            }
+            return options;
+        }
+
+        public static int QueueUsed(CityState city, DateTimeOffset now)
+        {
+            int used = 0;
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                var finish = city.Buildings[i].FinishesAt;
+                if (finish.HasValue && finish.Value > now)
+                {
+                    used++;
+                }
+            }
+            return used;
+        }
+
+        public static int CastleLevel(CityState city)
+        {
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                if (city.Buildings[i].Kind == BuildingId.RoyalCastle)
+                {
+                    return city.Buildings[i].Level;
+                }
+            }
+            return 1;
+        }
+
+        public static int WarehouseLevel(CityState city)
+        {
+            return LevelOf(city, BuildingId.Warehouse);
+        }
+
+        public static int HeroHallLevel(CityState city)
+        {
+            return LevelOf(city, BuildingId.HeroHall);
+        }
+
+        public static int CityPower(CityState city)
+        {
+            int power = 0;
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                power += BuildingCatalog.Power(city.Buildings[i].Kind, city.Buildings[i].Level);
+            }
+            return power;
+        }
+
+        public static ResourceBag ProductionPerHour(CityState city)
+        {
+            var total = new ResourceBag();
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                var building = city.Buildings[i];
+                if (building.Level <= 0)
+                {
+                    continue;
+                }
+                var spec = BuildingCatalog.Level(building.Kind, building.Level);
+                total = total.Add(spec.ProductionPerHour);
+            }
+            return total;
+        }
+
+        public static decimal FoodUpkeepPerHour(IReadOnlyList<TroopStack> troops)
+        {
+            if (troops == null || troops.Count == 0)
+            {
+                return 0m;
+            }
+            decimal food = 0m;
+            for (int i = 0; i < troops.Count; i++)
+            {
+                var stack = troops[i];
+                if (stack.Count <= 0)
+                {
+                    continue;
+                }
+                UnitDefinition unit;
+                if (!UnitCatalog.TryGet(stack.UnitId, out unit))
+                {
+                    continue;
+                }
+                int tier = stack.Tier < 1 ? 1 : stack.Tier;
+                decimal tierScale = 1m + (tier - 1) * 0.18m;
+                food += stack.Count * unit.UpkeepPerHour * tierScale;
+            }
+            return decimal.Round(food, 4, MidpointRounding.AwayFromZero);
+        }
+
+        public static bool FootprintFits(BuildingId kind, int x, int y)
+        {
+            var def = BuildingCatalog.Get(kind);
+            return Fits(x, y, def.Width, def.Height);
+        }
+
+        public static bool FootprintsOverlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
+        {
+            return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+        }
+
+        private static int LevelOf(CityState city, BuildingId kind)
+        {
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                if (city.Buildings[i].Kind == kind)
+                {
+                    return city.Buildings[i].Level;
+                }
+            }
+            return 0;
+        }
+
+        private static void Accrue(CityState state, DateTimeOffset from, DateTimeOffset to)
+        {
+            if (to <= from)
+            {
+                return;
+            }
+            decimal hours = (decimal)(to - from).TotalHours;
+            var rate = ProductionPerHour(state);
+            decimal upkeep = FoodUpkeepPerHour(state.Troops);
+            int castle = CastleLevel(state);
+            int warehouse = WarehouseLevel(state);
+            int heroHall = HeroHallLevel(state);
+            var resources = state.Resources;
+            for (int i = 0; i < ResourceIds.All.Length; i++)
+            {
+                var id = ResourceIds.All[i];
+                decimal perHour = rate[id];
+                if (id == ResourceId.Food)
+                {
+                    perHour -= upkeep;
+                }
+                if (perHour == 0m)
+                {
+                    continue;
+                }
+                decimal gain = decimal.Round(perHour * hours, 2, MidpointRounding.AwayFromZero);
+                decimal next = resources[id] + gain;
+                if (next < 0m)
+                {
+                    next = 0m;
+                }
+                decimal cap = BuildingCatalog.StorageCap(id, castle, warehouse, heroHall);
+                if (next > cap)
+                {
+                    next = cap;
+                }
+                resources = resources.Set(id, next);
+            }
+            state.Resources = resources;
+        }
+
+        private static void Complete(PlacedBuilding building)
+        {
+            if (!building.FinishesAt.HasValue)
+            {
+                return;
+            }
+            int next = building.Level + 1;
+            if (next > BuildingCatalog.MaxLevel)
+            {
+                next = BuildingCatalog.MaxLevel;
+            }
+            building.Level = next;
+            building.FinishesAt = null;
+        }
+
+        private static int CompareEvents(PlacedBuilding a, PlacedBuilding b)
+        {
+            int time = a.FinishesAt.Value.CompareTo(b.FinishesAt.Value);
+            if (time != 0)
+            {
+                return time;
+            }
+            return a.Id.CompareTo(b.Id);
+        }
+
+        private static ActionResult Fail(SettleResult settled, string code, string message)
+        {
+            return new ActionResult
+            {
+                Ok = false,
+                Code = code,
+                Message = message,
+                State = settled.State,
+                Accrued = settled.Accrued,
+                Spent = new ResourceBag()
+            };
+        }
+
+        private static bool ContainsKind(CityState city, BuildingId kind)
+        {
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                if (city.Buildings[i].Kind == kind)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static PlacedBuilding Find(CityState city, Guid id)
+        {
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                if (city.Buildings[i].Id == id)
+                {
+                    return city.Buildings[i];
+                }
+            }
+            return null;
+        }
+
+        private static bool Fits(int x, int y, int width, int height)
+        {
+            return x >= 0 && y >= 0 && x + width <= CityGrid.Size && y + height <= CityGrid.Size;
+        }
+
+        private static bool OverlapsAny(CityState city, int x, int y, int width, int height, Guid ignore)
+        {
+            for (int i = 0; i < city.Buildings.Count; i++)
+            {
+                var other = city.Buildings[i];
+                if (other.Id == ignore)
+                {
+                    continue;
+                }
+                var def = BuildingCatalog.Get(other.Kind);
+                if (FootprintsOverlap(x, y, width, height, other.X, other.Y, def.Width, def.Height))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+}

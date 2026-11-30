@@ -1,0 +1,11 @@
+{
+  "name": "com.dailytrend.castlewars.simulation",
+  "version": "0.1.0",
+  "displayName": "Castle Wars Simulation",
+  "description": "Authoritative rules for Castle Wars. The Unity client and the ASP.NET server both compile this code. It does not reference UnityEngine.",
+  "unity": "6000.0",
+  "author": {
+    "name": "Daily Trend Co",
+    "url": "https://github.com/aamirshahzad03414587-ops/castle-wars"
+  }
+}

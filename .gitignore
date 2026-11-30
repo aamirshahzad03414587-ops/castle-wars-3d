@@ -1,0 +1,25 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+TestResults/
+artifacts/
+*.ppm
+
+client/Library/
+client/Logs/
+client/Temp/
+client/Obj/
+client/Build/
+client/Builds/
+client/UserSettings/
+client/MemoryCaptures/
+client/*.csproj
+client/*.sln
+client/.vs/
+client/Assets/Settings/*.asset
+client/Assets/Settings/*.meta
+
+# Unity generates these on first open. The committed scene references GameBootstrap by guid.
+client/Assets/**/*.csproj
