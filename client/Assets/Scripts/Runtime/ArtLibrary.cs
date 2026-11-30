@@ -99,10 +99,40 @@ namespace CastleWars.Client
             return b;
         }
 
+        /// <summary>
+        /// The battle and city code speaks in clip names from the first art pass (Walking_A, 1H_Melee_Attack_Chop...).
+        /// Realistic humans play the Quaternius Universal Animation Library through Humanoid retargeting; this maps
+        /// each of those names to the UAL clip that shows the same action.
+        /// </summary>
+        public static readonly Dictionary<string, string> HumanAliases = new Dictionary<string, string>
+        {
+            { "Idle", "Idle_Loop" }, { "Walking_A", "Walk_Loop" }, { "Walking_B", "Walk_Loop" }, { "Walking_C", "Walk_Loop" }, { "Walking", "Walk_Loop" },
+            { "Running_A", "Jog_Fwd_Loop" }, { "Running_B", "Jog_Fwd_Loop" }, { "Running", "Jog_Fwd_Loop" },
+            { "1H_Melee_Attack_Chop", "Sword_Regular_A" }, { "1H_Melee_Attack_Slice_Diagonal", "Sword_Regular_B" },
+            { "1H_Melee_Attack_Slice_Horizontal", "Sword_Regular_C" }, { "1H_Melee_Attack_Stab", "Sword_Attack" },
+            { "2H_Melee_Attack_Chop", "Sword_Heavy_Combo" }, { "2H_Melee_Idle", "Sword_Idle" },
+            { "Hit_A", "Hit_Chest" }, { "Hit_B", "Hit_Head" }, { "Hit", "Hit_Chest" }, { "Block_Hit", "Sword_Block" },
+            { "Blocking", "Idle_Shield_Loop" }, { "Block", "Shield_OneShot" },
+            { "Death_A", "Death01" }, { "Death_B", "Death01" }, { "Death", "Death01" },
+            { "Cheer", "Yes" }, { "PickUp", "PickUp_Table" }, { "Sit_Chair_Idle", "Sitting_Idle_Loop" },
+            { "1H_Ranged_Aiming", "Pistol_Aim_Neutral" }, { "1H_Ranged_Shoot", "Pistol_Shoot" }, { "1H_Ranged_Reload", "Pistol_Reload" }
+        };
+
         public static Dictionary<string, AnimationClip> ClipsFor(string character)
         {
+            if (character != null && character.StartsWith("Human:")) character = "Human";
             if (Clips.TryGetValue(character, out var map)) return map;
             map = new Dictionary<string, AnimationClip>();
+            if (character == "Human")
+            {
+                foreach (var file in new[] { "Art/Anim/UAL1", "Art/Anim/UAL2" })
+                    foreach (var clip in Resources.LoadAll<AnimationClip>(file))
+                        if (!clip.name.StartsWith("__preview")) map[clip.name] = clip;
+                foreach (var pair in HumanAliases)
+                    if (!map.ContainsKey(pair.Key) && map.TryGetValue(pair.Value, out var aliased)) map[pair.Key] = aliased;
+                Clips[character] = map;
+                return map;
+            }
             var folder = character == "Horse" ? "Art/Animals/" : "Art/Characters/";
             foreach (var clip in Resources.LoadAll<AnimationClip>(folder + character))
             {
@@ -156,6 +186,7 @@ namespace CastleWars.Client
         private string _currentName;
         private Dictionary<string, AnimationClip> _clips;
         private static AvatarMask _upperBody;
+        private static AvatarMask _humanUpper;
 
         public string Current => _currentName;
         public bool Mounted => Mount != null;
@@ -164,9 +195,32 @@ namespace CastleWars.Client
             "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable", "Spellbook", "Spellbook_open", "1H_Wand", "2H_Staff",
             "1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Mug" };
 
-        /// <summary>The KayKit body used for a role. Troops are Knights and Rogues; bandits are Barbarians.</summary>
+        /// <summary>
+        /// Realistic-proportion humans (default): vinish.dev knights (CC BY 4.0) and Quaternius outfits (CC0), animated
+        /// by the Quaternius Universal Animation Library. False falls back to the stylised KayKit figures.
+        /// </summary>
+        public static bool Realistic = true;
+        /// <summary>The realistic models are about 1.8 m tall in their own space.</summary>
+        public const float HumanModelHeight = 1.8f;
+        /// <summary>Realistic figures are slimmer than the stylised ones, so they stand a little taller on the board.</summary>
+        public static float HumanBoost = 1.12f;
+
+        /// <summary>The model used for a role: Art/Humans/&lt;name&gt; when realistic, Art/Characters/&lt;name&gt; otherwise.</summary>
         public static string CharacterFor(CharacterRole role, bool enemy = false, int variant = 0)
         {
+            if (Realistic)
+            {
+                switch (role)
+                {
+                    case CharacterRole.Swordsman: return enemy ? "BanditSwordsman" : "Swordsman";
+                    case CharacterRole.Spearman: return enemy ? "BanditSpearman" : "Spearman";
+                    case CharacterRole.Archer: return "Archer";
+                    case CharacterRole.Cavalry: return enemy ? "BanditRider" : "Rider";
+                    case CharacterRole.Commander: return "Commander";
+                    case CharacterRole.CitizenWorker: return "Peasant";
+                    default: return variant % 2 == 0 ? "Peasant" : "Townsman";
+                }
+            }
             if (enemy && role != CharacterRole.Citizen && role != CharacterRole.CitizenWorker) return "Barbarian";
             switch (role)
             {
@@ -177,9 +231,13 @@ namespace CastleWars.Client
             }
         }
 
+        public static string ModelPath(CharacterRole role, bool enemy = false, int variant = 0)
+            => (Realistic ? "Humans/" : "Characters/") + CharacterFor(role, enemy, variant);
+
         public static CharacterRig Create(CharacterRole role, Transform parent, Vector3 localPos, float height = 1f, int variant = 0, bool enemy = false)
         {
             if (role == CharacterRole.Cavalry) return CreateCavalry(parent, localPos, height, variant, enemy);
+            if (Realistic) return CreateHuman(role, role, parent, localPos, height, variant, enemy);
             string character = CharacterFor(role, enemy, variant);
             string material = character == "RogueHooded" ? "Rogue" : character;
             string[] keep;
@@ -210,6 +268,92 @@ namespace CastleWars.Client
             return rig;
         }
 
+        /// <summary>A realistic human with its own textured materials and real hand-held weapons.</summary>
+        private static CharacterRig CreateHuman(CharacterRole role, CharacterRole modelRole, Transform parent, Vector3 localPos, float height, int variant, bool enemy)
+        {
+            string model = CharacterFor(modelRole, enemy, variant);
+            var go = ArtLibrary.Spawn("Humans/" + model, parent, localPos, 1f, 0f, null);
+            go.name = (enemy ? "Bandit " : "") + role + " " + model;
+            go.transform.localScale = Vector3.one * (height * HumanBoost / HumanModelHeight);
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is SkinnedMeshRenderer skinned) skinned.updateWhenOffscreen = false;
+            }
+            var animator = go.GetComponent<Animator>();
+            if (animator != null && animator.isHuman)
+            {
+                var right = animator.GetBoneTransform(HumanBodyBones.RightHand);
+                var left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                switch (role)
+                {
+                    case CharacterRole.Swordsman:
+                    case CharacterRole.Commander:
+                    case CharacterRole.Cavalry:
+                        Hold(go, right, animator.GetBoneTransform(HumanBodyBones.RightLowerArm), "Weapons/Longsword", 0.95f, 0.1f, false);
+                        break;
+                    case CharacterRole.Spearman:
+                        // the man-at-arms carries his own skinned spear; the bandit spearman gets the Quaternius spear
+                        if (enemy) Hold(go, right, animator.GetBoneTransform(HumanBodyBones.RightLowerArm), "Weapons/Spear", 2.5f, 0.4f, false);
+                        break;
+                    case CharacterRole.Archer:
+                        Hold(go, left, animator.GetBoneTransform(HumanBodyBones.LeftLowerArm), "Weapons/Bow", 1.45f, 0.5f, true);
+                        break;
+                }
+            }
+            var rig = go.AddComponent<CharacterRig>();
+            rig.Role = role;
+            rig.Enemy = enemy;
+            rig.Character = "Human:" + model;
+            return rig;
+        }
+
+        /// <summary>
+        /// Puts a weapon in a fist. The models are in bind pose when spawned, where every thumb points forward,
+        /// so the shaft or blade is laid along the character's forward axis through the palm and then parented
+        /// to the hand: from then on the real animation carries it. A bow's belly faces along the forearm.
+        /// </summary>
+        private static void Hold(GameObject character, Transform hand, Transform forearm, string model, float lengthMetres, float grip, bool bow)
+        {
+            if (hand == null || forearm == null) return;
+            var item = ArtLibrary.Spawn(model, null, Vector3.zero, 1f, 0f, null);
+            item.name = model.Substring(model.LastIndexOf('/') + 1);
+            var mf = item.GetComponentInChildren<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) { Object.Destroy(item); return; }
+            var bounds = mf.sharedMesh.bounds;
+            var ext = bounds.size;
+            int axis = ext.x >= ext.y && ext.x >= ext.z ? 0 : ext.y >= ext.z ? 1 : 2;
+            int thinAxis = ext.x <= ext.y && ext.x <= ext.z ? 0 : ext.y <= ext.z ? 1 : 2;
+            if (thinAxis == axis) thinAxis = (axis + 1) % 3;
+            var alongLocal = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
+            var thinLocal = thinAxis == 0 ? Vector3.right : thinAxis == 1 ? Vector3.up : Vector3.forward;
+            float scaleWorld = Mathf.Abs(character.transform.lossyScale.y);
+            float have = mf.transform.TransformVector(alongLocal * ext[axis]).magnitude;
+            if (have > 1e-5f) item.transform.localScale *= lengthMetres * scaleWorld / have;
+            if (bow)
+            {
+                // thicker limbs so the bow reads at phone distance
+                var t = mf.transform;
+                var thinWorldAxis = thinLocal;
+                var s3 = t.localScale;
+                s3[thinAxis] *= 2.2f;
+                int third = 3 - axis - thinAxis;
+                s3[third] *= 1.6f;
+                t.localScale = s3;
+            }
+            var forward = character.transform.forward;
+            var forearmDir = (hand.position - forearm.position).normalized;
+            var alongWorld = mf.transform.TransformDirection(alongLocal).normalized;
+            var thinWorld = mf.transform.TransformDirection(thinLocal).normalized;
+            // rotate the item so its long axis is the thumb direction and (for a bow) its thin axis runs along the forearm
+            var from = Quaternion.LookRotation(alongWorld, thinWorld);
+            var to = Quaternion.LookRotation(forward, bow ? forearmDir : Vector3.Cross(forward, forearmDir).normalized);
+            item.transform.rotation = (to * Quaternion.Inverse(from)) * item.transform.rotation;
+            var palm = hand.position + forearmDir * 0.085f * scaleWorld;
+            var gripWorld = mf.transform.TransformPoint(bounds.center + alongLocal * ext[axis] * (grip - 0.5f));
+            item.transform.position += palm - gripWorld;
+            item.transform.SetParent(hand, true);
+        }
+
         /// <summary>A knight (or bandit) seated on an animated horse. The returned rig is the horse; Rider is its child.</summary>
         private static CharacterRig CreateCavalry(Transform parent, Vector3 localPos, float height, int variant, bool enemy)
         {
@@ -225,7 +369,9 @@ namespace CastleWars.Client
             horseRig.Enemy = enemy;
             horseRig.Character = "Horse";
 
-            var rider = Create(CharacterRole.Swordsman, parent, localPos, height, variant, enemy);
+            var rider = Realistic
+                ? CreateHuman(CharacterRole.Cavalry, CharacterRole.Cavalry, parent, localPos, height, variant, enemy)
+                : Create(CharacterRole.Swordsman, parent, localPos, height, variant, enemy);
             rider.name = "Rider";
             rider.Mount = horseRig;
             horseRig.Rider = rider;
@@ -364,7 +510,18 @@ namespace CastleWars.Client
         {
             if (_clips == null) _clips = ArtLibrary.ClipsFor(Character);
             if (!_graph.IsValid() || !_clips.TryGetValue(clipName, out var clip)) return;
-            if (_upperBody == null)
+            if (GetComponent<Animator>() is Animator a && a.isHuman)
+            {
+                if (_humanUpper == null)
+                {
+                    _humanUpper = new AvatarMask();
+                    for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+                        _humanUpper.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head
+                            || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                            || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers);
+                }
+            }
+            else if (_upperBody == null)
             {
                 var chest = FindDeep(transform, "chest");
                 var paths = new List<string>();
@@ -385,7 +542,8 @@ namespace CastleWars.Client
             _overlay.SetSpeed(speed);
             _overlay.SetDuration(clip.length);
             _graph.Connect(_overlay, 0, _layers, 1);
-            _layers.SetLayerMaskFromAvatarMask(1, _upperBody);
+            var animatorForMask = GetComponent<Animator>();
+            _layers.SetLayerMaskFromAvatarMask(1, animatorForMask != null && animatorForMask.isHuman ? _humanUpper : _upperBody);
             _layers.SetInputWeight(1, 1f);
             _overlayUntil = Time.time + clip.length / Mathf.Max(0.01f, speed);
         }

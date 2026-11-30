@@ -10,6 +10,9 @@ namespace CastleWars.Client.EditorTools
     /// </summary>
     public sealed class ArtImport : AssetPostprocessor
     {
+        /// <summary>Bump when the rules change so Unity re-imports the art.</summary>
+        public override uint GetVersion() => 5;
+
         private static readonly string[] Looping =
         {
             "Idle", "Walking_A", "Walking_B", "Walking_C", "Running_A", "Running_B", "2H_Melee_Idle",
@@ -18,7 +21,18 @@ namespace CastleWars.Client.EditorTools
         };
 
         /// <summary>Quaternius models carry flat-colour materials; those are imported as URP materials.</summary>
-        private bool Quaternius => assetPath.Contains("/Animals/") || assetPath.EndsWith("/Weapons/Bow.fbx") || assetPath.EndsWith("/Weapons/Spear.fbx");
+        private bool Quaternius => assetPath.Contains("/Animals/") || assetPath.EndsWith("/Weapons/Bow.fbx") || assetPath.EndsWith("/Weapons/Spear.fbx")
+            || assetPath.EndsWith("/Weapons/Longsword.fbx") || assetPath.Contains("/Humans/") || assetPath.Contains("/Props2/");
+
+        /// <summary>Realistic humans (vinish.dev knights, Quaternius outfits) and the Universal Animation Library share Unity's Humanoid retargeting.</summary>
+        private bool Humanoid => assetPath.Contains("/Art/Humans/") || assetPath.Contains("/Art/Anim/");
+
+        private static readonly string[] HumanLooping =
+        {
+            "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Sword_Idle", "Idle_Shield_Loop", "Sitting_Idle_Loop",
+            "Pistol_Idle_Loop", "Driving_Loop", "Idle_Talking_Loop", "Idle_FoldArms_Loop", "Walk_Carry_Loop", "Walk_Formal_Loop",
+            "Spell_Simple_Idle_Loop", "Pistol_Aim_Neutral", "TreeChopping_Loop", "Idle_Torch_Loop", "Dance_Loop", "Crouch_Idle_Loop", "Idle_Lantern_Loop"
+        };
 
         private static string Bare(string clip)
         {
@@ -37,6 +51,17 @@ namespace CastleWars.Client.EditorTools
             model.isReadable = false;
             model.meshCompression = ModelImporterMeshCompression.Medium;
             model.importBlendShapes = false;
+            if (Humanoid)
+            {
+                bool anim = assetPath.Contains("/Art/Anim/");
+                model.materialImportMode = anim ? ModelImporterMaterialImportMode.None : ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+                model.importAnimation = anim;
+                model.animationType = ModelImporterAnimationType.Human;
+                model.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                model.animationCompression = ModelImporterAnimationCompression.Optimal;
+                model.optimizeGameObjects = false;
+                return;
+            }
             bool character = assetPath.Contains("/Characters/") || assetPath.Contains("/Animals/");
             model.importAnimation = character;
             if (character)
@@ -54,6 +79,25 @@ namespace CastleWars.Client.EditorTools
 
         private void OnPreprocessAnimation()
         {
+            if (assetPath.StartsWith("Assets/Resources/Art/Anim/"))
+            {
+                var ual = (ModelImporter)assetImporter;
+                var all = ual.defaultClipAnimations;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    var n = Bare(all[i].name).Replace("_Armature", "");
+                    all[i].name = n;
+                    all[i].loopTime = System.Array.IndexOf(HumanLooping, n) >= 0;
+                    all[i].lockRootRotation = true;
+                    all[i].lockRootHeightY = true;
+                    all[i].lockRootPositionXZ = true;
+                    all[i].keepOriginalOrientation = true;
+                    all[i].keepOriginalPositionY = true;
+                    all[i].keepOriginalPositionXZ = true;
+                }
+                ual.clipAnimations = all;
+                return;
+            }
             if (!assetPath.StartsWith("Assets/Resources/Art/Characters/") && !assetPath.StartsWith("Assets/Resources/Art/Animals/")) return;
             var model = (ModelImporter)assetImporter;
             var clips = model.defaultClipAnimations;
@@ -66,9 +110,71 @@ namespace CastleWars.Client.EditorTools
             model.clipAnimations = clips;
         }
 
+        public override int GetPostprocessOrder() => 100;
+
+        [System.Serializable] private class HumanMat { public string name; public string @base; public string normal; public float[] tint; public float metallic; public float roughness; }
+        [System.Serializable] private class HumanMats { public HumanMat[] items; }
+        private static HumanMats _humanMats;
+        private const string HumanMatsPath = "Assets/Art/HumanMaterials.json";
+        private const string HumanTextures = "Assets/Resources/Art/Humans/Textures/";
+
+        /// <summary>
+        /// FBX cannot carry the glTF colour factors and texture links of the human models, so the Blender build
+        /// (tools/build_humans.py) writes them to Assets/Art/HumanMaterials.json and each material is rebuilt here as URP Lit.
+        /// </summary>
+        private void OnPreprocessMaterialDescription(UnityEditor.AssetImporters.MaterialDescription description, Material material, AnimationClip[] clips)
+        {
+            if (!assetPath.StartsWith("Assets/Resources/Art/Humans/")) return;
+            context.DependsOnSourceAsset(HumanMatsPath);
+            if (_humanMats == null)
+            {
+                var json = System.IO.File.Exists(HumanMatsPath) ? System.IO.File.ReadAllText(HumanMatsPath) : "{\"items\":[]}";
+                _humanMats = JsonUtility.FromJson<HumanMats>(json);
+            }
+            string name = description.materialName;
+            HumanMat spec = null;
+            foreach (var item in _humanMats.items) if (item.name == name) spec = item;
+            if (spec == null)
+            {
+                int dot = name.LastIndexOf('.');
+                string bare = dot > 0 ? name.Substring(0, dot) : name;
+                foreach (var item in _humanMats.items) if (item.name == bare) spec = item;
+            }
+            if (spec == null) return;
+            material.shader = Shader.Find("Universal Render Pipeline/Lit");
+            var tint = spec.tint != null && spec.tint.Length >= 3 ? new Color(spec.tint[0], spec.tint[1], spec.tint[2], 1f).gamma : Color.white;
+            material.SetColor("_BaseColor", tint);
+            if (!string.IsNullOrEmpty(spec.@base))
+            {
+                var path = HumanTextures + spec.@base + ".png";
+                context.DependsOnArtifact(path);
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (tex != null) { material.SetTexture("_BaseMap", tex); material.mainTexture = tex; }
+            }
+            if (!string.IsNullOrEmpty(spec.normal))
+            {
+                var path = HumanTextures + spec.normal + ".png";
+                context.DependsOnArtifact(path);
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (tex != null) { material.SetTexture("_BumpMap", tex); material.EnableKeyword("_NORMALMAP"); }
+            }
+            // steel stays readable under a mobile sky: less than full metal, satin rather than mirror
+            material.SetFloat("_Metallic", Mathf.Min(spec.metallic, 1f) * 0.6f);
+            material.SetFloat("_Smoothness", Mathf.Min(0.6f, 1f - spec.roughness));
+        }
+
         private void OnPreprocessTexture()
         {
             var texture = (TextureImporter)assetImporter;
+            if (assetPath.StartsWith("Assets/Resources/Art/Humans/Textures/"))
+            {
+                var lower = System.IO.Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
+                if (lower.Contains("normal")) texture.textureType = TextureImporterType.NormalMap;
+                if (lower.Contains("orm") || lower.Contains("roughness")) texture.sRGBTexture = false;
+                texture.maxTextureSize = lower.StartsWith("t_") ? 1024 : 512;
+                texture.textureCompression = TextureImporterCompression.Compressed;
+                texture.mipmapEnabled = true;
+            }
             if (assetPath.StartsWith("Assets/Resources/Art/Terrain/") && assetPath.Contains("_nor_gl"))
             {
                 texture.textureType = TextureImporterType.NormalMap;

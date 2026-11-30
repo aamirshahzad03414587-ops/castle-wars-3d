@@ -1,0 +1,15 @@
+Credit lines for Medieval Props (CC BY 4.0). Copy the lines for the models you use.
+
+"Treasure Chest" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Longsword" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Round Shield" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Battle Axe" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Weapon Rack" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Wall Torch" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Hay Cart" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Market Stall" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Anvil on a Stump" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Stone Well" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+
+If you use the whole pack, one line is enough:
+"Medieval Props" by vinish.dev (https://vinish.dev/free-3d-models/medieval/), CC BY 4.0

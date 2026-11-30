@@ -39,13 +39,21 @@ namespace CastleWars.Client.Tests
             foreach (var unit in UnitCatalog.All)
             {
                 var role = FieldPresenter.RoleFor(unit.Id);
-                var character = CharacterRig.CharacterFor(role);
-                Assert.IsTrue(character == "Knight" || character == "Rogue" || character == "RogueHooded" || character == "Barbarian", unit.Id + " -> " + character);
-                Assert.IsNotNull(Resources.Load<GameObject>("Art/Characters/" + character), character);
+                foreach (bool enemy in new[] { false, true })
+                {
+                    var path = CharacterRig.ModelPath(role, enemy);
+                    var model = Resources.Load<GameObject>("Art/" + path);
+                    Assert.IsNotNull(model, unit.Id + " -> " + path);
+                    var animator = model.GetComponent<Animator>();
+                    Assert.IsTrue(animator != null && animator.avatar != null && animator.avatar.isHuman, path + " must be a Humanoid avatar");
+                }
             }
             Assert.IsNotNull(Resources.Load<GameObject>("Art/Animals/Horse"));
             Assert.IsNotNull(Resources.Load<GameObject>("Art/Weapons/Bow"));
             Assert.IsNotNull(Resources.Load<GameObject>("Art/Weapons/Spear"));
+            Assert.IsNotNull(Resources.Load<GameObject>("Art/Weapons/Longsword"));
+            var clips = Resources.LoadAll<AnimationClip>("Art/Anim/UAL1").Concat(Resources.LoadAll<AnimationClip>("Art/Anim/UAL2")).Select(c => c.name).ToList();
+            foreach (var pair in ArtLibrary.HumanAliases) Assert.Contains(pair.Value, clips, pair.Key + " -> " + pair.Value);
         }
 
         [Test]
