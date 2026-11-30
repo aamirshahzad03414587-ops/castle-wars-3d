@@ -31,6 +31,7 @@ namespace CastleWars.Client
         public QuestTracker Tracker { get; private set; }
         public KingGuide Guide { get; private set; }
         public LoadingScreen Loading { get; private set; }
+        public CastleUpgradePanel Castle { get; private set; }
         public ChapterPanel Chapter { get; private set; }
         public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
@@ -107,12 +108,13 @@ namespace CastleWars.Client
             Hud.OnRegister += Register;
             Hud.OnCollect += Collect;
             Hud.OnField += OpenField;
-            Hud.OnUpgrade += UpgradeSelected;
+            Hud.OnUpgrade += () => { if (SelectedKind == "RoyalCastle") Castle.Open(); else UpgradeSelected(); };
             Hud.OnBuild += BuildSelected;
             Hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
             Hud.OnToggleDay += ToggleDay;
             Hud.OnCloseDetail += Deselect;
             Loading = LoadingScreen.Create(Hud.transform);
+            Castle = CastleUpgradePanel.Create(this);
             if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
             Kingdom.Status = message => Hud.ShowStatus(message);
@@ -616,6 +618,20 @@ namespace CastleWars.Client
                 _selectedId = b.id;
                 ShowBuilding(b);
                 return;
+            }
+        }
+
+        /// <summary>GO (castle needs, chapter tasks): fly the camera to that hall and open its card, or, when it is not
+        /// built yet, to the free plot nearest the keep with the build menu on that hall.</summary>
+        public void GoTo(string kind)
+        {
+            if (_city?.buildings == null) return;
+            foreach (var b in _city.buildings)
+                if (b.kind == kind && _views.TryGetValue(b.id, out var view) && view != null) { OnClick(view, b.x, b.y); return; }
+            if (KingGuide.FreeCell(_city, kind, out int x, out int y))
+            {
+                Cam.FocusOn(CityTerrain.CellCenter(x, y, 2, 2), Mathf.Min(Cam.Distance, ZoomBands.DefaultDistance(ZoomBand.CloseUp) + 10f));
+                OpenPlot(x, y, kind);
             }
         }
 

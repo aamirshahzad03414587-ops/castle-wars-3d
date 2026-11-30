@@ -806,6 +806,24 @@ namespace CastleWars.Client
             yield return Real(0.3f);
             yield return Capture("106_loading_retry");
             game.Loading.Hide(true);
+            // t87u part 2 (a): the castle upgrade screen with its needs, then GO flying to a missing hall
+            game.Refresh();
+            yield return Settle(10);
+            game.Select("RoyalCastle");
+            game.Castle.Open();
+            yield return Real(2.5f);
+            yield return Capture("107_castle_upgrade");
+            UnityEngine.UI.Button go = null;
+            foreach (var b in game.Hud.SafeRoot.GetComponentsInChildren<UnityEngine.UI.Button>()) if (b.name.StartsWith("CastleGo_")) { go = b; break; }
+            Note(go != null ? "pressing " + go.name : "no castle need is missing");
+            if (go != null)
+            {
+                go.onClick.Invoke();
+                yield return Real(2.5f);
+                yield return Capture("108_castle_go");
+            }
+            game.Deselect();
+            game.Hud.SetBuildChoices(null, null, null);
         }
 
         /// <summary>t87u tutorial: the chapter card, the lord's line, Maerith's instruction under the golden gauntlet.</summary>

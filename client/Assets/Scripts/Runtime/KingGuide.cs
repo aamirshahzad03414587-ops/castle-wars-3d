@@ -122,7 +122,8 @@ namespace CastleWars.Client
             var q = _game.Tracker != null ? _game.Tracker.Current : null;
             bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
             if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
-            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen);
+            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
+                && (_game.Castle == null || !_game.Castle.IsOpen || (q != null && (q.stepId == "c1_oath" || q.stepId == "s_keep2")));
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
             if (!_card.gameObject.activeSelf) { _card.gameObject.SetActive(true); _slide = 0f; }
             if (q.stepId != _lastStep)
@@ -198,7 +199,7 @@ namespace CastleWars.Client
             {
                 case "c1_oath":
                 case "s_keep2":
-                    if (_game.SelectedKind == "RoyalCastle") { Hint = "Press <color=#EEC261>UPGRADE</color>. The masons start at once."; _ringTarget = (RectTransform)hud.UpgradeButton.transform; }
+                    if (_game.SelectedKind == "RoyalCastle") { Hint = "Press <color=#EEC261>UPGRADE</color>. The masons start at once."; _ringTarget = _game.Castle != null && _game.Castle.IsOpen ? Find(hud.SafeRoot, "CastleUpgrade") ?? (RectTransform)hud.UpgradeButton.transform : (RectTransform)hud.UpgradeButton.transform; }
                     else { Hint = q.stepId == "c1_oath" ? "Our keep is a ruin. <color=#EEC261>Tap the keep</color> under the golden hand to repair it." : "Raise the keep: <color=#EEC261>tap the keep</color>, then UPGRADE."; Point(Keep()); }
                     return;
                 case "s_speed":
@@ -268,15 +269,22 @@ namespace CastleWars.Client
         /// <summary>The free spot for a new hall closest to the keep's south side, inside the walls.</summary>
         public Vector3? FreePlot(string kind)
         {
-            var city = _game.City;
-            if (city == null || city.buildings == null) return null;
+            if (!FreeCell(_game.City, kind, out int x, out int y)) return null;
+            var def = BuildingCatalog.Get((BuildingId)System.Enum.Parse(typeof(BuildingId), kind));
+            return CityTerrain.CellCenter(x, y, def.Width, def.Height);
+        }
+
+        public static bool FreeCell(CityPayloadDto city, string kind, out int cx, out int cy)
+        {
+            cx = cy = -1;
+            if (city == null || city.buildings == null) return false;
             var def = BuildingCatalog.Get((BuildingId)System.Enum.Parse(typeof(BuildingId), kind));
             int w = def.Width, h = def.Height;
             var taken = new bool[CityGrid.Size, CityGrid.Size];
             foreach (var b in city.buildings)
                 for (int y = Mathf.Max(0, b.y - 1); y < Mathf.Min(CityGrid.Size, b.y + b.height + 1); y++)
                     for (int x = Mathf.Max(0, b.x - 1); x < Mathf.Min(CityGrid.Size, b.x + b.width + 1); x++) taken[x, y] = true;
-            float best = float.MaxValue; Vector3? spot = null;
+            float best = float.MaxValue;
             var target = new Vector2(CityGrid.CastleX + 1.5f, CityGrid.CastleY - 3f);
             for (int y = 1; y + h < CityGrid.Size - 1; y++)
                 for (int x = 1; x + w < CityGrid.Size - 1; x++)
@@ -285,9 +293,9 @@ namespace CastleWars.Client
                     for (int yy = y; yy < y + h && free; yy++) for (int xx = x; xx < x + w && free; xx++) free = !taken[xx, yy];
                     if (!free) continue;
                     float d = (new Vector2(x + w * 0.5f, y + h * 0.5f) - target).sqrMagnitude;
-                    if (d < best) { best = d; spot = CityTerrain.CellCenter(x, y, w, h); }
+                    if (d < best) { best = d; cx = x; cy = y; }
                 }
-            return spot;
+            return cx >= 0;
         }
     }
 }
