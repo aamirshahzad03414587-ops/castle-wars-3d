@@ -116,6 +116,7 @@ namespace CastleWars.Client
             game.Day.Phase = 0.34f;
             game.Day.Frozen = true;
             yield return Settle(120);
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "growth") { yield return CastleGrowth(game); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -138,6 +139,7 @@ namespace CastleWars.Client
             yield return Settle(120);
             yield return IconShot(game);
             yield return ChatShots(game, realm);
+            yield return CastleGrowth(game);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_QUICK") == "1")
             {
                 yield return Lineup(game);
@@ -272,6 +274,35 @@ namespace CastleWars.Client
         }
 
         /// <summary>The four troop types of the kingdom (front) and of the bandit camps (back), side by side.</summary>
+        /// <summary>t75u: the Royal Castle at eight levels side by side on the road south of the city, small house to great keep.</summary>
+        private IEnumerator CastleGrowth(GameBootstrap game)
+        {
+            var root = new GameObject("Castle growth").transform;
+            var levels = new[] { 1, 2, 4, 6, 9, 13, 19, 27 };
+            float spacing = 3f * CityTerrain.Cell * 1.05f;
+            var centre = CityTerrain.Center + new Vector3(0f, 0f, -(CityTerrain.Half + 14f));
+            for (int i = 0; i < levels.Length; i++)
+            {
+                var view = BuildingVisuals.Create(root, "growth-" + levels[i], "RoyalCastle", levels[i], 0, 0, 3, 3, true);
+                var pos = centre + new Vector3((i - (levels.Length - 1) * 0.5f) * spacing, 0f, 0f);
+                pos.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(pos) : 0f;
+                view.transform.position = pos;
+            }
+            game.Cam.FocusOn(centre + Vector3.up * 2f, spacing * levels.Length * 0.62f);
+            game.Cam.Yaw = 0f;
+            game.Cam.Pitch = 26f;
+            game.Cam.Snap();
+            yield return Settle(40);
+            Note("castle growth levels " + string.Join(",", Array.ConvertAll(levels, l => l + "=" + CastleExterior.Form(l).Hall)));
+            yield return Capture("02b_castle_growth");
+            game.Cam.FocusOn(centre + new Vector3(-spacing * 2.5f, 1.5f, 0f), spacing * 3.2f);
+            game.Cam.Snap();
+            yield return Settle(20);
+            yield return Capture("02c_castle_growth_early");
+            Destroy(root.gameObject);
+            yield return Settle(5);
+        }
+
         private IEnumerator Lineup(GameBootstrap game)
         {
             var root = new GameObject("Troop lineup").transform;

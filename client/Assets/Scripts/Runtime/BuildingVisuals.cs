@@ -94,7 +94,7 @@ namespace CastleWars.Client
             }
             else if (id == BuildingId.RoyalCastle)
             {
-                Castle(body, stage, footprint);
+                Castle(body, level, footprint);
             }
             else if (id == BuildingId.CityWalls)
             {
@@ -155,45 +155,54 @@ namespace CastleWars.Client
         }
 
         /// <summary>
-        /// The Royal Castle, built from the stone pieces in Resources/Art/Castle (tools/build_castle.py, CC0 textures):
-        /// stage 1 a keep inside a timber palisade, 2 corner towers, 3 a stone curtain wall, 4 four towers and banners,
-        /// 5 a gatehouse, 6 the great keep with its donjon.
+        /// The Royal Castle grows every level (t75u, shared rule CastleExterior.Form): a small house behind a low fence at
+        /// level 1, a townhouse and palisade with wooden watchtowers, a manor, then the stone keep (Resources/Art/Castle,
+        /// tools/build_castle.py, CC0 textures) gaining stone towers, a curtain wall, a gatehouse and at 26+ the great keep.
         /// </summary>
-        private static void Castle(Transform body, int stage, float footprint)
+        private static void Castle(Transform body, int level, float footprint)
         {
-            var keep = SpawnModel(stage >= 6 ? "Castle/Castle_GreatKeep" : "Castle/Castle_Keep", body, Vector3.zero);
-            float k = Fit(keep, footprint * (stage >= 6 ? 0.6f : 0.5f), 99f);
-            if (stage >= 6) k *= 13.1f / 16.9f; // pieces round the great keep keep the stage-5 scale
+            var form = CastleExterior.Form(level);
+            bool stone = form.Hall.StartsWith("Castle/");
+            var hall = SpawnModel(form.Hall, body, stone ? Vector3.zero : new Vector3(0f, 0f, -footprint * 0.05f));
+            float k = Fit(hall, footprint * form.HallSize, 99f);
+            if (form.Hall == "Castle/Castle_GreatKeep") k *= 13.1f / 16.9f; // pieces round the great keep keep the keep's scale
+            if (!stone) k = footprint * 0.5f / 16.9f * 0.9f; // stone-piece scale a keep would have on this plot
             float r = footprint * 0.43f;
-            if (stage <= 2) Ring(body, "Neutral/fence_wood_straight", r, 0.6f, 2);
-            else StoneRing(body, r, k, stage >= 5);
-            if (stage >= 2)
+
+            if (form.Ring == 1)
             {
-                CastleTower(body, new Vector3(-r, 0f, -r), k);
-                CastleTower(body, new Vector3(r, 0f, -r), k);
+                // a low garden fence, open at the front
+                Ring(body, "Neutral/fence_wood_straight", r * 0.62f, 0.38f, 2);
             }
-            if (stage >= 3)
+            else if (form.Ring == 2) Ring(body, "Neutral/fence_wood_straight", r, 0.6f + 0.02f * Mathf.Min(level, 10), 2);
+            else if (form.Ring == 3) StoneRing(body, r, k, form.Gatehouse);
+
+            // cottages and sheds in the yard
+            var annexSpots = new[] { new Vector3(-r * 0.62f, 0f, -r * 0.55f), new Vector3(r * 0.62f, 0f, -r * 0.6f) };
+            for (int i = 0; i < form.Annexes && i < annexSpots.Length; i++)
+            {
+                var annex = SpawnModel(i == 0 ? "Village/Cottage" : "Village/LongHouse", body, annexSpots[i], 90f * (i + 1));
+                Fit(annex, footprint * (stone ? 0.16f : 0.18f), 99f);
+            }
+
+            // wooden watchtowers on the back corners, then stone towers on the corners
+            var corners = new[] { new Vector3(-r, 0f, -r), new Vector3(r, 0f, -r), new Vector3(-r, 0f, r), new Vector3(r, 0f, r) };
+            for (int i = 0; i < form.WatchTowers; i++)
+            {
+                var wt = SpawnModel("building_tower_A_blue", body, corners[form.StoneTowers > 0 ? 2 + i : i] * 0.92f);
+                Fit(wt, footprint * 0.15f, ModelScale * 0.7f);
+            }
+            for (int i = 0; i < form.StoneTowers; i++) CastleTower(body, corners[i], k);
+
+            if (level >= 3)
             {
                 Prop(body, "Props/barrel", new Vector3(r * 0.55f, 0f, r * 0.62f));
                 Prop(body, "Props/crate_A_big", new Vector3(r * 0.7f, 0f, r * 0.45f));
-                Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, r * 0.66f), 90f);
             }
-            if (stage == 3)
-            {
-                // square towers close the front corners of the new stone ring until the round towers come
-                foreach (var x in new[] { -r, r })
-                {
-                    var t = SpawnModel("Castle/Castle_WatchTower", body, new Vector3(x, 0f, r));
-                    t.transform.localScale = Vector3.one * k * 0.75f;
-                }
-            }
-            if (stage >= 4)
-            {
-                CastleTower(body, new Vector3(-r, 0f, r), k);
-                CastleTower(body, new Vector3(r, 0f, r), k);
-                Standards(body, footprint * 0.8f);
-            }
-            if (stage >= 5)
+            if (level >= 8) Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, r * 0.66f), 90f);
+            if (level <= 2) Prop(body, "Props/wheelbarrow", new Vector3(r * 0.45f, 0f, r * 0.4f), 30f);
+            if (form.Banners) Standards(body, footprint * (stone ? 0.8f : 0.7f));
+            if (form.Gatehouse)
             {
                 var gate = SpawnModel("Castle/Castle_Gate", body, new Vector3(0f, 0f, r));
                 gate.transform.localScale = Vector3.one * k;

@@ -142,7 +142,7 @@ namespace CastleWars.Client
         private void TitleBackdrop()
         {
             var keep = BuildingCatalog.Get(BuildingId.RoyalCastle);
-            var view = BuildingVisuals.Create(_buildings, "title-keep", "RoyalCastle", 1, CityGrid.CastleX, CityGrid.CastleY, keep.Width, keep.Height, keep.BespokeMesh);
+            var view = BuildingVisuals.Create(_buildings, "title-keep", "RoyalCastle", 13, CityGrid.CastleX, CityGrid.CastleY, keep.Width, keep.Height, keep.BespokeMesh);
             foreach (var label in view.GetComponentsInChildren<TMPro.TMP_Text>(true)) label.gameObject.SetActive(false);
             CityRampart.Build(_buildings, 0);
             // keep the ruin off to the right of the title and the PLAY button

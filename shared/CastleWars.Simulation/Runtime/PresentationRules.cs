@@ -199,4 +199,45 @@ namespace CastleWars.Simulation
             }
         }
     }
+
+    /// <summary>What the Royal Castle looks like from outside at one level (t75u): a small house at level 1 that grows,
+    /// level by level, into a great castle. Pure data so the sim tests can check that every level looks bigger.</summary>
+    public sealed class CastleForm
+    {
+        /// <summary>The main model under Resources/Art (Village/House ... Castle/Castle_GreatKeep).</summary>
+        public string Hall = "";
+        /// <summary>Main model footprint as a share of the 3×3 plot.</summary>
+        public float HallSize;
+        /// <summary>0 none, 1 low wooden fence, 2 timber palisade, 3 stone curtain wall.</summary>
+        public int Ring;
+        /// <summary>Wooden watchtowers (0-2) before stone, then round stone towers (0-4).</summary>
+        public int WatchTowers;
+        public int StoneTowers;
+        public bool Gatehouse;
+        public bool Banners;
+        /// <summary>Side buildings in the yard (cottages, sheds).</summary>
+        public int Annexes;
+        /// <summary>A rough "how big does it look" score; strictly rises with the level.</summary>
+        public float Grandeur;
+    }
+
+    public static class CastleExterior
+    {
+        public static CastleForm Form(int level)
+        {
+            if (level < 1) level = 1;
+            if (level > 30) level = 30;
+            var f = new CastleForm();
+            if (level <= 2) { f.Hall = "Village/House"; f.HallSize = 0.30f + 0.04f * (level - 1); f.Ring = 1; f.Annexes = level - 1; }
+            else if (level <= 4) { f.Hall = "Village/Townhouse"; f.HallSize = 0.36f + 0.03f * (level - 3); f.Ring = 2; f.Annexes = 1; f.WatchTowers = level - 3; }
+            else if (level <= 7) { f.Hall = "Village/Manor"; f.HallSize = 0.40f + 0.025f * (level - 5); f.Ring = 2; f.Annexes = 2; f.WatchTowers = level >= 6 ? 2 : 1; f.Banners = level >= 7; }
+            else if (level <= 10) { f.Hall = "Castle/Castle_Keep"; f.HallSize = 0.42f + 0.02f * (level - 8); f.Ring = 2; f.Annexes = 2; f.WatchTowers = 2; f.StoneTowers = level >= 9 ? 2 : 0; f.Banners = true; }
+            else if (level <= 15) { f.Hall = "Castle/Castle_Keep"; f.HallSize = 0.48f + 0.006f * (level - 11); f.Ring = 3; f.Annexes = 2; f.StoneTowers = level >= 13 ? 4 : 2; f.Banners = true; }
+            else if (level <= 25) { f.Hall = "Castle/Castle_Keep"; f.HallSize = 0.51f + 0.004f * (level - 16); f.Ring = 3; f.Annexes = 2; f.StoneTowers = 4; f.Gatehouse = level >= 19; f.Banners = true; }
+            else { f.Hall = "Castle/Castle_GreatKeep"; f.HallSize = 0.56f + 0.008f * (level - 26); f.Ring = 3; f.Annexes = 2; f.StoneTowers = 4; f.Gatehouse = true; f.Banners = true; }
+            int hallRank = f.Hall == "Village/House" ? 0 : f.Hall == "Village/Townhouse" ? 1 : f.Hall == "Village/Manor" ? 2 : f.Hall == "Castle/Castle_Keep" ? 3 : 5;
+            f.Grandeur = hallRank * 10f + f.HallSize * 20f + f.Ring * 3f + f.WatchTowers * 1.5f + f.StoneTowers * 2.5f + (f.Gatehouse ? 4f : 0f) + (f.Banners ? 1f : 0f) + f.Annexes;
+            return f;
+        }
+    }
 }

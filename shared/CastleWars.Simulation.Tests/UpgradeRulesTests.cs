@@ -132,3 +132,18 @@ public class UpgradeRulesStorageTests
         Assert.True(problems.Count == 0, string.Join("\n", problems.Take(40)));
     }
 }
+
+public class CastleExteriorTests
+{
+    [Fact]
+    public void The_castle_grows_from_a_small_house_into_a_great_castle_every_level()
+    {
+        Assert.Equal("Village/House", CastleExterior.Form(1).Hall);
+        Assert.Equal("Castle/Castle_GreatKeep", CastleExterior.Form(30).Hall);
+        for (int l = 2; l <= 30; l++)
+            Assert.True(CastleExterior.Form(l).Grandeur > CastleExterior.Form(l - 1).Grandeur, $"level {l} must look bigger than {l - 1}");
+        Assert.Equal(1, CastleExterior.Form(1).Ring);
+        Assert.Equal(3, CastleExterior.Form(11).Ring);
+        Assert.True(CastleExterior.Form(20).Gatehouse);
+    }
+}

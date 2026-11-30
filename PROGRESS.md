@@ -67,6 +67,11 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - HUD resource chips auto-size and caps use short form (2.8K, 41K) — the "1,216/2,84" clipping is fixed.
 - Tests: sim 109/109 (new UpgradeRulesTests ×6), server 21/21 (rank rules over the API), EditMode 11/11.
 
+## 2026-11-30 ~21:35 Dubai (UTC+4) — t75u step 2: the castle grows every level
+- Shared rule `CastleExterior.Form(level)` (sim test: every level looks bigger than the one before): L1-2 a small house behind a low fence with a wheelbarrow; L3-4 a townhouse, timber palisade, wooden watchtowers; L5-7 a manor with cottages and banners; L8-10 the stone keep in its palisade with stone towers; L11-15 stone curtain wall and 2→4 round towers; L19+ gatehouse; L26+ the great keep. All existing CC0 models (Quaternius village houses, KayKit towers/fences, the Blender-built castle kit).
+- Title screen shows a level-13 keep. New capture frames 02b/02c (castle at levels 1,2,4,6,9,13,19,27 side by side).
+- Tests: sim 110/110, EditMode 11/11.
+
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
 - Castle exterior changes shape per level: small house at level 1 growing into a big castle.
