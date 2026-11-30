@@ -103,6 +103,14 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Messages: one toast over the board (replaces, never stacks); the log keeps 3 lines and never repeats a line. With nobody at home the marches are greyed out with a hint and GO TO BARRACKS (back to the city on the barracks, or a hint to build one).
 - Panel tightened: 2×2 large troop buttons with unit portraits, commander row, march section, log below everything. Shots 60–63.
 
+## 2026-11-30 22:05 Dubai (UTC+4) — t84u building models (commit 365a50e)
+- tools/build_estate.py (Blender 4.3, run tools/estate_refresh.sh) models the estate halls in the castle kit's stone/timber style: farmstead with wheat and greens fields, fences, haystack and scarecrow; stone windmill with lattice sails; sawmill with a stone-lined mill race, water and an undershot wheel, log piles and saw bench; quarry with a cut rock face, ledges, block stacks, cart and a timber crane; iron mine and gold mine (rocky hill, timbered adit, rails, ore cart, spoil heap, hoist wheel; gold veins on the gold mine); barracks (stone hall, flag tower, drill yard with dummies and a spear rack); smithy (plaster house, big chimney, open forge with coals, anvil, quench tub).
+- Textures are Poly Haven CC0 photos and the MegaKit CC0 roof/wood/plaster; the FBX importer rebuilds every material as URP Lit from Assets/Art/EstateMaterials.json (same path as the castle and village kits, already proven on device). Moving parts are Spin_* children turned by Spinner.cs (sails, water wheel, hoist; the crane boom swings).
+- Farm, Lumber Mill, Stone Quarry, Iron Mine, Gold Mine, Barracks and Blacksmith use them; the windmill joins the farm from stage 2. The remaining cartoon KayKit halls (archery range, market, church annex, trade centre) now use the stone village houses. Keep stages house → castle were done in t75u step 2.
+- Shots 70/71 (CW_SHOTS_ONLY=estate). Credits in docs/ASSETS.md.
+- APK rebuilt 22:04 Dubai: apk/castle-wars-3d.apk, 73.5 MB, apksigner v2 verified (CN=Aamir Shahzad). Not published, not pushed, Render not redeployed.
+- Tests: sim 114/114, server 21/21, EditMode 12/12.
+
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
 - Castle exterior changes shape per level: small house at level 1 growing into a big castle.

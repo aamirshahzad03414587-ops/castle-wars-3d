@@ -176,6 +176,14 @@ art is kit wall stumps and rubble, not a bespoke ruin; X-05 backups still need a
   pointless; chain is fast with speed-ups (keep 6 in ~1.6 h); alliance founding still costs 300 gold; no push
   notifications for chat (poll only).
 
+## Step 4 (t75u-t86u, 30 Nov 20:30-22:10 Dubai): continents, device fixes, ground, intro, guide, region, estate halls
+- One state map of four continents (sim + server + client), 1,000 keeps, random landing (ContinentTests, ServerTests).
+- Real-device fixes: the flat yellow came from the KayKit stacked-hex mountain_*_grass models (atlas lime swatch #D3D945, untinted), and the region/state hex_grass tiles share it; all replaced (terrain ridges in the city; textured hex prisms on the boards). URP no longer strips fog or instancing variants (GraphicsSettings), terrain draws non-instanced and the visible city ground is a mesh on the same Lit material set as the buildings.
+- Cameras open close and are clamped (city 30→85 m, pitch ≥ 42; region 88→100 m, pitch ≥ 38, island pan box, haze over a 4 km sea). Night ambient 0.85. Compact quest strip. One toast in the region; marches greyed with GO TO BARRACKS when nobody is home.
+- Intro cart arrival + King's advisor guide that points at the keep/plot/button for every first-band quest.
+- Estate halls modelled in Blender (farm + windmill, sawmill + water wheel, quarry + crane, iron/gold mine + hoist, barracks, smithy), moving parts animated, CC0 textures (docs/ASSETS.md).
+- Still open: per-level unique shapes for the remaining halls (academy, hospital, tavern…) use the village houses; a river through the castle grounds is only the sawmill's mill race; the intro cart drives beside the painted road for part of its path.
+
 ## Top 10 defects (by priority, then reach)
 
 Baseline list (items 1–4 and 6–10 are fixed in Step 2; item 5 is open):
