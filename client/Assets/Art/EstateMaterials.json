@@ -1,0 +1,238 @@
+{
+ "items": [
+  {
+   "name": "MI_CastleBlocks",
+   "base": "T_CastleBlocks_BaseColor",
+   "normal": "T_CastleBlocks_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  {
+   "name": "MI_Plaster",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_RoundTiles",
+   "base": "T_RoundTiles_BaseColor",
+   "normal": "T_RoundTiles_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Interior",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.035,
+    0.03,
+    0.025,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 1.0
+  },
+  {
+   "name": "MI_Soil",
+   "base": "T_Soil_BaseColor",
+   "normal": "T_Soil_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 1.0
+  },
+  {
+   "name": "MI_Wheat",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.74,
+    0.58,
+    0.24,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Greens",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.22,
+    0.38,
+    0.14,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Straw",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.6,
+    0.46,
+    0.22,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_CastleSlates",
+   "base": "T_CastleSlates_BaseColor",
+   "normal": "T_CastleSlates_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  {
+   "name": "MI_WoodTrim_Wear",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_SailCloth",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.8,
+    0.74,
+    0.62,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_MillWater",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.16,
+    0.32,
+    0.4,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.1
+  },
+  {
+   "name": "MI_Iron",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.16,
+    0.16,
+    0.17,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_RockFace",
+   "base": "T_RockFace_BaseColor",
+   "normal": "T_RockFace_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_Turf",
+   "base": "T_Turf_BaseColor",
+   "normal": "T_Turf_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 1.0
+  },
+  {
+   "name": "MI_GoldOre",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.86,
+    0.66,
+    0.18,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.35
+  },
+  {
+   "name": "MI_Ember",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.95,
+    0.38,
+    0.08,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6
+  }
+ ]
+}

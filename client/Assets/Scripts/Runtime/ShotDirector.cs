@@ -118,6 +118,7 @@ namespace CastleWars.Client
             yield return Settle(120);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "growth") { yield return CastleGrowth(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -648,6 +649,42 @@ namespace CastleWars.Client
             yield return Capture("63_region_with_troops");
             game.Field.Close();
             yield return Settle(10);
+        }
+
+        /// <summary>The Blender-built estate halls (t84u) lined up south of the walls, two rows of four.</summary>
+        private IEnumerator EstateShots(GameBootstrap game)
+        {
+            var rows = new[]
+            {
+                new[] { ("Farm", 8), ("LumberMill", 4), ("StoneQuarry", 4), ("IronMine", 4) },
+                new[] { ("GoldMine", 4), ("Barracks", 4), ("Blacksmith", 4), ("Farm", 1) },
+            };
+            game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MaxDistance = 120f; game.Cam.MinPitch = 20f;
+            game.Hud.CityRoot.SetActive(false);
+            for (int r = 0; r < rows.Length; r++)
+            {
+                var lineup = new GameObject("Estate lineup").transform;
+                for (int i = 0; i < 4; i++)
+                {
+                    var (kind, level) = rows[r][i];
+                    var def = BuildingCatalog.Get((BuildingId)Enum.Parse(typeof(BuildingId), kind));
+                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, level, i * 6, 1, def.Width, def.Height, true);
+                }
+                var mid = CityTerrain.CellCenter(9, 1, 4, 4);
+                View(game, mid + new Vector3(0f, 0f, 2f), 46f, 0f, 34f);
+                yield return Settle(40);
+                int spinners = lineup.GetComponentsInChildren<Spinner>().Length;
+                Note("estate row " + r + ": " + spinners + " moving part(s)");
+                game.Hud.CityRoot.SetActive(false);
+                yield return Capture("70_estate_row_" + r);
+                View(game, CityTerrain.CellCenter(3, 1, 4, 4) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
+                yield return Settle(30);
+                game.Hud.CityRoot.SetActive(false);
+                yield return Capture("71_estate_close_" + r);
+                UnityEngine.Object.Destroy(lineup.gameObject);
+                yield return null;
+            }
+            game.Hud.CityRoot.SetActive(true);
         }
 
         private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)

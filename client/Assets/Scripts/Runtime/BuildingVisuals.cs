@@ -33,26 +33,26 @@ namespace CastleWars.Client
         private static readonly Dictionary<BuildingId, Recipe> Recipes = new Dictionary<BuildingId, Recipe>
         {
             { BuildingId.RoyalCastle, new Recipe("Castle/Castle_Keep", "Castle/Castle_Tower", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
-            { BuildingId.Barracks, new Recipe("Castle/Castle_Gate", "Castle/Castle_Tower", new[] { "weaponrack", "target", "barrel" }) },
-            { BuildingId.ArcheryRange, new Recipe("building_archeryrange_blue", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
+            { BuildingId.Barracks, new Recipe("Estate/Estate_Barracks", "Castle/Castle_Tower", new[] { "weaponrack", "target", "barrel" }) },
+            { BuildingId.ArcheryRange, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
             { BuildingId.CavalryStables, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
             { BuildingId.Academy, new Recipe("Village/Manor", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
             { BuildingId.Hospital, new Recipe("Village/Townhouse", "Village/Cottage", new[] { "tent", "bucket_water", "crate_B_small" }) },
-            { BuildingId.Marketplace, new Recipe("building_market_blue", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
+            { BuildingId.Marketplace, new Recipe("Village/Townhouse", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
             { BuildingId.Embassy, new Recipe("Village/Hall", "Castle/Castle_Tower", new[] { "flag_blue", "barrel", "crate_A_small" }) },
-            { BuildingId.Blacksmith, new Recipe("building_blacksmith_blue", "Village/Cottage", new[] { "weaponrack", "barrel", "crate_long_C" }) },
+            { BuildingId.Blacksmith, new Recipe("Estate/Estate_Smithy", "Village/Cottage", new[] { "weaponrack", "barrel", "crate_long_C" }) },
             { BuildingId.Watchtower, new Recipe("Castle/Castle_WatchTower", null, new[] { "flag_blue", "ladder" }) },
             { BuildingId.Warehouse, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
-            { BuildingId.Farm, new Recipe("building_grain", "building_windmill_blue", new[] { "sack", "wheelbarrow", "fence_wood_straight" }) },
-            { BuildingId.LumberMill, new Recipe("building_lumbermill_blue", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
-            { BuildingId.StoneQuarry, new Recipe("building_mine_blue", "Village/Cottage", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
-            { BuildingId.IronMine, new Recipe("building_mine_blue", "building_blacksmith_blue", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
-            { BuildingId.GoldMine, new Recipe("building_mine_blue", "Castle/Castle_WatchTower", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
+            { BuildingId.Farm, new Recipe("Estate/Estate_Farm", "Estate/Estate_Windmill", new[] { "sack", "wheelbarrow", "barrel" }) },
+            { BuildingId.LumberMill, new Recipe("Estate/Estate_Sawmill", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
+            { BuildingId.StoneQuarry, new Recipe("Estate/Estate_Quarry", "Village/Cottage", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
+            { BuildingId.IronMine, new Recipe("Estate/Estate_Mine", "Estate/Estate_Smithy", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
+            { BuildingId.GoldMine, new Recipe("Estate/Estate_GoldMine", "Castle/Castle_WatchTower", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
             { BuildingId.TrainingGrounds, new Recipe("Castle/Castle_Tower", "Village/LongHouse", new[] { "target", "weaponrack", "tent" }) },
             { BuildingId.HeroHall, new Recipe("Village/Hall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
-            { BuildingId.AllianceCenter, new Recipe("Castle/Castle_Tower", "building_church_blue", new[] { "flag_blue", "flag_blue", "tent" }) },
+            { BuildingId.AllianceCenter, new Recipe("Castle/Castle_Tower", "Village/Hall", new[] { "flag_blue", "flag_blue", "tent" }) },
             { BuildingId.Tavern, new Recipe("Village/House", "building_well_blue", new[] { "barrel", "barrel", "crate_long_A" }) },
-            { BuildingId.TradeCenter, new Recipe("building_market_blue", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
+            { BuildingId.TradeCenter, new Recipe("Village/Hall", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
             { BuildingId.Prison, new Recipe("Castle/Castle_WatchTower", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
             { BuildingId.CityWalls, new Recipe("Castle/Castle_Gate", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
             { BuildingId.DefensiveTowers, new Recipe("Castle/Castle_Tower", null, new[] { "projectile_catapult" }) },
@@ -104,7 +104,7 @@ namespace CastleWars.Client
             {
                 float grand = stage >= 6 ? 1.12f : 1f;
                 var main = SpawnModel(recipe.Main, body, Vector3.zero);
-                float s = FitModel(recipe.Main, main, footprint * (recipe.Annex != null && stage >= 4 ? 0.72f : 0.86f) * (recipe.Main.StartsWith("Village/") || recipe.Main.StartsWith("Castle/") ? grand : 1f), ModelScale * grand);
+                float s = FitModel(recipe.Main, main, footprint * (recipe.Annex != null && stage >= 4 ? 0.72f : 0.86f) * (Metric(recipe.Main) ? grand : 1f), ModelScale * grand);
                 if (recipe.Annex != null && stage >= 4)
                 {
                     main.transform.localPosition = new Vector3(footprint * 0.12f, 0f, footprint * 0.1f);
@@ -113,13 +113,13 @@ namespace CastleWars.Client
                 }
                 if (id == BuildingId.Farm)
                 {
-                    // Fields spread across the plot; the windmill annex appears from stage 2.
+                    // Fields spread across the plot; the windmill (turning sails) appears from stage 2.
                     main.transform.localPosition = Vector3.zero;
                     Fit(main, footprint * 0.95f, 99f);
-                    if (stage >= 2 && stage < 4)
+                    if (stage >= 2)
                     {
-                        var mill = ArtLibrary.Spawn(Path(recipe.Annex), body, new Vector3(-footprint * 0.28f, 0f, -footprint * 0.25f), 1f, 30f);
-                        Fit(mill, footprint * 0.4f, ModelScale * 0.55f);
+                        var mill = SpawnModel(recipe.Annex, body, new Vector3(-footprint * 0.36f, 0f, footprint * 0.36f), 30f);
+                        Fit(mill, footprint * 0.34f, 99f);
                     }
                 }
                 Yard(body, recipe, stage, footprint, seed);
@@ -398,19 +398,24 @@ namespace CastleWars.Client
 
         private static GameObject SpawnModel(string model, Transform parent, Vector3 pos, float yaw = 0f)
         {
-            bool village = model.StartsWith("Village/") || model.StartsWith("Castle/");
-            return ArtLibrary.Spawn(Path(model), parent, pos, 1f, yaw + (village ? VillageYaw : 0f), village ? null : "KayKitAtlas");
+            bool village = Metric(model);
+            var go = ArtLibrary.Spawn(Path(model), parent, pos, 1f, yaw + (village ? VillageYaw : 0f), village ? null : "KayKitAtlas");
+            if (model.StartsWith("Estate/")) Spinner.Attach(go);
+            return go;
         }
 
         private static float FitModel(string model, GameObject go, float maxExtent, float scale)
         {
             // village houses are built in real metres, so only the plot size limits them
-            return Fit(go, maxExtent, model.StartsWith("Village/") || model.StartsWith("Castle/") ? 99f : scale);
+            return Fit(go, maxExtent, Metric(model) ? 99f : scale);
         }
+
+        /// <summary>Models built in real metres in Blender (village houses, the castle kit, the estate halls).</summary>
+        private static bool Metric(string model) => model.StartsWith("Village/") || model.StartsWith("Castle/") || model.StartsWith("Estate/");
 
         private static string Path(string model)
         {
-            if (model.StartsWith("Village/") || model.StartsWith("Castle/")) return model;
+            if (Metric(model)) return model;
             if (model.StartsWith("building_grain") || model.StartsWith("wall_") || model.StartsWith("fence_") || model.StartsWith("building_scaffolding")) return "Neutral/" + model;
             return "Buildings/" + model;
         }
