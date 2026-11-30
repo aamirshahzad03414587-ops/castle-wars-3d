@@ -609,11 +609,18 @@ namespace CastleWars.Client
             // close the gap
             foreach (var f in left) f.Rig.Play("Running_A", 0.15f);
             foreach (var f in right) f.Rig.Play("Running_A", 0.15f);
-            float t = 0f;
+            float t = 0f, dustAt = 0f;
             while (t < 1.3f)
             {
                 t += Time.deltaTime;
                 float k = Mathf.SmoothStep(0f, 1f, t / 1.3f);
+                // t87u: the charge kicks up dust at the runners' feet
+                if (t >= dustAt)
+                {
+                    dustAt = t + 0.16f;
+                    foreach (var team in new[] { left, right })
+                        foreach (var f in team) if (!f.Ranged && UnityEngine.Random.value < 0.45f) BattleFx.Dust(this, _battle, f.Rig.transform.position, 0.8f, 2);
+                }
                 foreach (var f in left) if (!f.Ranged) f.Rig.transform.position = f.Home + toCamp * MeleeAdvance * k;
                 foreach (var f in right) if (!f.Ranged) f.Rig.transform.position = f.Home - toCamp * MeleeAdvance * k;
                 yield return null;
@@ -738,6 +745,14 @@ namespace CastleWars.Client
                         next[f] = t + f.Rig.ClipLength(clip) / speed + 0.15f + (float)rng.NextDouble() * 0.45f;
                         // the soldier opposite (or a random one for archers) takes the blow
                         var foes = pair.Item2.FindAll(o => !o.Dead);
+                        if (f.Ranged && foes.Count > 0)
+                        {
+                            // t87u: a real arrow arcs from the bow to its mark; the mark flinches when it lands
+                            var mark = foes[rng.Next(foes.Count)];
+                            var shooter = f;
+                            f.Rig.StartCoroutine(Loose(this, shooter, mark));
+                            continue;
+                        }
                         if (foes.Count > 0 && rng.NextDouble() < 0.55)
                         {
                             var target = foes[rng.Next(foes.Count)];
@@ -751,6 +766,15 @@ namespace CastleWars.Client
                 t += Time.deltaTime;
                 yield return null;
             }
+        }
+
+        private IEnumerator Loose(MonoBehaviour host, Fighter shooter, Fighter mark)
+        {
+            yield return new WaitForSeconds(0.38f);
+            if (shooter.Dead || mark == null || mark.Rig == null) yield break;
+            var from = shooter.Rig.transform.position + Vector3.up * SoldierHeight * 0.72f + shooter.Rig.transform.forward * 0.4f;
+            var to = mark.Rig.transform.position + Vector3.up * SoldierHeight * 0.45f;
+            BattleFx.Arrow(host, _battle, from, to, () => { if (!mark.Dead && mark.Rig != null) { mark.Rig.Play("Hit_A", 0.06f); mark.Rig.StartCoroutine(BackToGuard(mark, 0.5f)); } });
         }
 
         private static IEnumerator Flinch(Fighter f, float delay)
@@ -813,6 +837,13 @@ namespace CastleWars.Client
             return f.Rig.Enemy ? "2H_Melee_Idle" : "Blocking";
         }
 
+        /// <summary>t87u: dust where a soldier hits the ground, half way into his fall.</summary>
+        private static IEnumerator FallDust(Fighter f)
+        {
+            yield return new WaitForSeconds(0.55f);
+            if (f.Rig != null) BattleFx.Dust(f.Rig, f.Rig.transform.parent, f.Rig.transform.position + f.Rig.transform.forward * -0.6f, 1.1f, 6);
+        }
+
         private static int Fall(List<Fighter> side, int want, int already)
         {
             int k = already;
@@ -824,6 +855,7 @@ namespace CastleWars.Client
                 f.Dead = true;
                 f.Rig.StopAllCoroutines();
                 f.Rig.Play(k % 2 == 0 ? "Death_A" : "Death_B", 0.06f);
+                f.Rig.StartCoroutine(FallDust(f));
                 k++;
             }
             for (int i = 0; i < side.Count; i++) if (!side[i].Dead && i % 2 == already % 2) { side[i].Rig.Play("Hit_A", 0.05f); side[i].Rig.StartCoroutine(BackToGuard(side[i], 0.5f)); }
