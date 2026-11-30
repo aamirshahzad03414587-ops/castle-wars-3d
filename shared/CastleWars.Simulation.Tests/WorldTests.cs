@@ -139,17 +139,26 @@ public class WorldTests
         var army = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 300 }, new UnitCount { unitId = "spearman", tier = 4, count = 300 } };
         WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = army }, Rich(), Peace, 9, out var r);
         Assert.Equal("war_closed", r.Code);
-        var fx = WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = army }, Rich(), War, 9, out r);
+        var sent = WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = army }, Rich(), War, 9, out r);
         Assert.True(r.Ok, r.Message);
+        Assert.Null(sent.Battle);                              // the column marches first
+        Assert.Equal(600, sent.TroopsOut.Sum(t => t.count));
+        var marching = WorldDesk.View(w, enemy, a, War).war.marching;
+        Assert.Single(marching);
+        Assert.Equal(War.ToUnixTimeSeconds() + WorldDesk.RaidMarchSeconds, marching[0].arrivesAt);
+        a.Home = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 100 }, new UnitCount { unitId = "spearman", tier = 4, count = 100 } };
+        Assert.Null(WorldDesk.Sync(w, enemy, a, War.AddMinutes(2)).Battle);
+        var fx = WorldDesk.Sync(w, enemy, a, War.AddSeconds(WorldDesk.RaidMarchSeconds));
         Assert.NotNull(fx.Battle);
+        Assert.Single(fx.Battles);
         Assert.Equal("attacker", fx.Battle.Winner);
-        Assert.Equal(600, fx.TroopsOut.Sum(t => t.count));
         Assert.True(fx.TroopsBack.Sum(t => t.count) <= 600);
         Assert.True(w.war.ourScore > 0);
         Assert.Equal(w.war.ourScore, enemy.war.theirScore);
         Assert.True(weakest.shieldUntil > War.ToUnixTimeSeconds());
         Assert.True(fx.Granted[ResourceId.Gold] > 0);
-        WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = army }, Rich(), War.AddMinutes(1), 9, out r);
+        Assert.Empty(w.raids);
+        WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 10 } } }, Rich(), War.AddMinutes(4), 9, out r);
         Assert.Equal("shielded", r.Code);
         var view = WorldDesk.View(w, enemy, a, War);
         Assert.True(view.war.open);
@@ -179,5 +188,48 @@ public class WorldTests
         Assert.Equal(2, WorldDesk.WarPartner(1));
         Assert.Equal(1, WorldDesk.WarPartner(2));
         Assert.Equal(4, WorldDesk.WarPartner(3));
+    }
+
+    [Fact]
+    public void A_column_that_arrives_after_the_war_window_turns_back_unfought()
+    {
+        var w = Empty("state-001", 1);
+        var enemy = WorldDesk.Generate("state-002", "River Crown", 2, 50, 3, Peace, false);
+        var a = Lord("a", "Alice", 20, ("cavalry", 4, 400));
+        var target = enemy.castles.First(c => c.bot);
+        var lastMinute = WarWindow.Evaluate(War).EndsAt.AddSeconds(-60);
+        WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = target.id, troops = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 50 } } }, Rich(), lastMinute, 9, out var r);
+        Assert.True(r.Ok, r.Message);
+        var fx = WorldDesk.Sync(w, enemy, a, lastMinute.AddSeconds(WorldDesk.RaidMarchSeconds));
+        Assert.Null(fx.Battle);
+        Assert.Equal(50, fx.TroopsBack.Sum(t => t.count));
+    }
+
+    [Fact]
+    public void Raided_bot_keeps_grow_their_garrison_back_slowly()
+    {
+        var enemy = WorldDesk.Generate("state-002", "River Crown", 2, 20, 3, Peace, false);
+        var keep = enemy.castles.First(c => c.bot);
+        int full = keep.full.Sum(d => d.count);
+        Assert.Equal(full, keep.defense.Sum(d => d.count));
+        keep.defense.Clear();
+        long t = Peace.ToUnixTimeSeconds();
+        WorldDesk.Recover(enemy, t);                       // first call only starts the clock
+        WorldDesk.Recover(enemy, t + 10 * 60);             // under one step: nothing yet
+        Assert.Equal(0, keep.defense.Sum(d => d.count));
+        WorldDesk.Recover(enemy, t + 3600);                // four 15-minute steps
+        int hour = keep.defense.Sum(d => d.count);
+        Assert.InRange(hour, 0, Math.Max(1, full * 4 / 100));   // 1% of full per step
+        for (int h = 2; h <= 30; h++) WorldDesk.Recover(enemy, t + 3600 * h);   // hourly visits for a day and more: full, never above
+        Assert.Equal(full, keep.defense.Sum(d => d.count));
+    }
+
+    [Fact]
+    public void Bot_chat_uses_proper_plurals()
+    {
+        Assert.Equal("swordsmen", WorldDesk.Plural("swordsman", 13));
+        Assert.Equal("spearmen", WorldDesk.Plural("spearman", 2));
+        Assert.Equal("archers", WorldDesk.Plural("archer", 5));
+        Assert.Equal("swordsman", WorldDesk.Plural("swordsman", 1));
     }
 }

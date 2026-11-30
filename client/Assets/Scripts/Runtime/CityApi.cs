@@ -356,6 +356,15 @@ namespace CastleWars.Client
             StartCoroutine(Post("/api/progress", JsonUtility.ToJson(request), key, text => FinishDesk(text, ok, fail), fail));
         }
 
+        /// <summary>GET /health on the online server (no sign-in), for the TEST button.</summary>
+        public void Health(Action<string> ok, Action<string> fail)
+        {
+            var offline = Offline;
+            Offline = null;
+            StartCoroutine(Send("GET", "/health", null, null, text => ok(text), fail));
+            Offline = offline;
+        }
+
         /// <summary>Alliances, the state map and the weekly war: one route, decided by the shared WorldDesk (bot lords offline).</summary>
         public void World(Action<WorldReply> ok, Action<string> fail)
         {
@@ -448,7 +457,8 @@ namespace CastleWars.Client
                 request.SetRequestHeader("Content-Type", "application/json");
                 if (!string.IsNullOrEmpty(AccessToken)) request.SetRequestHeader("Authorization", "Bearer " + AccessToken);
                 if (!string.IsNullOrEmpty(idempotencyKey)) request.SetRequestHeader("Idempotency-Key", idempotencyKey);
-                request.timeout = 20;
+                // a free Render web service sleeps after 15 idle minutes and takes about a minute to wake
+                request.timeout = 75;
                 yield return request.SendWebRequest();
                 var text = request.downloadHandler != null ? request.downloadHandler.text : "";
                 if (request.result != UnityWebRequest.Result.Success)

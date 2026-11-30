@@ -468,11 +468,11 @@ namespace CastleWars.Client
             }
             if (fx.ResearchSecondsSaved > 0 && p.hasResearchJob)
                 p.researchJob.finishesAt = Math.Max(now.ToUnixTimeSeconds(), p.researchJob.finishesAt - fx.ResearchSecondsSaved);
-            if (fx.Battle != null)
+            foreach (var b in fx.Battles)
             {
-                var output = new ReportOut { marchId = Guid.NewGuid().ToString(), npcId = "", npcName = fx.BattleTitle, rewards = Costs(fx.Granted), report = Body(fx.Battle) };
+                var output = new ReportOut { marchId = Guid.NewGuid().ToString(), npcId = "", npcName = b.Title, rewards = Costs(fx.Granted), report = Body(b.Report) };
                 _save.lastReportJson = JsonUtility.ToJson(output);
-                ProgressionDesk.AfterBattle(p, fx.Battle, fx.BattleTitle, Level(state, BuildingId.Hospital), _save.lastReportJson, now);
+                ProgressionDesk.AfterBattle(p, b.Report, b.Title, Level(state, BuildingId.Hospital), _save.lastReportJson, now);
             }
             // offline every other castle is a bot: only this lord's own garrison book is kept
             foreach (var g in fx.Garrison) if (g.TargetId == _save.accountId) WorldDesk.House(p, g, now);

@@ -35,6 +35,15 @@ namespace CastleWars.Client
         public RectTransform SafeRoot;
 
         public Action OnPlay;
+        /// <summary>"offline" (the kingdom saved on this phone) or "online" (the server address below).</summary>
+        public string Realm = "offline";
+        public Action<string> OnRealm;
+        public Action OnTestServer;
+        public Action OnSwitchRealm;
+        public TextMeshProUGUI ServerNote;
+        public TextMeshProUGUI RealmLine;
+        private Button _realmPhone, _realmOnline;
+        private TextMeshProUGUI _playNote;
         public Action OnGuest;
         public Action OnLogin;
         public Action OnRegister;
@@ -119,9 +128,13 @@ namespace CastleWars.Client
             sub.characterSpacing = 8f;
 
             var play = UiSkin.Button(rt, "PLAY", new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(620f, 150f), () => OnPlay?.Invoke(), true, 64f);
-            var note = UiSkin.Rect(rt, "Note", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(1500f, 60f));
-            UiSkin.Text(note, "Your kingdom is saved on this phone. Online realms connect through the server button.", 30f, UiSkin.Muted, TextAlignmentOptions.Center);
-            UiSkin.Button(rt, "ONLINE SERVER", new Vector2(1f, 0f), new Vector2(-260f, 90f), new Vector2(420f, 100f), () => AdvancedRoot.SetActive(!AdvancedRoot.activeSelf), false, 30f);
+            var note = UiSkin.Rect(rt, "Note", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(1600f, 60f));
+            _playNote = UiSkin.Text(note, "", 30f, UiSkin.Muted, TextAlignmentOptions.Center);
+            // the realm switch: this phone (offline save) or an online server
+            var realmLabel = UiSkin.Rect(rt, "Realm label", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(-400f, 215f), new Vector2(600f, 50f));
+            UiSkin.Text(realmLabel, "REALM", 28f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            _realmPhone = UiSkin.Button(rt, "THIS PHONE", new Vector2(1f, 0f), new Vector2(-545f, 120f), new Vector2(280f, 100f), () => SetRealm("offline", true), true, 28f);
+            _realmOnline = UiSkin.Button(rt, "ONLINE", new Vector2(1f, 0f), new Vector2(-255f, 120f), new Vector2(280f, 100f), () => SetRealm("online", true), false, 28f);
 
             var adv = UiSkin.Rect(rt, "Online", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1100f, 620f));
             AdvancedRoot = adv.gameObject;
@@ -133,10 +146,30 @@ namespace CastleWars.Client
             EmailField = Field(adv, "Email", "", new Vector2(0f, -50f));
             PasswordField = Field(adv, "Password", "", new Vector2(0f, -150f));
             PasswordField.contentType = TMP_InputField.ContentType.Password;
+            UiSkin.Button(adv, "X", new Vector2(1f, 1f), new Vector2(-50f, -50f), new Vector2(70f, 70f), () => AdvancedRoot.SetActive(false), false, 30f);
+            UiSkin.Button(adv, "TEST", new Vector2(1f, 0.5f), new Vector2(-90f, 230f), new Vector2(150f, 64f), () => OnTestServer?.Invoke(), false, 26f);
+            var sn = UiSkin.Rect(adv, "Server note", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(760f, 50f));
+            ServerNote = UiSkin.Text(sn, "A free server sleeps when idle; the first call can take a minute.", 24f, UiSkin.Muted, TextAlignmentOptions.Center);
+            ServerNote.richText = true;
             UiSkin.Button(adv, "GUEST", new Vector2(0.5f, 0f), new Vector2(-340f, 70f), new Vector2(300f, 90f), () => OnGuest?.Invoke(), true, 32f);
             UiSkin.Button(adv, "SIGN IN", new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(300f, 90f), () => OnLogin?.Invoke(), false, 32f);
             UiSkin.Button(adv, "REGISTER", new Vector2(0.5f, 0f), new Vector2(340f, 70f), new Vector2(300f, 90f), () => OnRegister?.Invoke(), false, 32f);
             AdvancedRoot.SetActive(false);
+        }
+
+        /// <summary>Highlights the chosen realm; choosing ONLINE opens the server panel.</summary>
+        public void SetRealm(string realm, bool fromTap)
+        {
+            Realm = realm == "online" ? "online" : "offline";
+            bool online = Realm == "online";
+            _realmPhone.GetComponent<Image>().sprite = online ? UiSkin.ButtonSteel : UiSkin.ButtonGold;
+            _realmOnline.GetComponent<Image>().sprite = online ? UiSkin.ButtonGold : UiSkin.ButtonSteel;
+            _realmPhone.GetComponentInChildren<TextMeshProUGUI>().color = online ? UiSkin.Parchment : new Color(0.22f, 0.13f, 0.04f);
+            _realmOnline.GetComponentInChildren<TextMeshProUGUI>().color = online ? new Color(0.22f, 0.13f, 0.04f) : UiSkin.Parchment;
+            _playNote.text = online
+                ? "PLAY joins " + (ServerField != null ? ServerField.text : "the server") + " as a guest. Sign in or register in the server panel."
+                : "Your kingdom is saved on this phone. Bot lords fill the state, the alliances and the war.";
+            if (fromTap) { AdvancedRoot.SetActive(online); OnRealm?.Invoke(Realm); }
         }
 
         private TMP_InputField Field(RectTransform parent, string label, string value, Vector2 pos)
@@ -221,7 +254,7 @@ namespace CastleWars.Client
             Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
 
             // Settings
-            var settings = UiSkin.Rect(CityRoot.transform, "Graphics", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-260f, 220f), new Vector2(560f, 240f));
+            var settings = UiSkin.Rect(CityRoot.transform, "Graphics", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-260f, 220f), new Vector2(560f, 420f));
             _settings = settings.gameObject;
             UiSkin.Image(settings, UiSkin.Panel);
             var sh = UiSkin.Rect(settings, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(500f, 56f));
@@ -232,6 +265,10 @@ namespace CastleWars.Client
                 int p = i;
                 UiSkin.Button(settings, names[i], new Vector2(0f, 0f), new Vector2(80f + i * 133f, 70f), new Vector2(124f, 84f), () => OnPreset?.Invoke(p), i == 1, 26f);
             }
+            var rl = UiSkin.Rect(settings, "Realm", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(500f, 110f));
+            RealmLine = UiSkin.Text(rl, "", 24f, UiSkin.Parchment, TextAlignmentOptions.Center);
+            RealmLine.richText = true;
+            UiSkin.Button(settings, "SWITCH REALM", new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(400f, 84f), () => OnSwitchRealm?.Invoke(), false, 28f);
             _settings.SetActive(false);
 
             // Selected hall card

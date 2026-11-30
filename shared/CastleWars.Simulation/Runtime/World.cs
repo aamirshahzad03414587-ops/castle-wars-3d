@@ -20,6 +20,24 @@ namespace CastleWars.Simulation
         public List<UnitCount> defense = new List<UnitCount>();
         public long shieldUntil;
         public long lastSeen;
+        /// <summary>A bot keep's full garrison; losses grow back toward it (WorldDesk.Recover).</summary>
+        public List<UnitCount> full = new List<UnitCount>();
+        /// <summary>Fractional soldiers owed by regrowth, carried between steps.</summary>
+        public double regrow;
+    }
+
+    /// <summary>A war raid on the march: soldiers left home at departsAt and fight when the column arrives.</summary>
+    [Serializable]
+    public sealed class Raid
+    {
+        public string id = "";
+        public string fromId = "";
+        public string fromName = "";
+        public string targetId = "";
+        public string targetName = "";
+        public List<UnitCount> troops = new List<UnitCount>();
+        public long departsAt;
+        public long arrivesAt;
     }
 
     [Serializable] public sealed class ChatLine { public long at; public string fromId = ""; public string fromName = ""; public string text = ""; public bool system; }
@@ -101,6 +119,9 @@ namespace CastleWars.Simulation
         public List<Alliance> alliances = new List<Alliance>();
         public List<Reinforcement> reinforcements = new List<Reinforcement>();
         public WarScore war = new WarScore();
+        public List<Raid> raids = new List<Raid>();
+        /// <summary>Unix seconds of the last bot-garrison regrowth step.</summary>
+        public long lastRecover;
 
         public void Normalise()
         {
@@ -109,7 +130,15 @@ namespace CastleWars.Simulation
             if (reinforcements == null) reinforcements = new List<Reinforcement>();
             if (war == null) war = new WarScore();
             if (war.log == null) war.log = new List<WarEntry>();
-            foreach (var c in castles) if (c.defense == null) c.defense = new List<UnitCount>();
+            if (raids == null) raids = new List<Raid>();
+            foreach (var r in raids) if (r.troops == null) r.troops = new List<UnitCount>();
+            foreach (var c in castles)
+            {
+                if (c.defense == null) c.defense = new List<UnitCount>();
+                if (c.full == null) c.full = new List<UnitCount>();
+                // worlds saved before regrowth existed: the garrison they have now is what they grow back to
+                if (c.bot && c.full.Count == 0 && c.defense.Count > 0) foreach (var d in c.defense) c.full.Add(new UnitCount { unitId = d.unitId, tier = d.tier, count = d.count });
+            }
             foreach (var a in alliances)
             {
                 if (a.members == null) a.members = new List<string>();
@@ -199,6 +228,8 @@ namespace CastleWars.Simulation
         public List<DefenderLoss> DefenderLosses = new List<DefenderLoss>();
         public BattleReport Battle;
         public string BattleTitle = "";
+        /// <summary>Every battle fought in this step (several raids can land in one visit); Battle is the last.</summary>
+        public List<WorldBattle> Battles = new List<WorldBattle>();
         public bool EnemyChanged;
 
         public void Merge(WorldEffects o)
@@ -213,6 +244,7 @@ namespace CastleWars.Simulation
             Garrison.AddRange(o.Garrison);
             DefenderLosses.AddRange(o.DefenderLosses);
             if (o.Battle != null) { Battle = o.Battle; BattleTitle = o.BattleTitle; }
+            Battles.AddRange(o.Battles);
             EnemyChanged |= o.EnemyChanged;
         }
     }
@@ -235,9 +267,15 @@ namespace CastleWars.Simulation
     {
         public bool open; public string startsAt; public string endsAt; public string key; public string enemyStateId; public string enemyStateName;
         public int ourScore; public int theirScore; public string lastResult;
+        public int marchSeconds;
+        public List<RaidView> marching = new List<RaidView>();
         public List<WarEntry> log = new List<WarEntry>();
         public List<CastleView> targets = new List<CastleView>();
     }
+
+    [Serializable] public sealed class RaidView { public string id; public string targetId; public string targetName; public int count; public long departsAt; public long arrivesAt; public List<UnitCount> troops = new List<UnitCount>(); }
+
+    public sealed class WorldBattle { public BattleReport Report; public string Title = ""; }
 
     [Serializable]
     public sealed class WorldView

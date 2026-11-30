@@ -21,6 +21,11 @@ namespace CastleWars.Simulation
     public static class WorldDesk
     {
         public const int AllianceGold = 300;
+        /// <summary>A war raid's column takes this long to reach the enemy keep.</summary>
+        public const int RaidMarchSeconds = 180;
+        /// <summary>Bot garrisons regrow 1% of their full strength (at least one soldier) per 15 minutes: empty to full in about a day.</summary>
+        public const int RecoverStepSeconds = 900;
+        public const double RecoverPerStep = 0.01;
         public const int AllianceMembers = 50;
         public const int HelpMax = 10;
         public const int HelpSeconds = 120;
@@ -71,6 +76,7 @@ namespace CastleWars.Simulation
                 };
                 c.name = "Keep of " + c.lord.Substring(c.lord.IndexOf(" of ", StringComparison.Ordinal) + 4);
                 c.defense = BotDefense(keep, seed + i);
+                c.full = Copy(c.defense);
                 c.power = Power(c.defense, keep);
                 if (Rng.Unit(seed, i * 7 + 4) < 0.62)
                 {
@@ -165,6 +171,9 @@ namespace CastleWars.Simulation
             }
 
             fx.Merge(BotTick(w, enemy, actor, now));
+            Recover(w, t);
+            if (enemy != null) Recover(enemy, t);
+            fx.Merge(LandRaids(w, enemy, actor, now));
             // helps owed on this lord's timers; a request whose timer is gone closes
             var al = w.AllianceById(me.allianceId);
             if (al != null)
@@ -266,7 +275,7 @@ namespace CastleWars.Simulation
                             var sent = new List<UnitCount> { new UnitCount { unitId = unit, tier = tier, count = n } };
                             w.reinforcements.Add(new Reinforcement { id = w.NextId("rf"), fromId = b.id, fromName = b.lord, toId = me.id, toName = me.lord, unitId = unit, tier = tier, count = n, at = at });
                             fx.Garrison.Add(new GarrisonChange { TargetId = me.id, FromId = b.id, FromName = b.lord, Troops = sent });
-                            Say(al, b.id, b.lord, "Sent " + n + " " + unit + "s to hold your walls, " + me.lord + ".", at);
+                            Say(al, b.id, b.lord, "Sent " + n + " " + Plural(unit, n) + " to hold your walls, " + me.lord + ".", at);
                         }
                     }
                 }
@@ -464,12 +473,52 @@ namespace CastleWars.Simulation
             var troops = Positive(req.troops);
             if (Total(troops) <= 0) return WorldResult.Fail("bad_request", "Pick soldiers for the raid.");
             if (!Has(actor.Home, troops)) return WorldResult.Fail("insufficient_troops", "Not that many soldiers are at home.");
+            fx.TroopsOut.AddRange(troops);
+            var raid = new Raid
+            {
+                id = w.NextId("raid"), fromId = actor.Id, fromName = actor.Name, targetId = target.id, targetName = target.name,
+                troops = Copy(troops), departsAt = t, arrivesAt = t + RaidMarchSeconds
+            };
+            w.raids.Add(raid);
+            return WorldResult.Done(Total(troops) + " soldiers march on " + target.name + ". They reach it in " + (RaidMarchSeconds / 60) + " minutes.");
+        }
+
+        /// <summary>Raids of this lord whose column has arrived fight now, with the real battle resolver.
+        /// A target shielded by an earlier raid, or a war window that closed on the way, sends the column home unfought.</summary>
+        private static WorldEffects LandRaids(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now)
+        {
+            var fx = new WorldEffects();
+            long t = now.ToUnixTimeSeconds();
+            var due = w.raids.FindAll(r => r.fromId == actor.Id && r.arrivesAt <= t);
+            due.Sort((a, b) => a.arrivesAt.CompareTo(b.arrivesAt));
+            foreach (var raid in due)
+            {
+                w.raids.Remove(raid);
+                var target = enemy?.Castle(raid.targetId);
+                var at = DateTimeOffset.FromUnixTimeSeconds(raid.arrivesAt);
+                string why = target == null ? "the keep is gone from the map"
+                    : !WarWindow.Judge(w.stateId, enemy.stateId, at).Allowed ? "the war window closed before they arrived"
+                    : target.shieldUntil > raid.arrivesAt ? target.name + " was already burned and shielded" : null;
+                if (why != null)
+                {
+                    fx.TroopsBack.AddRange(Copy(raid.troops));
+                    Log(w.war, raid.arrivesAt, actor.Name + "'s column turned back: " + why + ".", 0, true);
+                    continue;
+                }
+                Fight(w, enemy, actor, raid, target, fx);
+            }
+            return fx;
+        }
+
+        private static void Fight(WorldData w, WorldData enemy, WorldActor actor, Raid raid, WorldCastle target, WorldEffects fx)
+        {
+            long t = raid.arrivesAt;
             var attackers = new List<ArmyStack>();
-            foreach (var tr in troops) attackers.Add(new ArmyStack { UnitId = tr.unitId, Tier = tr.tier, Count = tr.count });
+            foreach (var tr in raid.troops) attackers.Add(new ArmyStack { UnitId = tr.unitId, Tier = tr.tier, Count = tr.count });
             var defenders = new List<ArmyStack>();
             foreach (var d in target.defense) if (d.count > 0) defenders.Add(new ArmyStack { UnitId = d.unitId, Tier = d.tier, Count = d.count });
+            int seed = unchecked((int)Rng.HashString(raid.id + ":" + raid.targetId));
             var report = BattleResolver.Resolve(attackers, defenders, Terrain.Plains, actor.Commander, seed, actor.Mods, null);
-            fx.TroopsOut.AddRange(troops);
             foreach (var line in report.Attacker) if (line.Remaining > 0) fx.TroopsBack.Add(new UnitCount { unitId = line.UnitId, tier = line.Tier, count = line.Remaining });
             var lost = new List<UnitCount>();
             int killed = 0;
@@ -494,10 +543,55 @@ namespace CastleWars.Simulation
             }
             Log(w.war, t, actor.Name + (won ? " burned " : " was thrown back from ") + target.name + " (" + enemy.stateName + ").", points, true);
             Log(enemy.war, t, actor.Name + " of " + w.stateName + (won ? " burned " : " was thrown back from ") + target.name + ".", points, false);
+            var title = (won ? "War victory at " : "War defeat at ") + target.name;
             fx.Battle = report;
-            fx.BattleTitle = (won ? "War victory at " : "War defeat at ") + target.name;
+            fx.BattleTitle = title;
+            fx.Battles.Add(new WorldBattle { Report = report, Title = title });
             fx.EnemyChanged = true;
-            return WorldResult.Done((won ? "Victory! " : "Repulsed. ") + "+" + points + " war points for " + w.stateName + ".");
+        }
+
+        /// <summary>Bot keeps regrow lost soldiers toward their full garrison in 15-minute steps.</summary>
+        public static void Recover(WorldData w, long t)
+        {
+            if (w.lastRecover <= 0) { w.lastRecover = t; return; }
+            long steps = (t - w.lastRecover) / RecoverStepSeconds;
+            if (steps <= 0) return;
+            w.lastRecover += steps * RecoverStepSeconds;
+            foreach (var c in w.castles)
+            {
+                if (!c.bot || c.full.Count == 0) continue;
+                int missing = 0, total = 0;
+                foreach (var f in c.full)
+                {
+                    total += f.count;
+                    var cur = c.defense.Find(d => d.unitId == f.unitId && d.tier == f.tier);
+                    missing += Math.Max(0, f.count - (cur != null ? cur.count : 0));
+                }
+                if (missing == 0) { c.regrow = 0; continue; }
+                c.regrow += total * RecoverPerStep * steps;
+                int add = (int)Math.Min(missing, Math.Floor(c.regrow));
+                c.regrow -= add;
+                // one soldier at a time to the stack furthest below its full strength
+                for (int n = 0; n < add; n++)
+                {
+                    UnitCount pick = null; double worst = 1.0;
+                    foreach (var f in c.full)
+                    {
+                        var cur = c.defense.Find(d => d.unitId == f.unitId && d.tier == f.tier);
+                        double ratio = f.count == 0 ? 1.0 : (cur != null ? cur.count : 0) / (double)f.count;
+                        if (ratio < worst) { worst = ratio; pick = f; }
+                    }
+                    if (pick == null) break;
+                    Merge(c.defense, pick.unitId, pick.tier, 1);
+                }
+                if (add > 0) c.power = Power(c.defense, c.keepLevel);
+            }
+        }
+
+        public static string Plural(string unitId, int count)
+        {
+            if (count == 1) return unitId;
+            return unitId.EndsWith("man") ? unitId.Substring(0, unitId.Length - 3) + "men" : unitId + "s";
         }
 
         // ---------------- view ----------------
@@ -552,6 +646,9 @@ namespace CastleWars.Simulation
                 open = window.Open, startsAt = window.StartsAt.ToString("o", CultureInfo.InvariantCulture), endsAt = window.EndsAt.ToString("o", CultureInfo.InvariantCulture),
                 key = window.Key, enemyStateId = enemy?.stateId ?? "", enemyStateName = enemy?.stateName ?? "", ourScore = w.war.ourScore, theirScore = w.war.theirScore, lastResult = w.war.lastResult ?? ""
             };
+            v.war.marchSeconds = RaidMarchSeconds;
+            foreach (var r in w.raids)
+                if (r.fromId == actor.Id) v.war.marching.Add(new RaidView { id = r.id, targetId = r.targetId, targetName = r.targetName, count = Total(r.troops), departsAt = r.departsAt, arrivesAt = r.arrivesAt, troops = Copy(r.troops) });
             int fromLog = Math.Max(0, w.war.log.Count - 25);
             for (int i = w.war.log.Count - 1; i >= fromLog; i--) v.war.log.Add(w.war.log[i]);
             if (enemy != null)

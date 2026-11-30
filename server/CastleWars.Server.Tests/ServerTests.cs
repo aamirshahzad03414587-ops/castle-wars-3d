@@ -394,8 +394,15 @@ public class ServerTests : IAsyncLifetime
             Assert.Equal("war_closed", (await Json(closed)).RootElement.GetProperty("error").GetString());
         }
         _factory.Clock.UtcNow = WarWindow.Evaluate(_factory.Clock.UtcNow).StartsAt.AddHours(1);
-        var fought = await Json(await Send(alice, "/api/world", "raid-war", raid));
+        var marched = await Json(await Send(alice, "/api/world", "raid-war", raid));
+        Assert.Equal("", marched.RootElement.GetProperty("error").GetString());
+        Assert.Equal("", marched.RootElement.GetProperty("battleTitle").GetString());     // the column is still on the road
+        Assert.Equal(1, marched.RootElement.GetProperty("world").GetProperty("war").GetProperty("marching").GetArrayLength());
+        Assert.Equal(0, marched.RootElement.GetProperty("world").GetProperty("home").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32()));
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddSeconds(WorldDesk.RaidMarchSeconds);
+        var fought = await Json(await alice.GetAsync("/api/world"));
         Assert.True(fought.RootElement.GetProperty("battleTitle").GetString()!.StartsWith("War "), fought.RootElement.ToString());
+        Assert.Equal(0, fought.RootElement.GetProperty("world").GetProperty("war").GetProperty("marching").GetArrayLength());
         // 4 recruits usually lose to a border keep; the raid must still be fought, logged on the war board and reported
         Assert.Contains(fought.RootElement.GetProperty("world").GetProperty("war").GetProperty("log").EnumerateArray(), l => l.GetProperty("ours").GetBoolean() && l.GetProperty("text").GetString()!.StartsWith("Alice"));
         var reports = (await Json(await alice.GetAsync("/api/progress"))).RootElement.GetProperty("progress").GetProperty("reports");

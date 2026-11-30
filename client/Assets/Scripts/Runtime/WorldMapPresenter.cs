@@ -54,6 +54,7 @@ namespace CastleWars.Client
         public void Bind(CityApi api, StrategyCamera camera, CityHud hud, AlliancePanel panel)
         {
             _api = api; _camera = camera; _hud = hud; Panel = panel;
+            panel.Updated += view => { if (IsOpen) Show(view); };
             BuildUi();
         }
 
@@ -81,6 +82,8 @@ namespace CastleWars.Client
         {
             if (!IsOpen) return;
             IsOpen = false;
+            _frozen = false;
+            if (_columnRoot != null) { Destroy(_columnRoot.gameObject); _columnRoot = null; _columnSig = ""; _columns.Clear(); }
             _ui.gameObject.SetActive(false);
             _camera.PanMin = _panMin; _camera.PanMax = _panMax; _camera.Pitch = _pitch;
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
@@ -99,10 +102,73 @@ namespace CastleWars.Client
             View = view;
             if (view == null) return;
             Rebuild();
+            Columns();
             _head.text = "<color=#EEC261>" + view.stateName + "</color>   " + view.castleCount.ToString("N0", CultureInfo.InvariantCulture) + " / " + view.cap.ToString("N0", CultureInfo.InvariantCulture) + " castles"
                 + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
             Select(string.IsNullOrEmpty(SelectedId) || !_castles.ContainsKey(SelectedId) ? view.you.id : SelectedId);
         }
+
+        // ---------------- raid columns ----------------
+
+        private sealed class Column { public Transform Root; public Vector3 From, To; public long Departs, Arrives; }
+        private readonly List<Column> _columns = new List<Column>();
+        private Transform _columnRoot;
+        private double _clockOffset; // server unix seconds minus device unix seconds when the view arrived
+        private string _columnSig = "";
+
+        /// <summary>Each marching raid is drawn as a small column of the soldiers it carries, placed on the road by the
+        /// server's departure and arrival times (the fight itself is decided by the server when it arrives).</summary>
+        private void Columns()
+        {
+            var v = View;
+            _clockOffset = DateTimeOffset.TryParse(v.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var sn) ? sn.ToUnixTimeSeconds() - DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
+            var sig = string.Join(";", v.war.marching.Select(m => m.id));
+            if (sig == _columnSig && _columnRoot != null) return;
+            _columnSig = sig;
+            if (_columnRoot != null) Destroy(_columnRoot.gameObject);
+            _columns.Clear();
+            _columnRoot = new GameObject("Raid columns").transform;
+            foreach (var m in v.war.marching)
+            {
+                if (!_spots.ContainsKey(m.targetId)) continue;
+                var col = new Column { Root = new GameObject("Column to " + m.targetName).transform, From = Spot(v.you.id), To = _spots[m.targetId], Departs = m.departsAt, Arrives = m.arrivesAt };
+                col.Root.SetParent(_columnRoot, false);
+                var dir = col.To - col.From; dir.y = 0f;
+                col.Root.rotation = Quaternion.LookRotation(dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward);
+                int shown = Mathf.Clamp(m.count / 5, 3, 9);
+                var stacks = m.troops.Where(t => t.count > 0).ToList();
+                for (int i = 0; i < shown && stacks.Count > 0; i++)
+                {
+                    var role = FieldPresenter.RoleFor(stacks[i % stacks.Count].unitId);
+                    var local = new Vector3(((i % 3) - 1) * 1.6f, 0f, -(i / 3) * 2.2f);
+                    var rig = CharacterRig.Create(role, col.Root, local, 1.55f * 1.4f, i);
+                    rig.transform.localRotation = Quaternion.Euler(0f, rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f, 0f);
+                    rig.Play("Walking_A", 0f, 1f, (i * 0.17f) % 1f);
+                }
+                ArtLibrary.Spawn("Props/flag_blue", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.6f, 0f);
+                Label(col.Root, m.count + " → " + m.targetName, new Color(0.6f, 0.8f, 1f), 5f);
+                _columns.Add(col);
+            }
+            PlaceColumns();
+        }
+
+        private void PlaceColumns()
+        {
+            double now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + _clockOffset;
+            foreach (var c in _columns)
+            {
+                float t = c.Arrives > c.Departs ? Mathf.Clamp01((float)((now - c.Departs) / (c.Arrives - c.Departs))) : 1f;
+                c.Root.position = Vector3.Lerp(c.From, c.To, Mathf.Lerp(0.08f, 0.92f, t));
+            }
+        }
+
+        /// <summary>Capture hook: put the columns where they would be at a given fraction of the march.</summary>
+        public void ColumnsAt(float fraction)
+        {
+            foreach (var c in _columns) c.Root.position = Vector3.Lerp(c.From, c.To, Mathf.Lerp(0.08f, 0.92f, fraction));
+            _frozen = true;
+        }
+        private bool _frozen;
 
         public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : Origin;
 
@@ -296,7 +362,7 @@ namespace CastleWars.Client
                 _actLabel.text = w.open ? "ATTACK (" + home + ")" : "WAR CLOSED";
                 _act.interactable = w.open && !c.shielded && home > 0;
                 var troops = WorldDesk.Copy(View.home);
-                _action = () => Panel.Act(new WorldRequest { action = "attack", targetId = c.id, troops = troops }, "The raid is fought.", Refresh);
+                _action = () => Panel.Act(new WorldRequest { action = "attack", targetId = c.id, troops = troops }, "The column marches.", Refresh);
             }
             else
             {
@@ -315,6 +381,7 @@ namespace CastleWars.Client
         private void Update()
         {
             if (!IsOpen) return;
+            if (!_frozen) PlaceColumns();
             var pointer = Pointer.current;
             if (pointer == null) return;
             if (pointer.press.wasPressedThisFrame) _pressAt = pointer.position.ReadValue();

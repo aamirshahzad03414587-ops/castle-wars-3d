@@ -81,11 +81,11 @@ public static class WorldService
         }
         if (fx.ResearchSecondsSaved > 0 && progress.hasResearchJob)
             progress.researchJob.finishesAt = Math.Max(now.ToUnixTimeSeconds(), progress.researchJob.finishesAt - fx.ResearchSecondsSaved);
-        string battleJson = "";
-        if (fx.Battle != null)
+        // every raid column that arrived since the last visit fought; each gets its report and wounded
+        foreach (var b in fx.Battles)
         {
-            battleJson = JsonSerializer.Serialize(fx.Battle, ApiJson.Options);
-            ProgressionDesk.AfterBattle(progress, fx.Battle, fx.BattleTitle, MilitaryService.Level(city, BuildingId.Hospital), battleJson, now);
+            var battleJson = JsonSerializer.Serialize(b.Report, ApiJson.Options);
+            ProgressionDesk.AfterBattle(progress, b.Report, b.Title, MilitaryService.Level(city, BuildingId.Hospital), battleJson, now);
         }
         // effects that touch other lords: allied garrisons and war losses
         foreach (var g in fx.Garrison)

@@ -454,20 +454,39 @@ namespace CastleWars.Client
                 foreach (var t in war.war.targets) if (!t.shielded && t.defenders < target.defenders) target = t;
                 var raid = JsonUtility.FromJson<WorldReply>(Call(realm, "POST", "/api/world", JsonUtility.ToJson(new WorldRequest { action = "attack", targetId = target.id, troops = home })));
                 Note("raid on " + target.lord + " (" + target.defenders + " defenders): " + raid.error + " " + raid.battleTitle + " — " + raid.battleSummary + " score " + (raid.world != null ? raid.world.war.ourScore + ":" + raid.world.war.theirScore : "?"));
-                game.Alliance.LastBattle = raid.battleTitle + ". " + raid.battleSummary;
+                Note("march: " + raid.message + " marching=" + (raid.world != null ? raid.world.war.marching.Count : -1));
+                ready = false;
+                game.Alliance.Refresh(() => ready = true);
+                yield return Wait(() => ready, 10f);
+                game.Alliance.Open("WAR");
+                yield return Settle(10);
+                yield return Capture("23_war_march");
+                game.Alliance.Close();
+                game.WorldMap.Open(game.Alliance.View);
+                yield return Settle(10);
+                game.WorldMap.ColumnsAt(0.55f);
+                var mid = Vector3.Lerp(game.WorldMap.Spot(game.WorldMap.View.you != null ? game.WorldMap.View.you.id : ""), game.WorldMap.Spot(target.id), 0.55f);
+                View(game, mid, 55f, 38f, 30f);
+                yield return Settle(40);
+                yield return Capture("24_state_map_march");
+                game.WorldMap.Close();
+                yield return Settle(5);
+                // wait out the march on the realm clock; the next read resolves the fight
+                realm.Clock = () => baseClock() + shift + TimeSpan.FromSeconds(WorldDesk.RaidMarchSeconds + 5);
             }
             ready = false;
             game.Alliance.Refresh(() => ready = true);
             yield return Wait(() => ready, 10f);
+            Note("after march: " + game.Alliance.LastBattle + " score " + game.Alliance.View.war.ourScore + ":" + game.Alliance.View.war.theirScore);
             game.Alliance.Open("WAR");
             yield return Settle(10);
-            yield return Capture("23_war_open");
+            yield return Capture("25_war_open");
             game.Alliance.Close();
             game.WorldMap.Open(game.Alliance.View);
             var bank = game.WorldMap.View.war.targets.Count > 0 ? game.WorldMap.View.war.targets[0].id : "";
             if (bank != "") { game.WorldMap.Select(bank); game.WorldMap.FocusCastle(bank, 95f); }
             yield return Settle(40);
-            yield return Capture("24_state_map_war");
+            yield return Capture("26_state_map_war");
             game.WorldMap.Close();
             yield return Settle(10);
         }

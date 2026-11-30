@@ -77,7 +77,11 @@ namespace CastleWars.Client
             Api.BaseUrl = LoadServerUrl();
             Hud = CityHud.Create();
             Hud.ServerField.text = Api.BaseUrl;
-            Hud.OnPlay += PlayOffline;
+            Hud.OnPlay += Play;
+            Hud.SetRealm(PlayerPrefs.GetString("castlewars.realm", "offline"), false);
+            Hud.OnRealm += realm => { PlayerPrefs.SetString("castlewars.realm", realm); PlayerPrefs.Save(); };
+            Hud.OnTestServer += TestServer;
+            Hud.OnSwitchRealm += SwitchRealm;
             Hud.OnGuest += Guest;
             Hud.OnLogin += Login;
             Hud.OnRegister += Register;
@@ -236,6 +240,27 @@ namespace CastleWars.Client
 
         // ---------------- sign-in ----------------
 
+        /// <summary>PLAY follows the realm switch: the phone's own kingdom, or a guest castle on the online server.</summary>
+        private void Play()
+        {
+            if (Hud.Realm == "online") Guest(); else PlayOffline();
+        }
+
+        /// <summary>Asks the server in the address box for /health without signing in.</summary>
+        private void TestServer()
+        {
+            ApplyServerField();
+            Hud.ServerNote.text = "Knocking on " + Api.BaseUrl + " (a sleeping free server can take a minute)...";
+            Api.Health(text => Hud.ServerNote.text = "<color=#8CDB73>Online:</color> " + text, error => Hud.ServerNote.text = "<color=#F26B59>No answer:</color> " + error);
+        }
+
+        /// <summary>Back to the title screen to pick the other realm. The phone save and the server account both stay.</summary>
+        private void SwitchRealm()
+        {
+            PlayerPrefs.Save();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+        }
+
         /// <summary>Starts (or resumes) the single-player kingdom saved on this device.</summary>
         public void PlayOffline()
         {
@@ -277,6 +302,7 @@ namespace CastleWars.Client
                 PlayerPrefs.SetString("castlewars.refresh", auth.refreshToken);
             }
             Hud.ShowStatus("Welcome, " + auth.displayName + ".");
+            Hud.RealmLine.text = Api.IsOffline ? "Realm: <color=#EEC261>this phone</color>\n(offline save, bot lords)" : "Realm: <color=#8DB8FF>online</color>\n" + Api.BaseUrl;
             Cam.FocusOn(CastleFocus() + new Vector3(2f, 0f, 2f), ZoomBands.CityDefault);
             Refresh();
             // the campaign intro greets a lord who has not sworn the oath yet

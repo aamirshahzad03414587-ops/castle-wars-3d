@@ -22,6 +22,8 @@ namespace CastleWars.Client
         public Action<string> Status;
         public Action Changed;
         public Action<WorldView> OpenMap;
+        /// <summary>Raised whenever a fresh view arrives (the state map redraws from it).</summary>
+        public Action<WorldView> Updated;
         public WorldView View;
         public string Tab = "ALLIANCE";
         public string LastBattle = "";
@@ -34,6 +36,7 @@ namespace CastleWars.Client
         private readonly Dictionary<string, Button> _tabs = new Dictionary<string, Button>();
         private TMP_InputField _name, _tag, _chat;
         private int _keySeq;
+        private Coroutine _arrival;
 
         public static AlliancePanel Create(RectTransform safeRoot, CityApi api)
         {
@@ -104,7 +107,12 @@ namespace CastleWars.Client
 
         public void Refresh(Action done = null)
         {
-            Api.World(reply => { Show(reply); done?.Invoke(); }, error => { Status?.Invoke(error); done?.Invoke(); });
+            Api.World(reply =>
+            {
+                // a raid column that arrived since the last read fought on the server; tell the lord how it went
+                if (!string.IsNullOrEmpty(reply.battleTitle)) { LastBattle = reply.battleTitle + ". " + reply.battleSummary; Status?.Invoke(reply.battleTitle + "."); Changed?.Invoke(); }
+                Show(reply); done?.Invoke();
+            }, error => { Status?.Invoke(error); done?.Invoke(); });
         }
 
         public void Act(WorldRequest request, string done, Action after = null)
@@ -128,6 +136,24 @@ namespace CastleWars.Client
         {
             if (reply.world != null) View = reply.world;
             if (IsOpen) Redraw();
+            if (View != null) { Updated?.Invoke(View); WatchArrivals(); }
+        }
+
+        /// <summary>Re-reads the world one second after the next raid column is due, so the fight shows up without a tap.</summary>
+        private void WatchArrivals()
+        {
+            if (_arrival != null) { StopCoroutine(_arrival); _arrival = null; }
+            if (View.war == null || View.war.marching.Count == 0) return;
+            long now = Parse(View.serverNow).ToUnixTimeSeconds();
+            long next = View.war.marching.Min(r => r.arrivesAt);
+            _arrival = StartCoroutine(RefreshAfter(Mathf.Max(1f, next - now + 1f)));
+        }
+
+        private System.Collections.IEnumerator RefreshAfter(float seconds)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+            _arrival = null;
+            Refresh();
         }
 
         public void Redraw()
@@ -270,16 +296,25 @@ namespace CastleWars.Client
             var score = UiSkin.Rect(top, "Score", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-30f, 0f), new Vector2(420f, 120f));
             var st = UiSkin.Text(score, "<color=#8DB8FF>" + w.ourScore + "</color>  :  <color=#FF6B57>" + w.theirScore + "</color>", 64f, UiSkin.Parchment, TextAlignmentOptions.MidlineRight, true);
             st.richText = true;
+            if (w.marching.Count > 0)
+            {
+                Note("COLUMNS ON THE MARCH — raids take " + (w.marchSeconds / 60) + " minutes to reach the enemy keep", 28f, UiSkin.Gold, true);
+                foreach (var m in w.marching)
+                {
+                    var card = Card(90f, new Color(0.9f, 0.95f, 1f, 1f));
+                    Label(card, m.count + " soldiers → " + m.targetName, "Arrives in " + Span(DateTimeOffset.FromUnixTimeSeconds(m.arrivesAt) - now) + " · " + string.Join(", ", m.troops.Select(t => t.count + " " + UnitName(t.unitId) + " T" + t.tier)));
+                }
+            }
             if (!string.IsNullOrEmpty(LastBattle)) Note("LAST RAID — " + LastBattle, 26f, UiSkin.Gold);
             int home = View.home.Sum(t => t.count);
-            Note("RAID TARGETS IN " + (w.enemyStateName ?? "").ToUpperInvariant() + " — your " + home + " soldiers at home march; points = enemy soldiers felled × 3, +50 and more for a win.", 28f, UiSkin.Gold, true);
+            Note("RAID TARGETS IN " + (w.enemyStateName ?? "").ToUpperInvariant() + " — your " + home + " soldiers at home march (" + (w.marchSeconds / 60) + " min); points = enemy soldiers felled × 3, +50 and more for a win. Raided bot keeps regrow about 1% of their garrison every 15 minutes.", 28f, UiSkin.Gold, true);
             foreach (var t in w.targets.Take(16))
             {
                 var card = Card(96f, t.shielded ? new Color(0.8f, 0.8f, 0.85f, 0.85f) : Color.white);
                 Label(card, t.lord + " — " + t.name + (t.bot ? "  <size=70%><color=#A9A9A9>bot</color></size>" : ""), "Keep " + t.keepLevel + " · power " + t.power.ToString("N0", CultureInfo.InvariantCulture) + " · " + t.defenders + " defenders" + (t.shielded ? " · <color=#8DB8FF>shielded</color>" : ""));
                 string id = t.id;
                 var troops = WorldDesk.Copy(View.home);
-                var b = UiSkin.Button(card, "ATTACK", new Vector2(1f, 0.5f), new Vector2(-180f, 0f), new Vector2(300f, 80f), () => Act(new WorldRequest { action = "attack", targetId = id, troops = troops }, "The raid is fought."), true, 30f);
+                var b = UiSkin.Button(card, "ATTACK", new Vector2(1f, 0.5f), new Vector2(-180f, 0f), new Vector2(300f, 80f), () => Act(new WorldRequest { action = "attack", targetId = id, troops = troops }, "The column marches."), true, 30f);
                 b.interactable = w.open && !t.shielded && home > 0;
             }
             Note("WAR LOG", 30f, UiSkin.Gold, true);
