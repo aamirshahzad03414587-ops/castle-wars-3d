@@ -47,6 +47,9 @@ namespace CastleWars.Client
             public SavedKey[] keys;
             public bool hasProgress;
             public Progress progress;
+            public bool hasWorld;
+            public WorldData world;
+            public WorldData enemy;
         }
 
         [Serializable] private class ReportOut { public string marchId; public string npcId; public string npcName; public ReportBodyOut report; public CostDto[] rewards; }
@@ -90,6 +93,8 @@ namespace CastleWars.Client
                 else if (path == "/api/field/march") result = March(body);
                 else if (method == "GET" && path == "/api/progress") result = ProgressGet();
                 else if (path == "/api/progress") result = ProgressPost(body);
+                else if (method == "GET" && path == "/api/world") result = WorldRun(null);
+                else if (path == "/api/world") result = WorldRun(JsonUtility.FromJson<WorldRequest>(string.IsNullOrEmpty(body) ? "{}" : body));
                 else return Error("not_found", "This route is not available offline: " + path);
                 if (!string.IsNullOrEmpty(key) && !IsError(result))
                 {
@@ -354,17 +359,7 @@ namespace CastleWars.Client
                     npcId = npc.id,
                     npcName = npc.name,
                     rewards = Costs(reward),
-                    report = new ReportBodyOut
-                    {
-                        seed = report.Seed,
-                        winner = report.Winner,
-                        terrain = report.Terrain.ToString(),
-                        commanderName = report.CommanderName ?? "",
-                        summary = report.Summary ?? "",
-                        rounds = report.Rounds.Select(r => new RoundDto { number = r.Number, attackerDamage = r.AttackerDamage, defenderDamage = r.DefenderDamage, attackerMorale = r.AttackerMorale, defenderMorale = r.DefenderMorale, note = r.Note }).ToArray(),
-                        attacker = report.Attacker.Select(Casualty).ToArray(),
-                        defender = report.Defender.Select(Casualty).ToArray()
-                    }
+                    report = Body(report)
                 };
                 _save.lastReportJson = JsonUtility.ToJson(output);
                 var fallen = BattleTitle(npc.name, report.Winner);
@@ -373,6 +368,18 @@ namespace CastleWars.Client
                 _save.march = null;
             }
         }
+
+        private static ReportBodyOut Body(BattleReport report) => new ReportBodyOut
+        {
+            seed = report.Seed,
+            winner = report.Winner,
+            terrain = report.Terrain.ToString(),
+            commanderName = report.CommanderName ?? "",
+            summary = report.Summary ?? "",
+            rounds = report.Rounds.Select(r => new RoundDto { number = r.Number, attackerDamage = r.AttackerDamage, defenderDamage = r.DefenderDamage, attackerMorale = r.AttackerMorale, defenderMorale = r.DefenderMorale, note = r.Note }).ToArray(),
+            attacker = report.Attacker.Select(Casualty).ToArray(),
+            defender = report.Defender.Select(Casualty).ToArray()
+        };
 
         private static string BattleTitle(string camp, string winner) => (winner == "attacker" ? "Victory at " : "Defeat at ") + camp;
 
@@ -419,6 +426,95 @@ namespace CastleWars.Client
                 newHeroes = result.Heroes, granted = ProgressionDesk.Lines(fx.Granted), ticketsGranted = result.TicketsGranted,
                 progress = ProgressionDesk.View(p, state, now)
             });
+        }
+
+
+        // ---------------- alliances, state map and the weekly war (shared WorldDesk, bot lords offline) ----------------
+
+        /// <summary>Offline the state is the player plus about 960 seeded bot lords, and the war partner is a 1,000-bot border state.
+        /// Bot lords chat, ask for help, help back, send reinforcements and raid during the war window, all from the shared desk.</summary>
+        private void EnsureWorld(DateTimeOffset now)
+        {
+            if (_save.hasWorld && _save.world != null && _save.enemy != null && _save.world.castles.Count > 0) { _save.world.Normalise(); _save.enemy.Normalise(); return; }
+            int seed = unchecked((int)Rng.HashString(_save.accountId));
+            _save.world = WorldDesk.Generate("state-1", KingdomRules.StateName(1) + " (this phone)", 1, KingdomRules.DefaultCastleCap - 40, seed, now, false);
+            _save.enemy = WorldDesk.Generate("state-2", KingdomRules.StateName(2) + " (bots)", 2, KingdomRules.DefaultCastleCap, seed ^ 0x5bd1e995, now, true);
+            WorldDesk.Register(_save.world, _save.accountId, _save.displayName);
+            _save.hasWorld = true;
+        }
+
+        public string WorldRun(WorldRequest req)
+        {
+            var now = Clock();
+            ResolveDue(now);
+            EnsureWorld(now);
+            var state = CityEngine.Settle(ReadState(), now).State;
+            var p = Prog();
+            var actor = Actor(state, p, now);
+            WorldResult result = WorldResult.Done();
+            WorldEffects fx = req == null
+                ? WorldDesk.Sync(_save.world, _save.enemy, actor, now)
+                : WorldDesk.Apply(_save.world, _save.enemy, actor, req, state, now, unchecked((int)Rng.HashString(_save.accountId + ":w:" + now.UtcTicks)), out result);
+
+            foreach (var t in fx.TroopsOut) AddTroops(t.unitId, t.tier, -t.count);
+            _save.troops = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).ToArray();
+            foreach (var t in fx.TroopsBack) AddTroops(t.unitId, t.tier, t.count);
+            if (fx.Spent.AnyNonZero()) state.Resources = state.Resources.Spend(fx.Spent);
+            if (fx.Granted.AnyNonZero()) state.Resources = state.Resources.Add(fx.Granted);
+            if (fx.BuildSecondsSaved > 0)
+            {
+                var job = state.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > now).OrderBy(b => b.FinishesAt).FirstOrDefault();
+                if (job != null) { var t = job.FinishesAt.Value.AddSeconds(-fx.BuildSecondsSaved); job.FinishesAt = t < now ? now : t; }
+            }
+            if (fx.ResearchSecondsSaved > 0 && p.hasResearchJob)
+                p.researchJob.finishesAt = Math.Max(now.ToUnixTimeSeconds(), p.researchJob.finishesAt - fx.ResearchSecondsSaved);
+            if (fx.Battle != null)
+            {
+                var output = new ReportOut { marchId = Guid.NewGuid().ToString(), npcId = "", npcName = fx.BattleTitle, rewards = Costs(fx.Granted), report = Body(fx.Battle) };
+                _save.lastReportJson = JsonUtility.ToJson(output);
+                ProgressionDesk.AfterBattle(p, fx.Battle, fx.BattleTitle, Level(state, BuildingId.Hospital), _save.lastReportJson, now);
+            }
+            // offline every other castle is a bot: only this lord's own garrison book is kept
+            foreach (var g in fx.Garrison) if (g.TargetId == _save.accountId) WorldDesk.House(p, g, now);
+            WriteState(state);
+
+            var after = new List<UnitCount>((_save.troops ?? new SavedStack[0]).Select(t => new UnitCount { unitId = t.unitId, tier = t.tier, count = t.count }));
+            actor.Home = after;
+            var reply = new WorldReply
+            {
+                error = result.Ok ? "" : (result.Code ?? "rejected"), message = result.Message ?? "", world = WorldDesk.View(_save.world, _save.enemy, actor, now),
+                battleTitle = fx.BattleTitle ?? "", battleWinner = fx.Battle != null ? fx.Battle.Winner : "", battleSummary = fx.Battle != null ? fx.Battle.Summary ?? "" : ""
+            };
+            return JsonUtility.ToJson(reply);
+        }
+
+        private WorldActor Actor(CityState state, Progress p, DateTimeOffset now)
+        {
+            var home = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).Select(t => new UnitCount { unitId = t.unitId, tier = t.tier, count = t.count }).ToList();
+            var building = state.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > now).OrderBy(b => b.FinishesAt).FirstOrDefault();
+            var node = p.hasResearchJob ? ResearchCatalog.Get(p.researchJob.id) : null;
+            var commander = ProgressionDesk.Commander(p);
+            if (commander == null && _save.hasCommander && _save.commander != null)
+            {
+                var c = _save.commander;
+                commander = new CommanderEffect { Name = c.name, ArmyBoost = c.armyBoost, AbilityType = (AbilityType)Enum.Parse(typeof(AbilityType), c.abilityType), AbilityDamage = c.abilityDamage, AbilityCooldown = c.abilityCooldown, AbilityBonus = c.abilityBonus };
+            }
+            return new WorldActor
+            {
+                Id = _save.accountId,
+                Name = string.IsNullOrWhiteSpace(_save.displayName) ? "Lord" : _save.displayName,
+                KeepLevel = Math.Max(1, Level(state, BuildingId.RoyalCastle)),
+                Power = CityEngine.CityPower(state) + WorldDesk.Power(home, 0),
+                Home = home,
+                GarrisonFrom = p.garrison.Select(g => g.fromId).Distinct().ToList(),
+                Building = building != null,
+                BuildingLabel = building != null ? building.Kind + " " + building.Level : "",
+                Researching = p.hasResearchJob && p.researchJob.finishesAt > now.ToUnixTimeSeconds(),
+                ResearchLabel = node != null ? node.Name + " " + p.researchJob.toLevel : "",
+                Commander = commander,
+                Mods = Research.Modifiers(p, false),
+                HospitalLevel = Level(state, BuildingId.Hospital)
+            };
         }
 
         private static CasualtyDto Casualty(CasualtyLine l) => new CasualtyDto { unitId = l.UnitId, tier = l.Tier, lost = l.Lost, remaining = l.Remaining };
@@ -591,6 +687,12 @@ namespace CastleWars.Client
                 long sec = (long)span.TotalSeconds;
                 if (_save.progress.hasResearchJob) _save.progress.researchJob.finishesAt -= sec;
                 if (_save.progress.hasHealJob) _save.progress.healJob.finishesAt -= sec;
+            }
+            if (_save.hasWorld && _save.world != null)
+            {
+                long sec = (long)span.TotalSeconds;
+                _save.world.lastBotTick -= sec;
+                _save.world.war.lastBotTick -= sec;
             }
             Persist();
         }

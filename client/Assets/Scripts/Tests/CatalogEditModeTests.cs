@@ -82,6 +82,68 @@ namespace CastleWars.Client.Tests
         }
 
         [Test]
+        public void OfflineRealmRunsAlliancesReinforcementsAndTheWeekendWarWithBotLords()
+        {
+            var realm = new OfflineRealm();
+            realm.Reset();
+            var monday = new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero);
+            realm.Clock = () => monday;
+            try
+            {
+                realm.Handle("POST", "/api/auth/guest", "{\"deviceId\":\"t\",\"displayName\":\"Test\"}", null);
+                var map = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.AreEqual(1000, map.cap);
+                Assert.Greater(map.castleCount, 900, "a full bot state stands around the player");
+                Assert.LessOrEqual(map.castleCount, 1000);
+                Assert.IsFalse(map.inAlliance);
+                Assert.Greater(map.nearby.Count, 20);
+                Assert.IsFalse(map.war.open, "Monday is outside the war window");
+                var open = map.alliances.First(a => a.open);
+                var joined = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"join_alliance\",\"allianceId\":\"" + open.id + "\"}", "join-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(joined.error), joined.message);
+                Assert.IsTrue(joined.world.inAlliance);
+                Assert.Greater(joined.world.members.Count, 1);
+                var said = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"text\":\"Hold the gate\"}", "chat-key-1")).world;
+                Assert.IsTrue(said.chat.Any(c => c.text == "Hold the gate"));
+
+                realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", null);
+                var asked = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"request_help\",\"kind\":\"build\"}", "help-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(asked.error), asked.message);
+                Assert.IsTrue(asked.world.help.Any(h => h.mine && h.kind == "build"));
+                realm.FastForward(TimeSpan.FromHours(12));
+                var trained = realm.Handle("POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":4,\"tier\":1}", null);
+                Assert.IsTrue(trained.Contains("\"training\":[{"), trained);
+                realm.FastForward(TimeSpan.FromHours(1));
+                var home = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world.home;
+                Assert.AreEqual(4, home.Sum(t => t.count), realm.Handle("GET", "/api/field", null, null));
+                var ally = joined.world.members.First(m => m.bot && m.room > 0);
+                var sent = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"reinforce\",\"targetId\":\"" + ally.id + "\",\"troops\":[{\"unitId\":\"swordsman\",\"tier\":1,\"count\":3}]}", "reinforce-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(sent.error), sent.message);
+                Assert.AreEqual(1, sent.world.home.Sum(t => t.count));
+                Assert.AreEqual(3, sent.world.sent.Sum(r => r.count));
+                var back = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"recall_reinforcement\",\"targetId\":\"" + ally.id + "\"}", "recall-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(back.error), back.message);
+                Assert.AreEqual(4, back.world.home.Sum(t => t.count));
+
+                var raid = "{\"action\":\"attack\",\"targetId\":\"" + map.war.targets[0].id + "\",\"troops\":[{\"unitId\":\"swordsman\",\"tier\":1,\"count\":4}]}";
+                Assert.AreEqual("war_closed", JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", raid, "raid-key-early")).error);
+                var friday = new DateTimeOffset(2026, 12, 4, 19, 0, 0, TimeSpan.Zero);
+                realm.Clock = () => friday;
+                var war = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", raid, "raid-key-war"));
+                Assert.IsTrue(string.IsNullOrEmpty(war.error), war.message);
+                Assert.IsTrue(war.world.war.open);
+                StringAssert.StartsWith("War ", war.battleTitle);
+                Assert.IsTrue(war.world.war.log.Any(l => l.ours));
+                var reports = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress.reports;
+                Assert.IsTrue(reports.Any(r => r.title.StartsWith("War ")));
+            }
+            finally
+            {
+                realm.Reset();
+            }
+        }
+
+        [Test]
         public void VillageHousesStandUprightWithTexturedMaterials()
         {
             foreach (var name in new[] { "Cottage", "House", "Townhouse", "Hall", "LongHouse", "Manor" })

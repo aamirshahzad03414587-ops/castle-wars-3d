@@ -37,3 +37,4 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Next: M3 alliances + world map states + weekly war window (server-side).
 - 30 Nov ~08:55 Dubai — M3 step 1: shared WorldDesk + 8 tests (sim 80/80).
 - 30 Nov ~08:44 Dubai — M3 step 2: server GET/POST /api/world (state_worlds jsonb, migration StateWorlds, advisory locks per state, idempotent). Alliance create/join/chat/help (help finishes real build timers), reinforce + send-home, war raids open only in the Fri 18:00 UTC 48h window, partner state or 1,000-bot border state. Sim 80/80, server 13/13. Next: offline /api/world + in-game screens.
+- 30 Nov ~08:48 Dubai — M3 step 3: offline /api/world in OfflineRealm (state-1 with ~960 seeded bot lords + 1,000-bot border state-2 in the save, same WorldDesk). EditMode 9/9 (new: join, chat, help, reinforce/recall, war closed Monday / raid Friday 19:00 UTC, war report).
