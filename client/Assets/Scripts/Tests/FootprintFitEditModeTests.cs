@@ -77,6 +77,15 @@ namespace CastleWars.Client.Tests
                             Check(marker, keep.w, keep.h, "castle lv" + level + (ally ? " ally" : "") + " yaw" + yawStep, spills);
                             Object.DestroyImmediate(marker.gameObject);
                         }
+                foreach (var kind in new[] { WorldObjectKind.StateCapital, WorldObjectKind.RegionalCity, WorldObjectKind.AllianceFortress })
+                {
+                    var fp = WorldGrid.Footprint(kind);
+                    var marker = new GameObject("landmark").transform;
+                    marker.SetParent(root, false);
+                    WorldMapPresenter.LandmarkBody(marker, new MapObjectView { id = kind.ToString(), kind = kind.ToString(), x = 595, y = 595, w = fp.w, h = fp.h });
+                    Check(marker, fp.w, fp.h, kind.ToString(), spills);
+                    Object.DestroyImmediate(marker.gameObject);
+                }
                 var tile = WorldGrid.Footprint(WorldObjectKind.ResourceTile);
                 foreach (var kind in new[] { "food", "lumber", "stone", "iron", "water" })
                     foreach (int level in new[] { 1, 3, 5 })

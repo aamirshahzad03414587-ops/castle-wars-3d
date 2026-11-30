@@ -468,6 +468,10 @@ namespace CastleWars.Client
             rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             foreach (var pair in _castles) Castle(pair.Value, _spots[pair.Key]);
+            // M10c: the state capital (10x10 tiles) and other large world objects streamed in, at their logical footprints
+            foreach (var o in v.objects)
+                if (o.kind == WorldObjectKind.StateCapital.ToString() || o.kind == WorldObjectKind.RegionalCity.ToString() || o.kind == WorldObjectKind.AllianceFortress.ToString())
+                    Landmark(o);
             foreach (var pair in _nodes) Site(pair.Value, _nodeSpots[pair.Key]);
             foreach (var pair in _camps) Camp(pair.Key, pair.Value, _campSpots[pair.Key]);
             _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -587,11 +591,10 @@ namespace CastleWars.Client
             float size = WorldDesk.MapSize;
             var box = ((RectTransform)_mini.transform).rect.size;
             _miniDot.anchoredPosition = new Vector2(v.you.x / size * box.x, v.you.y / size * box.y);
-            float drawn = 0f;
-            foreach (var c in v.nearby) drawn = Mathf.Max(drawn, Mathf.Max(Mathf.Abs(c.x - v.you.x), Mathf.Abs(c.y - v.you.y)));
-            float w = Mathf.Max(10f, drawn * 2f) / size * box.x;
+            // M10c: the frame is the 3x3 chunks streamed round the focus tile
+            float w = Mathf.Max(6f, (v.chunkTiles > 0 ? v.chunkTiles : WorldGrid.ChunkTiles) * 3f / size * box.x);
             _miniView.sizeDelta = new Vector2(w, w);
-            _miniView.anchoredPosition = _miniDot.anchoredPosition;
+            _miniView.anchoredPosition = new Vector2((FocusX + 1f) / size * box.x, (FocusY + 1f) / size * box.y);
             var lines = new List<string>();
             foreach (var c in v.continents)
                 lines.Add((c.yours ? "<color=#EEC261>> " : "<color=#E8DCC0>") + c.name + "</color>  <size=85%>" + c.keeps.ToString("N0", CultureInfo.InvariantCulture) + " keeps · " + c.players + " lords</size>");
@@ -673,6 +676,58 @@ namespace CastleWars.Client
                 var badge = c.you || c.ally ? new Color(0.45f, 0.68f, 1f) : c.enemy ? new Color(0.95f, 0.38f, 0.3f) : new Color(0.95f, 0.76f, 0.32f);
                 MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, size + 4.5f, c.keepLevel, badge);
             }
+        }
+
+        private void Landmark(MapObjectView o)
+        {
+            var root = TakeMarker("landmark:" + o.kind, o.kind + " " + o.id, out bool fresh);
+            root.position = TileSpot(o.x, o.y, o.w, o.h);
+            if (fresh) LandmarkBody(root, o);
+            float size = o.w * Spacing;
+            var col = root.GetComponent<BoxCollider>(); if (col == null) col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, size * 0.3f, 0f);
+            col.size = new Vector3(size, size * 0.6f, size);
+            root.GetComponent<MapCastle>().Id = o.id;
+            string title = o.kind == WorldObjectKind.StateCapital.ToString() ? "State capital" : o.kind == WorldObjectKind.RegionalCity.ToString() ? "Regional city" : "Alliance fortress";
+            MapDecor.Plate(root, title + "  <size=75%>" + o.x + ":" + o.y + "</size>", new Color(1f, 0.9f, 0.6f), size * 0.55f + 4f, 0, new Color(0.95f, 0.76f, 0.32f));
+        }
+
+        /// <summary>A great keep inside a curtain of towers, shrunk (t104u) into the object's logical footprint (10x10 for the capital).</summary>
+        public static Transform LandmarkBody(Transform root, MapObjectView o)
+        {
+            var body = new GameObject("Model").transform;
+            body.SetParent(root, false);
+            float side = o.w * Spacing;
+            var keep = ArtLibrary.Spawn("Castle/Castle_GreatKeep", body, Vector3.zero, 1f, 0f, null);
+            var b = ArtLibrary.LocalBounds(keep);
+            float width = Mathf.Max(b.size.x, b.size.z);
+            if (width > 0.01f) keep.transform.localScale = Vector3.one * (side * 0.5f / width);
+            for (int i = 0; i < 8; i++)
+            {
+                var off = Quaternion.Euler(0f, i * 45f, 0f) * new Vector3(0f, 0f, side * 0.4f);
+                var tower = ArtLibrary.Spawn("Castle/Castle_Tower", body, off, 1f, i * 45f, null);
+                var tb = ArtLibrary.LocalBounds(tower);
+                float tw = Mathf.Max(tb.size.x, tb.size.z);
+                if (tw > 0.01f) tower.transform.localScale = Vector3.one * (side * 0.12f / tw);
+            }
+            BuildingVisuals.FitFootprint(root, body, o.w * Spacing * 0.96f, o.h * Spacing * 0.96f);
+            return body;
+        }
+
+        /// <summary>For the shots: how many markers carry a name plate and how many of those draw.</summary>
+        public string PlateReport()
+        {
+            if (_sites == null) return "no markers";
+            int plates = 0, drawn = 0, markers = 0;
+            foreach (Transform m in _sites)
+            {
+                markers++;
+                var p = m.Find("Nameplate");
+                if (p == null) continue;
+                plates++;
+                foreach (var r in p.GetComponentsInChildren<Renderer>()) if (r.enabled) { drawn++; break; }
+            }
+            return markers + " markers, " + plates + " plates, " + drawn + " drawn";
         }
 
         /// <summary>What a castle marker looks like (the pool key): keep or great keep, towers, flag colour.</summary>
