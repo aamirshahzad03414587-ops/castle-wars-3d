@@ -295,8 +295,6 @@ namespace CastleWars.Client
                     bool water = d == BoardRadius || (d == BoardRadius - 1 && Noise(q, r, 1) < 0.45f);
                     if (water)
                     {
-                        var waterTile = ArtLibrary.Spawn("Tiles/hex_water", _board, pos, TileScale, 0f);
-                        ArtLibrary.Paint(waterTile, ArtLibrary.Tinted("KayKitAtlas", WaterTint));
                         if (Noise(q, r, 9) < 0.18f) ArtLibrary.Spawn(Noise(q, r, 10) < 0.5f ? "Nature/waterlily_A" : "Nature/waterplant_B", _board, pos + new Vector3(0f, -0.9f, 0f), TileScale, Noise(q, r, 11) * 360f);
                         continue;
                     }
@@ -347,7 +345,7 @@ namespace CastleWars.Client
             sea.name = "Region sea";
             Destroy(sea.GetComponent<Collider>());
             sea.transform.SetParent(_board, false);
-            sea.transform.position = center + new Vector3(0f, -1.9f, 0f);
+            sea.transform.position = center + new Vector3(0f, -0.35f * TileScale, 0f);
             sea.transform.localScale = new Vector3(60f, 1f, 60f);
             var seaRenderer = sea.GetComponent<Renderer>();
             seaRenderer.sharedMaterial = ArtLibrary.Material("Water");

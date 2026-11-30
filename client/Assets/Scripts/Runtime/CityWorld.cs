@@ -280,6 +280,7 @@ namespace CastleWars.Client
                 float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
                 float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
                 if (Mathf.Abs(x - Center.x) < Half + 6f && Mathf.Abs(z - Center.z) < Half + 6f) continue;
+                if (z < Center.z && Mathf.Abs(x - (Center.x + Mathf.Sin(z * 0.05f) * 3f)) < 7f) continue;
                 ArtLibrary.Spawn("Nature/" + rocks[rng.Next(rocks.Length)], root, new Vector3(x, Elevation(x, z) - 0.05f, z), 4f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
             }
             // Reeds and lilies along the river.
