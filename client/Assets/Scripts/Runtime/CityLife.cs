@@ -41,7 +41,15 @@ namespace CastleWars.Client
                 seed++;
                 if (b.level <= 0 || b.busy) continue;
                 string cargo = b.kind == "Farm" ? "sack" : b.kind == "LumberMill" ? "log" : b.kind == "StoneQuarry" ? "stone" : b.kind == "IronMine" ? "ore" : b.kind == "GoldMine" ? "gold" : null;
-                if (cargo != null && carriers < 6) { Carrier(Door(b), drop, cargo, seed); carriers++; }
+                if (cargo != null && carriers < 6)
+                {
+                    // t100u/M10: carriers walk the streets (side street, high or cross street, plaza lane), not across plots
+                    var dest = store ?? keep;
+                    var route = StreetRoutes.Route(new RectInt(b.x, b.y, b.width, b.height), new RectInt(dest.x, dest.y, dest.width, dest.height), b.kind, dest.kind);
+                    var side = new Vector3(((seed * 5) % 3 - 1) * 0.5f, 0f, ((seed * 3) % 3 - 1) * 0.5f);
+                    for (int k = 0; k < route.Count; k++) route[k] += side;
+                    Carrier(route.ToArray(), cargo, seed); carriers++;
+                }
                 if (b.kind == "Farm" && farms < 3)
                 {
                     farms++;
@@ -71,13 +79,13 @@ namespace CastleWars.Client
             Cart();
         }
 
-        private void Carrier(Vector3 from, Vector3 to, string cargo, int seed)
+        private void Carrier(Vector3[] route, string cargo, int seed)
         {
-            var rig = CharacterRig.Create(CharacterRole.CitizenWorker, transform, from, 1.05f, seed);
+            var rig = CharacterRig.Create(CharacterRole.CitizenWorker, transform, route[0], 1.05f, seed);
             rig.name = "Carrier (" + cargo + ")";
             var load = Cargo(cargo, rig.transform);
             var w = rig.gameObject.AddComponent<Shuttle>();
-            w.Rig = rig; w.A = from; w.B = to; w.Load = load; w.Phase = (seed * 0.137f) % 1f;
+            w.Rig = rig; w.Route = route; w.A = route[0]; w.B = route[route.Length - 1]; w.Load = load; w.Phase = (seed * 0.137f) % 1f;
             _spawned.Add(rig.gameObject);
         }
 
@@ -185,17 +193,23 @@ namespace CastleWars.Client
         {
             public CharacterRig Rig;
             public Vector3 A, B;
+            /// <summary>Street corners from the hall to the store; walked forward loaded, back empty.</summary>
+            public Vector3[] Route;
             public GameObject Load;
             public float Phase;
             private bool _toB = true;
             private float _wait;
+            private int _next = 1;
             private const float Speed = 1.35f;
 
             private void Start()
             {
-                transform.position = Ground(Vector3.Lerp(A, B, Phase));
+                if (Route == null || Route.Length < 2) Route = new[] { A, B };
+                int start = Mathf.Clamp(Mathf.FloorToInt(Phase * (Route.Length - 1)), 0, Route.Length - 2);
+                transform.position = Ground(Route[start]);
+                _next = start + 1;
                 Rig.Play("Walking_A", 0f, 1f, Phase);
-                Rig.Face(B - A);
+                Rig.Face(Route[_next] - Route[start]);
             }
 
             private void Update()
@@ -206,14 +220,20 @@ namespace CastleWars.Client
                     if (_wait <= 0f) { Rig.Play("Walking_A", 0.2f); }
                     return;
                 }
-                var target = Ground(_toB ? B : A);
+                var target = Ground(Route[_next]);
                 var d = target - transform.position; d.y = 0f;
                 if (d.sqrMagnitude < 0.05f)
                 {
-                    _toB = !_toB;
-                    _wait = 1.4f;
-                    Rig.Play("PickUp", 0.2f);
-                    if (Load != null) Load.SetActive(!_toB ? false : true);
+                    bool end = _toB ? _next == Route.Length - 1 : _next == 0;
+                    if (end)
+                    {
+                        _toB = !_toB;
+                        _wait = 1.4f;
+                        Rig.Play("PickUp", 0.2f);
+                        if (Load != null) Load.SetActive(_toB);
+                    }
+                    _next += _toB ? 1 : -1;
+                    _next = Mathf.Clamp(_next, 0, Route.Length - 1);
                     return;
                 }
                 Rig.Face(d);

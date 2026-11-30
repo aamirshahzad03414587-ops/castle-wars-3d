@@ -259,9 +259,9 @@ namespace CastleWars.Client
 
         private static Vector3 W(int x, int y) => CityTerrain.CellCenter(x, y, 1, 1);
 
-        private static Vector2Int Junction(RectInt f, Vector2Int door)
+        private static Vector2Int Junction(RectInt f, Vector2Int door, string kind)
         {
-            float yaw = BuildingVisuals.YawFor("", f.x, f.y, f.width, f.height);
+            float yaw = BuildingVisuals.YawFor(kind, f.x, f.y, f.width, f.height);
             return yaw == 90f || yaw == 270f ? new Vector2Int(BuildingVisuals.StreetX, door.y) : new Vector2Int(door.x, BuildingVisuals.StreetY);
         }
 
@@ -283,12 +283,12 @@ namespace CastleWars.Client
             return 3 * s + (hi - p.y);
         }
 
-        public static List<Vector3> Route(RectInt a, RectInt b)
+        public static List<Vector3> Route(RectInt a, RectInt b, string kindA = "", string kindB = "")
         {
             var pts = new List<Vector2Int>();
-            var da = BuildingVisuals.DoorCell("", a.x, a.y, a.width, a.height);
-            var db = BuildingVisuals.DoorCell("", b.x, b.y, b.width, b.height);
-            var ja = Junction(a, da); var jb = Junction(b, db);
+            var da = BuildingVisuals.DoorCell(kindA, a.x, a.y, a.width, a.height);
+            var db = BuildingVisuals.DoorCell(kindB, b.x, b.y, b.width, b.height);
+            var ja = Junction(a, da, kindA); var jb = Junction(b, db, kindB);
             var ra = RingEntry(ja); var rb = RingEntry(jb);
             pts.Add(da); pts.Add(ja); pts.Add(ra);
             int lo = RingMin, hi = RingMax, side = hi - lo;
