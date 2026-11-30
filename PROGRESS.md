@@ -159,3 +159,33 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Open: map label plates still overlap on the state board; carriers in CityLife still walk door to door in straight lines;
   old KayKit/Quaternius/Poly Haven files still ship in Resources (unused in low-poly mode, ~APK size); the horse is the
   Quaternius CC0 low-poly horse (fits the style, not remade); cargo bits carried by workers are small primitives in flat colours.
+
+## 1 Dec 03:45 Dubai (UTC+4) — M10 polish + M10b water/population + M10c world grid (branch polish-m10)
+- M10 (c5e502e, 1f899a7, ba84dac, a561bec, 8d1dc6e): carriers walk street routes; smoother low-poly people; state-map labels
+  declutter by priority/LOD; remade low-poly horse; 14 unique hall annexes; unused KayKit/Quaternius/Poly Haven files retired
+  from Resources (183 MB -> 58 MB, copies in assets-src/retired-m10).
+- M10b (a6eabf5, 07cb8aa, fa58c70, 91940d7): water is the 5th material; houses, wells, water tower; citizens and troops eat and
+  drink per hour; thirst/hunger penalty; desertion only when both stores are empty past 2 h; reversible migration (300 water
+  grant, starved_since); HUD water chip, population/mood on the lord panel and keep card, mood bubbles; springs/oases on the map.
+- M10c world (0c7eaff, ec9eef9, 33230d2): shared WorldGrid 1200x1200 tiles of 20 m, 32-tile chunks, spec footprints (keep 2x2,
+  resource 1x1, ..., capital 10x10), capital island, chunk-indexed occupancy; footprint-checked teleport (1 h cooldown);
+  GET /world?x=&y= streams 3x3 chunks round a tile with logical footprints; layout v3 scales old worlds x3 with exact rollback.
+- M10c interior (5492d0d, ad55cfb): 128-tile frame of 4 m tiles, land 32 -> 128 by unlocks (+16 per ring, keep 5/10/...),
+  footprint classes road/decoration/small 1x1, standard 2x2, large 3x3, main castle 6x6; rotation 0/90/180/270; river terrain
+  rule; server-authoritative placement (offline realm runs the same shared rules); reversible DB migration 20261130230329_InteriorGrid
+  (Down parks road tiles in m10c_tile_backup and restores legacy 24-grid coordinates); rotate and land-unlock endpoints.
+- M10c client (c0f08a0, 4a44d20, d89961c, 8a78273, 88fa499, 0f6a3fb, 3515b9c, 7390d00, c8df4d8): every building model is shrunk so
+  its ground-plane bounds sit inside its tiles (scaffolding included); placement mode = ghost + green/red footprint with corner
+  arrows + red X / green check / turn buttons; EXPAND LAND on the keep card; valley, walls and decor follow the land size;
+  state map streams 3x3 chunks round a focus tile, pooled markers fitted to world footprints (keeps 2x2, sites 1x1, capital
+  10x10), X:Y tile search with GO/HOME, TELEPORT card on free tiles; road tile and planter models.
+  Fix: offline write-back no longer drops recalled troops (only deserters leave).
+- Tests: Simulation 136/136, Server 25/25 (real Postgres; migration both ways, overlap, bounds, rotation, race), EditMode 15/15
+  (EveryBuildingModelFitsItsFootprint: 30 buildings x 8 levels x idle/busy x 4 rotations; StateMapMarkersFitTheirWorldFootprints).
+- APK: /workspace/castlewars3d/apk/castle-wars-3d.apk (41 MB, sha256 267dbd7d458d2ed0…) built 03:39 Dubai from c8df4d8,
+  apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
+- Shots: shots/m10c-grid (180 placement green, 181 red, 182 turned hall, 183 roads/planters, 184 land 48, 185 keep card land,
+  186 map home, 187 jump to capital 600:600), shots/m10c-water (170–173 well/HUD water, water tower, population card, thirst).
+- Open: the X/check/turn buttons render top-right in the offscreen shot harness (should follow the plot on a device; to verify);
+  most map name plates are hidden by the declutter (1 of ~57 drawn, the YOU plate included); ghost material asset gets touched
+  when shots run in the editor (reverted each time); M11 story next (Last Banner T01–T20, reconcile level-0 start with 5 resources).
