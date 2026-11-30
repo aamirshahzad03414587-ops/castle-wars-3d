@@ -520,11 +520,13 @@ namespace CastleWars.Client
         {
             if (_placeRoot == null) return;
             var parent = (RectTransform)_placeRoot.parent;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, null, out var local))
+            // the canvas camera: none on the phone's overlay canvas, the render camera when the HUD is drawn by a camera
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, CityFx.UiCam(parent), out var local))
             {
                 var half = parent.rect.size * 0.5f;
-                local.x = Mathf.Clamp(local.x, -half.x + 220f, half.x - 220f);
-                local.y = Mathf.Clamp(local.y, -half.y + 330f, half.y - 120f);
+                // keep the three discs on screen and clear of the top bar and the side buttons
+                local.x = Mathf.Clamp(local.x, -half.x + 240f, half.x - 360f);
+                local.y = Mathf.Clamp(local.y, -half.y + 220f, half.y - 200f);
                 _placeRoot.anchoredPosition = local;
             }
             _placeOkImage.color = ok ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.85f);
