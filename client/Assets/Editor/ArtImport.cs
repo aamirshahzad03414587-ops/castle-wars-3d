@@ -11,7 +11,7 @@ namespace CastleWars.Client.EditorTools
     public sealed class ArtImport : AssetPostprocessor
     {
         /// <summary>Bump when the rules change so Unity re-imports the art.</summary>
-        public override uint GetVersion() => 8;
+        public override uint GetVersion() => 9;
 
         private static readonly string[] Looping =
         {
@@ -49,7 +49,7 @@ namespace CastleWars.Client.EditorTools
             model.importCameras = false;
             model.importLights = false;
             // t88u: the state map's biome props are static-batched at runtime, which needs readable meshes
-            model.isReadable = assetPath.Contains("/Art/Estate/Map_");
+            model.isReadable = assetPath.Contains("/Art/Estate/Map_") || assetPath.Contains("/Art/Weapons/"); // t89u: weapons are read to find the hilt end
             model.meshCompression = ModelImporterMeshCompression.Medium;
             model.importBlendShapes = false;
             // Blender FBX meshes carry the Z-up -> Y-up turn on the root transform; Spawn() overwrites root rotation,

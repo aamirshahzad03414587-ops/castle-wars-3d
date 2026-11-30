@@ -122,6 +122,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grounds") { yield return GroundsShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "troops") { yield return TroopCloseups(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
@@ -978,6 +979,52 @@ namespace CastleWars.Client
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("71_estate_close_" + r);
                 UnityEngine.Object.Destroy(lineup.gameObject);
+                yield return null;
+            }
+            game.Hud.CityRoot.SetActive(true);
+        }
+
+        /// <summary>t89u: every troop type, ours and the bandits', close up idle, walking and attacking, front and side, to check weapons.</summary>
+        private IEnumerator TroopCloseups(GameBootstrap game)
+        {
+            CloseSplashes();
+            game.Hud.CityRoot.SetActive(false);
+            game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MinPitch = 2f; game.Cam.MinDistance = 2f;
+            var roles = new[] { CharacterRole.Swordsman, CharacterRole.Spearman, CharacterRole.Archer, CharacterRole.Cavalry, CharacterRole.Commander };
+            float sx = CityTerrain.BridgeX + 6f;
+            var spot = new Vector3(sx, 0f, CityTerrain.RiverCenterZ(sx) + 7f);
+            spot.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(spot) : 0f;
+            if (CityTerrain.Instance != null) Note("troop spot " + spot + " ground " + CityTerrain.Instance.HeightAt(spot + Vector3.left * 1.5f) + ".." + CityTerrain.Instance.HeightAt(spot + Vector3.right * 1.5f));
+            for (int i = 0; i < roles.Length; i++)
+            {
+                var root = new GameObject("Troop closeup").transform;
+                var rigs = new List<CharacterRig>();
+                for (int e = 0; e < 2; e++)
+                {
+                    if (roles[i] == CharacterRole.Commander && e == 1) continue;
+                    var rig = CharacterRig.Create(roles[i], root, spot + new Vector3(e == 0 ? -0.9f : 0.9f, 0f, 0f), 1.9f, 0, e == 1);
+                    rig.Face(Vector3.back);
+                    rigs.Add(rig);
+                }
+                string name = roles[i].ToString().ToLowerInvariant();
+                string attack = roles[i] == CharacterRole.Archer ? "1H_Ranged_Shoot" : roles[i] == CharacterRole.Spearman ? "1H_Melee_Attack_Stab" : roles[i] == CharacterRole.Cavalry ? "1H_Melee_Attack_Slice_Diagonal" : "1H_Melee_Attack_Chop";
+                var states = new[] { ("idle", "Idle", 0.3f), ("walk", "Walking_A", 0.3f), ("attack", attack, 0.45f) };
+                float dist = roles[i] == CharacterRole.Cavalry ? 5.5f : 3.4f;
+                var look = spot + Vector3.up * (roles[i] == CharacterRole.Cavalry ? 1.8f : 1.0f);
+                foreach (var (tag, clip, at) in states)
+                {
+                    foreach (var rig in rigs) { rig.Play(clip, 0f, 1f, at); rig.Evaluate(0f); }
+                    foreach (var view in new[] { ("front", 180f + 25f), ("side", 270f) })
+                    {
+                        game.Cam.FocusOn(look, dist);
+                        game.Cam.Yaw = view.Item2; game.Cam.Pitch = 10f;
+                        game.Cam.Snap();
+                        yield return Settle(8);
+                        game.Hud.CityRoot.SetActive(false);
+                        yield return Capture("160_troop_" + name + "_" + tag + "_" + view.Item1);
+                    }
+                }
+                UnityEngine.Object.Destroy(root.gameObject);
                 yield return null;
             }
             game.Hud.CityRoot.SetActive(true);

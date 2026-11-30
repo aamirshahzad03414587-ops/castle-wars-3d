@@ -328,6 +328,10 @@ namespace CastleWars.Client
             if (thinAxis == axis) thinAxis = (axis + 1) % 3;
             var alongLocal = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
             var thinLocal = thinAxis == 0 ? Vector3.right : thinAxis == 1 ? Vector3.up : Vector3.forward;
+            // t89u: point the business end away from the palm. The sword's wide end is its crossguard (the hilt), the
+            // spear's wide end is its head; without this the blade could run back through the soldier's body.
+            int wide = WideEnd(mf.sharedMesh, axis);
+            if (wide != 0) alongLocal *= model.EndsWith("Longsword") ? -wide : wide;
             float scaleWorld = Mathf.Abs(character.transform.lossyScale.y);
             float have = mf.transform.TransformVector(alongLocal * ext[axis]).magnitude;
             if (have > 1e-5f) item.transform.localScale *= lengthMetres * scaleWorld / have;
@@ -362,6 +366,27 @@ namespace CastleWars.Client
             var gripWorld = mf.transform.TransformPoint(bounds.center + alongLocal * ext[axis] * (grip - 0.5f));
             item.transform.position += palm - gripWorld;
             item.transform.SetParent(hand, true);
+        }
+
+        /// <summary>+1 when the mesh is wider (across its long axis) at its max end, -1 at its min end, 0 if unknown.</summary>
+        public static int WideEnd(Mesh mesh, int axis)
+        {
+            if (mesh == null || !mesh.isReadable) return 0;
+            var v = mesh.vertices;
+            var b = mesh.bounds;
+            float lo = b.min[axis], len = b.size[axis];
+            if (len <= 1e-6f || v.Length == 0) return 0;
+            float wLo = 0f, wHi = 0f;
+            for (int i = 0; i < v.Length; i++)
+            {
+                float t = (v[i][axis] - lo) / len;
+                float w = 0f;
+                for (int k = 0; k < 3; k++) if (k != axis) w = Mathf.Max(w, Mathf.Abs(v[i][k] - b.center[k]));
+                if (t < 0.3f) wLo = Mathf.Max(wLo, w);
+                else if (t > 0.7f) wHi = Mathf.Max(wHi, w);
+            }
+            if (Mathf.Abs(wHi - wLo) < 1e-5f) return 0;
+            return wHi > wLo ? 1 : -1;
         }
 
         /// <summary>A knight (or bandit) seated on an animated horse. The returned rig is the horse; Rider is its child.</summary>
