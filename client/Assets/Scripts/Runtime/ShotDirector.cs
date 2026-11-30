@@ -120,6 +120,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "growth") { yield return CastleGrowth(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
@@ -975,6 +976,55 @@ namespace CastleWars.Client
                 yield return Settle(30);
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("71_estate_close_" + r);
+                UnityEngine.Object.Destroy(lineup.gameObject);
+                yield return null;
+            }
+            game.Hud.CityRoot.SetActive(true);
+        }
+
+        /// <summary>t88u: the unique Blender halls in lineups of four, wide and close, with their idle parts counted.</summary>
+        private IEnumerator HallShots(GameBootstrap game)
+        {
+            var rows = new[]
+            {
+                new[] { "Academy", "Hospital", "Tavern", "Warehouse" },
+                new[] { "Marketplace", "Embassy", "Watchtower", "TradeCenter" },
+                new[] { "ArcheryRange", "CavalryStables", "TrainingGrounds", "HeroHall" },
+                new[] { "AllianceCenter", "Prison", "DefensiveTowers", "Treasury" },
+            };
+            game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MaxDistance = 120f; game.Cam.MinPitch = 20f;
+            game.Hud.CityRoot.SetActive(false);
+            for (int r = 0; r <= rows.Length; r++)
+            {
+                var lineup = new GameObject("Hall lineup").transform;
+                if (r == rows.Length)
+                {
+                    // the city wall with its gatehouse
+                    var wd = BuildingCatalog.Get(BuildingId.CityWalls);
+                    BuildingVisuals.Create(lineup, "lineupwall", "CityWalls", 12, 6, 1, wd.Width, wd.Height, true);
+                    View(game, CityTerrain.CellCenter(6, 1, wd.Width, wd.Height) + new Vector3(0f, 0f, 1f), 30f, 0f, 26f);
+                    yield return Settle(40);
+                    Note("walls: " + lineup.GetComponentsInChildren<Spinner>().Length + " moving part(s)");
+                    game.Hud.CityRoot.SetActive(false);
+                    yield return Capture("144_hall_walls_gate");
+                    UnityEngine.Object.Destroy(lineup.gameObject);
+                    break;
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    var kind = rows[r][i];
+                    var def = BuildingCatalog.Get((BuildingId)Enum.Parse(typeof(BuildingId), kind));
+                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, 3, i * 6, 1, def.Width, def.Height, true);
+                }
+                View(game, CityTerrain.CellCenter(9, 1, 4, 4) + new Vector3(0f, 0f, 2f), 46f, 0f, 34f);
+                yield return Settle(40);
+                Note("hall row " + r + ": " + lineup.GetComponentsInChildren<Spinner>().Length + " moving part(s)");
+                game.Hud.CityRoot.SetActive(false);
+                yield return Capture("14" + r + "_halls_row_" + r);
+                View(game, CityTerrain.CellCenter(3, 1, 4, 4) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
+                yield return Settle(30);
+                game.Hud.CityRoot.SetActive(false);
+                yield return Capture("14" + r + "b_halls_close_" + r);
                 UnityEngine.Object.Destroy(lineup.gameObject);
                 yield return null;
             }

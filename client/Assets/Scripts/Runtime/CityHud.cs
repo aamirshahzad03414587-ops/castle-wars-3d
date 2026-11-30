@@ -648,32 +648,7 @@ namespace CastleWars.Client
         /// <summary>Card/list icons rendered from the same models the city uses (estate halls, castle kit, village houses).</summary>
         public static Sprite BuildingIcon(string kind) => IconFactory.Model(ModelFor(kind), null, 35f);
 
-        public static string ModelFor(string kind)
-        {
-            string m;
-            switch (kind)
-            {
-                case "RoyalCastle": m = "Castle/Castle_Keep"; break;
-                case "Barracks": m = "Estate/Estate_Barracks"; break;
-                case "Farm": m = "Estate/Estate_Farm"; break;
-                case "LumberMill": m = "Estate/Estate_Sawmill"; break;
-                case "StoneQuarry": m = "Estate/Estate_Quarry"; break;
-                case "IronMine": m = "Estate/Estate_Mine"; break;
-                case "GoldMine": m = "Estate/Estate_GoldMine"; break;
-                case "Blacksmith": m = "Estate/Estate_Smithy"; break;
-                case "ArcheryRange": case "CavalryStables": case "Warehouse": m = "Village/LongHouse"; break;
-                case "Marketplace": m = "Village/Townhouse"; break;
-                case "TradeCenter": case "Embassy": case "HeroHall": m = "Village/Hall"; break;
-                case "Academy": case "Treasury": m = "Village/Manor"; break;
-                case "Hospital": m = "Village/Townhouse"; break;
-                case "Tavern": m = "Village/House"; break;
-                case "Watchtower": case "Prison": m = "Castle/Castle_WatchTower"; break;
-                case "DefensiveTowers": case "AllianceCenter": case "TrainingGrounds": m = "Castle/Castle_Tower"; break;
-                case "CityWalls": m = "Castle/Castle_Gate"; break;
-                default: m = "Village/Cottage"; break;
-            }
-            return m;
-        }
+        public static string ModelFor(string kind) => BuildingVisuals.MainModel(kind);
 
         public static string CostLine(CostDto[] costs, CityPayloadDto city)
         {

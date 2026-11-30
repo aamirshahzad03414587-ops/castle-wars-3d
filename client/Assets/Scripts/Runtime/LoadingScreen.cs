@@ -18,6 +18,8 @@ namespace CastleWars.Client
             "Art/Estate/Estate_Farm", "Art/Estate/Estate_Sawmill", "Art/Estate/Estate_Quarry", "Art/Estate/Estate_Mine",
             "Art/Estate/Estate_GoldMine", "Art/Estate/Estate_Barracks", "Art/Estate/Estate_Smithy", "Art/Estate/Estate_Windmill",
             "Art/Estate/Estate_Sheep", "Art/Estate/Estate_Chest", "Art/Estate/Estate_Gauntlet",
+            "Art/Estate/Estate_Academy", "Art/Estate/Estate_Hospital", "Art/Estate/Estate_Tavern", "Art/Estate/Estate_Warehouse",
+            "Art/Estate/Estate_Market", "Art/Estate/Estate_Embassy", "Art/Estate/Estate_Watchtower", "Art/Estate/Estate_Gatehouse",
         };
         private static readonly string[] Tips =
         {

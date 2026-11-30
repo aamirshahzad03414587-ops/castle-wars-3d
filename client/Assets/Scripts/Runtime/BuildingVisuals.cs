@@ -34,30 +34,38 @@ namespace CastleWars.Client
         {
             { BuildingId.RoyalCastle, new Recipe("Castle/Castle_Keep", "Castle/Castle_Tower", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
             { BuildingId.Barracks, new Recipe("Estate/Estate_Barracks", "Castle/Castle_Tower", new[] { "weaponrack", "target", "barrel" }) },
-            { BuildingId.ArcheryRange, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
-            { BuildingId.CavalryStables, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
-            { BuildingId.Academy, new Recipe("Village/Manor", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
-            { BuildingId.Hospital, new Recipe("Village/Townhouse", "Village/Cottage", new[] { "tent", "bucket_water", "crate_B_small" }) },
-            { BuildingId.Marketplace, new Recipe("Village/Townhouse", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
-            { BuildingId.Embassy, new Recipe("Village/Hall", "Castle/Castle_Tower", new[] { "flag_blue", "barrel", "crate_A_small" }) },
+            { BuildingId.ArcheryRange, new Recipe("Estate/Estate_Archery", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
+            { BuildingId.CavalryStables, new Recipe("Estate/Estate_Stables", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
+            { BuildingId.Academy, new Recipe("Estate/Estate_Academy", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
+            { BuildingId.Hospital, new Recipe("Estate/Estate_Hospital", "Village/Cottage", new[] { "tent", "bucket_water", "crate_B_small" }) },
+            { BuildingId.Marketplace, new Recipe("Estate/Estate_Market", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
+            { BuildingId.Embassy, new Recipe("Estate/Estate_Embassy", "Castle/Castle_Tower", new[] { "flag_blue", "barrel", "crate_A_small" }) },
             { BuildingId.Blacksmith, new Recipe("Estate/Estate_Smithy", "Village/Cottage", new[] { "weaponrack", "barrel", "crate_long_C" }) },
-            { BuildingId.Watchtower, new Recipe("Castle/Castle_WatchTower", null, new[] { "flag_blue", "ladder" }) },
-            { BuildingId.Warehouse, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
+            { BuildingId.Watchtower, new Recipe("Estate/Estate_Watchtower", null, new[] { "flag_blue", "ladder" }) },
+            { BuildingId.Warehouse, new Recipe("Estate/Estate_Warehouse", "Village/Cottage", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
             { BuildingId.Farm, new Recipe("Estate/Estate_Farm", "Estate/Estate_Windmill", new[] { "sack", "wheelbarrow", "barrel" }) },
             { BuildingId.LumberMill, new Recipe("Estate/Estate_Sawmill", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
             { BuildingId.StoneQuarry, new Recipe("Estate/Estate_Quarry", "Village/Cottage", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
             { BuildingId.IronMine, new Recipe("Estate/Estate_Mine", "Estate/Estate_Smithy", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
             { BuildingId.GoldMine, new Recipe("Estate/Estate_GoldMine", "Castle/Castle_WatchTower", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
-            { BuildingId.TrainingGrounds, new Recipe("Castle/Castle_Tower", "Village/LongHouse", new[] { "target", "weaponrack", "tent" }) },
-            { BuildingId.HeroHall, new Recipe("Village/Hall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
-            { BuildingId.AllianceCenter, new Recipe("Castle/Castle_Tower", "Village/Hall", new[] { "flag_blue", "flag_blue", "tent" }) },
-            { BuildingId.Tavern, new Recipe("Village/House", "building_well_blue", new[] { "barrel", "barrel", "crate_long_A" }) },
-            { BuildingId.TradeCenter, new Recipe("Village/Hall", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
-            { BuildingId.Prison, new Recipe("Castle/Castle_WatchTower", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
-            { BuildingId.CityWalls, new Recipe("Castle/Castle_Gate", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
-            { BuildingId.DefensiveTowers, new Recipe("Castle/Castle_Tower", null, new[] { "projectile_catapult" }) },
-            { BuildingId.Treasury, new Recipe("Village/Manor", "building_well_blue", new[] { "crate_open", "crate_A_big", "barrel" }) }
+            { BuildingId.TrainingGrounds, new Recipe("Estate/Estate_DrillGround", "Village/LongHouse", new[] { "target", "weaponrack", "tent" }) },
+            { BuildingId.HeroHall, new Recipe("Estate/Estate_HeroHall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
+            { BuildingId.AllianceCenter, new Recipe("Estate/Estate_AllianceHall", "Village/Hall", new[] { "flag_blue", "flag_blue", "tent" }) },
+            { BuildingId.Tavern, new Recipe("Estate/Estate_Tavern", "Village/Cottage", new[] { "barrel", "barrel", "crate_long_A" }) },
+            { BuildingId.TradeCenter, new Recipe("Estate/Estate_TradePost", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
+            { BuildingId.Prison, new Recipe("Estate/Estate_Prison", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
+            { BuildingId.CityWalls, new Recipe("Estate/Estate_Gatehouse", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
+            { BuildingId.DefensiveTowers, new Recipe("Estate/Estate_Battery", null, new[] { "projectile_catapult" }) },
+            { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Village/Cottage", new[] { "crate_open", "crate_A_big", "barrel" }) }
         };
+
+        /// <summary>The hall's own model (used for cards and icons too).</summary>
+        public static string MainModel(string kind)
+        {
+            if (kind == "RoyalCastle") return "Castle/Castle_Keep";
+            if (!System.Enum.TryParse(kind, out BuildingId id) || !Recipes.TryGetValue(id, out var r)) return "Village/Cottage";
+            return r.Main;
+        }
 
         public static BuildingView Create(Transform parent, string instanceId, string kind, int level, int x, int y, int width, int height, bool bespoke, bool busy = false, bool ghost = false)
         {
@@ -247,8 +255,9 @@ namespace CastleWars.Client
             {
                 float x = -wide * 0.5f + seg * (i + 0.5f);
                 bool gate = i == segments / 2;
-                var w = SpawnModel(gate ? "Castle/Castle_Gate" : "Castle/Castle_Wall", body, new Vector3(x, 0f, 0f));
-                w.transform.localScale = gate ? Vector3.one * Mathf.Min(k, seg / 14.1f * 1.1f) : new Vector3(seg / 6f * 1.02f, k, k);
+                // t88u: the gate segment is the twin-drum Estate_Gatehouse (17.4 m wide with its own wall stubs)
+                var w = SpawnModel(gate ? "Estate/Estate_Gatehouse" : "Castle/Castle_Wall", body, new Vector3(x, 0f, 0f));
+                w.transform.localScale = gate ? Vector3.one * Mathf.Min(k, seg / 17.4f * 1.8f) : new Vector3(seg / 6f * 1.02f, k, k);
             }
             if (stage >= 3)
             {
