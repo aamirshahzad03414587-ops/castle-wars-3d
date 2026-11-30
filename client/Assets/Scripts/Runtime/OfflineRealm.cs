@@ -398,7 +398,7 @@ namespace CastleWars.Client
             ResolveDue(now);
             var state = CityEngine.Settle(ReadState(), now).State;
             WriteState(state);
-            return JsonUtility.ToJson(new DeskReply { progress = ProgressionDesk.View(Prog(), state, now) });
+            return JsonUtility.ToJson(new DeskReply { progress = ProgressionDesk.View(Prog(), state, now, Timers(state, now)) });
         }
 
         private string ProgressPost(string body)
@@ -409,23 +409,53 @@ namespace CastleWars.Client
             var state = CityEngine.Settle(ReadState(), now).State;
             var p = Prog();
             int seed = unchecked((int)Rng.HashString(_save.accountId + ":" + now.UtcTicks));
-            var fx = ProgressionDesk.Apply(p, req, state, now, seed, out var result);
+            var timers = Timers(state, now);
+            var fx = ProgressionDesk.Apply(p, req, state, now, seed, out var result, timers);
             foreach (var t in fx.TroopsHome) AddTroops(t.unitId, t.tier, t.count);
             if (!result.Ok)
             {
                 WriteState(state);
-                return JsonUtility.ToJson(new DeskReply { error = result.Code ?? "rejected", message = result.Message ?? "Rejected.", progress = ProgressionDesk.View(p, state, now) });
+                return JsonUtility.ToJson(new DeskReply { error = result.Code ?? "rejected", message = result.Message ?? "Rejected.", progress = ProgressionDesk.View(p, state, now, timers) });
             }
             if (fx.Spent.AnyNonZero()) state.Resources = state.Resources.Spend(fx.Spent);
             if (fx.Granted.AnyNonZero()) state.Resources = state.Resources.Add(fx.Granted);
             foreach (var t in result.Troops) AddTroops(t.unitId, t.tier, t.count);
             if (req.action == "heal") foreach (var t in p.healJob.troops) Quests.Record(p, QuestEvent.Heal, t.count, now);
-            WriteState(state);
+            ApplySpeedUps(state, fx, now);
+            WriteState(CityEngine.Settle(state, now).State);
+            ResolveDue(now); // training a speed-up finished comes home now
+            state = ReadState();
             return JsonUtility.ToJson(new DeskReply
             {
                 newHeroes = result.Heroes, granted = ProgressionDesk.Lines(fx.Granted), ticketsGranted = result.TicketsGranted,
-                progress = ProgressionDesk.View(p, state, now)
+                itemsGranted = result.ItemsGranted, secondsSaved = result.SecondsSaved,
+                progress = ProgressionDesk.View(p, state, now, Timers(state, now))
             });
+        }
+
+        private DeskTimers Timers(CityState state, DateTimeOffset now)
+        {
+            var orders = (_save.training ?? new SavedOrder[0]).Select(o => (new DateTimeOffset(o.finishesAt, TimeSpan.Zero), o.count + " " + o.unitId + " (" + o.hall + ")"));
+            return ProgressionDesk.Timers(state, orders, now);
+        }
+
+        /// <summary>Same rule as the server: the soonest build, and every order in the hall with the longest queue.</summary>
+        private void ApplySpeedUps(CityState state, DeskEffects fx, DateTimeOffset now)
+        {
+            if (fx.BuildSecondsSaved > 0)
+            {
+                var job = state.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > now).OrderBy(b => b.FinishesAt).FirstOrDefault();
+                if (job != null) { var t = job.FinishesAt.Value.AddSeconds(-fx.BuildSecondsSaved); job.FinishesAt = t < now ? now : t; }
+            }
+            if (fx.TrainSecondsSaved > 0 && _save.training != null && _save.training.Length > 0)
+            {
+                long nowTicks = now.UtcTicks;
+                var live = _save.training.Where(o => o.finishesAt > nowTicks).ToList();
+                if (live.Count == 0) return;
+                string hall = live.OrderByDescending(o => o.finishesAt).First().hall;
+                long cut = TimeSpan.FromSeconds(fx.TrainSecondsSaved).Ticks;
+                foreach (var o in live.Where(o => o.hall == hall)) o.finishesAt = Math.Max(nowTicks, o.finishesAt - cut);
+            }
         }
 
 
@@ -474,6 +504,8 @@ namespace CastleWars.Client
                 _save.lastReportJson = JsonUtility.ToJson(output);
                 ProgressionDesk.AfterBattle(p, b.Report, b.Title, Level(state, BuildingId.Hospital), _save.lastReportJson, now);
             }
+            var meOnMap = _save.world.Castle(_save.accountId);
+            ProgressionDesk.AfterWorld(p, req, result, fx, meOnMap != null && !string.IsNullOrEmpty(meOnMap.allianceId), now);
             // offline every other castle is a bot: only this lord's own garrison book is kept
             foreach (var g in fx.Garrison) if (g.TargetId == _save.accountId) WorldDesk.House(p, g, now);
             WriteState(state);
@@ -671,6 +703,26 @@ namespace CastleWars.Client
         private static string Iso(long ticks) => new DateTimeOffset(ticks, TimeSpan.Zero).ToString("o");
         private static float F(decimal v) => (float)decimal.Round(v, 2, MidpointRounding.AwayFromZero);
         private static string Error(string code, string message) => "{\"error\":\"" + code + "\",\"message\":\"" + message.Replace("\"", "'") + "\"}";
+
+        /// <summary>Test and capture hook only (like the server tests' Lift helper): sets the keep level, the gold purse and,
+        /// when materials &gt;= 0, every material, so a test or screenshot can open keep-gated screens without a two-hour
+        /// playthrough. Never called by the game itself.</summary>
+        public void Lift(int keepLevel, int gold, int materials = -1)
+        {
+            Load();
+            if (_save == null) return;
+            foreach (var b in _save.buildings) if (b.kind == "RoyalCastle") { b.level = keepLevel; b.finishesAt = 0; }
+            var list = new List<SavedAmount>(_save.resources ?? new SavedAmount[0]);
+            void Set(string id, int v)
+            {
+                list.RemoveAll(a => a.id == id);
+                list.Add(new SavedAmount { id = id, amount = v.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            }
+            Set("gold", gold);
+            if (materials >= 0) foreach (var id in new[] { "food", "lumber", "stone", "ore" }) Set(id, materials);
+            _save.resources = list.ToArray();
+            Persist();
+        }
 
         /// <summary>Test hook: moves every timer forward so a test or a capture does not have to wait.</summary>
         public void FastForward(TimeSpan span)
