@@ -65,29 +65,29 @@ namespace CastleWars.Client
         {
             { BuildingId.RoyalCastle, new Recipe("Castle/Castle_Keep", "Castle/Castle_Tower", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
             { BuildingId.Barracks, new Recipe("Estate/Estate_Barracks", "Castle/Castle_Tower", new[] { "weaponrack", "target", "barrel" }) },
-            { BuildingId.ArcheryRange, new Recipe("Estate/Estate_Archery", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
-            { BuildingId.CavalryStables, new Recipe("Estate/Estate_Stables", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
-            { BuildingId.Academy, new Recipe("Estate/Estate_Academy", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
-            { BuildingId.Hospital, new Recipe("Estate/Estate_Hospital", "Village/Cottage", new[] { "tent", "bucket_water", "crate_B_small" }) },
-            { BuildingId.Marketplace, new Recipe("Estate/Estate_Market", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
+            { BuildingId.ArcheryRange, new Recipe("Estate/Estate_Archery", "Estate/Low_AnnexFletcher", new[] { "target", "bucket_arrows", "target" }) },
+            { BuildingId.CavalryStables, new Recipe("Estate/Estate_Stables", "Estate/Low_AnnexHayBarn", new[] { "sack", "wheelbarrow", "bucket_water" }) },
+            { BuildingId.Academy, new Recipe("Estate/Estate_Academy", "Estate/Low_AnnexLibrary", new[] { "crate_open", "barrel", "sack" }) },
+            { BuildingId.Hospital, new Recipe("Estate/Estate_Hospital", "Estate/Low_AnnexHerbShed", new[] { "tent", "bucket_water", "crate_B_small" }) },
+            { BuildingId.Marketplace, new Recipe("Estate/Estate_Market", "Estate/Low_AnnexStalls", new[] { "crate_open", "sack", "barrel" }) },
             { BuildingId.Embassy, new Recipe("Estate/Estate_Embassy", "Castle/Castle_Tower", new[] { "flag_blue", "barrel", "crate_A_small" }) },
-            { BuildingId.Blacksmith, new Recipe("Estate/Estate_Smithy", "Village/Cottage", new[] { "weaponrack", "barrel", "crate_long_C" }) },
+            { BuildingId.Blacksmith, new Recipe("Estate/Estate_Smithy", "Estate/Low_AnnexCoalStore", new[] { "weaponrack", "barrel", "crate_long_C" }) },
             { BuildingId.Watchtower, new Recipe("Estate/Estate_Watchtower", null, new[] { "flag_blue", "ladder" }) },
-            { BuildingId.Warehouse, new Recipe("Estate/Estate_Warehouse", "Village/Cottage", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
+            { BuildingId.Warehouse, new Recipe("Estate/Estate_Warehouse", "Estate/Low_AnnexGranary", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
             { BuildingId.Farm, new Recipe("Estate/Estate_Farm", "Estate/Estate_Windmill", new[] { "sack", "wheelbarrow", "barrel" }) },
-            { BuildingId.LumberMill, new Recipe("Estate/Estate_Sawmill", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
-            { BuildingId.StoneQuarry, new Recipe("Estate/Estate_Quarry", "Village/Cottage", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
+            { BuildingId.LumberMill, new Recipe("Estate/Estate_Sawmill", "Estate/Low_AnnexLogStore", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
+            { BuildingId.StoneQuarry, new Recipe("Estate/Estate_Quarry", "Estate/Low_AnnexStoneShed", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
             { BuildingId.IronMine, new Recipe("Estate/Estate_Mine", "Estate/Estate_Smithy", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
             { BuildingId.GoldMine, new Recipe("Estate/Estate_GoldMine", "Castle/Castle_WatchTower", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
-            { BuildingId.TrainingGrounds, new Recipe("Estate/Estate_DrillGround", "Village/LongHouse", new[] { "target", "weaponrack", "tent" }) },
+            { BuildingId.TrainingGrounds, new Recipe("Estate/Estate_DrillGround", "Estate/Low_AnnexBunkhouse", new[] { "target", "weaponrack", "tent" }) },
             { BuildingId.HeroHall, new Recipe("Estate/Estate_HeroHall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
-            { BuildingId.AllianceCenter, new Recipe("Estate/Estate_AllianceHall", "Village/Hall", new[] { "flag_blue", "flag_blue", "tent" }) },
-            { BuildingId.Tavern, new Recipe("Estate/Estate_Tavern", "Village/Cottage", new[] { "barrel", "barrel", "crate_long_A" }) },
-            { BuildingId.TradeCenter, new Recipe("Estate/Estate_TradePost", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
+            { BuildingId.AllianceCenter, new Recipe("Estate/Estate_AllianceHall", "Estate/Low_AnnexBannerHall", new[] { "flag_blue", "flag_blue", "tent" }) },
+            { BuildingId.Tavern, new Recipe("Estate/Estate_Tavern", "Estate/Low_AnnexBrewHouse", new[] { "barrel", "barrel", "crate_long_A" }) },
+            { BuildingId.TradeCenter, new Recipe("Estate/Estate_TradePost", "Estate/Low_AnnexCaravan", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
             { BuildingId.Prison, new Recipe("Estate/Estate_Prison", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
             { BuildingId.CityWalls, new Recipe("Estate/Estate_Gatehouse", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
             { BuildingId.DefensiveTowers, new Recipe("Estate/Estate_Battery", null, new[] { "projectile_catapult" }) },
-            { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Village/Cottage", new[] { "crate_open", "crate_A_big", "barrel" }) }
+            { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Estate/Low_AnnexVault", new[] { "crate_open", "crate_A_big", "barrel" }) }
         };
 
         /// <summary>The hall's own model (used for cards and icons too).</summary>
@@ -223,7 +223,7 @@ namespace CastleWars.Client
             var annexSpots = new[] { new Vector3(-r * 0.62f, 0f, -r * 0.55f), new Vector3(r * 0.62f, 0f, -r * 0.6f) };
             for (int i = 0; i < form.Annexes && i < annexSpots.Length; i++)
             {
-                var annex = SpawnModel(i == 0 ? "Village/Cottage" : "Village/LongHouse", body, annexSpots[i], 90f * (i + 1));
+                var annex = SpawnModel(i == 0 ? "Estate/Low_AnnexGranary" : "Estate/Low_AnnexBunkhouse", body, annexSpots[i], 90f * (i + 1));
                 Fit(annex, footprint * (stone ? 0.16f : 0.18f), 99f);
             }
 

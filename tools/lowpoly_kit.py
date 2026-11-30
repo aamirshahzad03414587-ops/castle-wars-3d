@@ -243,3 +243,97 @@ BUILDS.update({
     'Low_HomeA': lambda: low_home('A'), 'Low_HomeB': lambda: low_home('B'), 'Low_Tower': low_tower,
     'Low_Cottage': low_cottage, 'Low_House': low_house, 'Low_Townhouse': low_townhouse, 'Low_LongHouse': low_longhouse, 'Low_Hall': low_hall,
 })
+
+# ---- M10: unique annexes, one per hall, replacing the shared cottage ----
+def lean_to(w, d, h, x=0, y=0, roof=None):
+    for px in (-w / 2, w / 2):
+        for py in (-d / 2, d / 2): beam((x + px, y + py, 0), (x + px, y + py, h + (0.5 if py > 0 else 0)), 0.2, Wood(), 'lean post')
+    r = box(w + 0.5, d + 0.6, 0.15, 0, 0, 0, roof or Tiles(), 'lean roof')
+    transform(r, Matrix.Translation((x, y, h + 0.25)) @ Matrix.Rotation(math.atan2(0.5, d), 4, 'X'))
+    box(w, 0.15, h, x, y + d / 2, 0, Wood(), 'lean back')
+
+def annex_fletcher():
+    timber_house(3.6, 3.2, 2.4)
+    for k in range(3): low_bucket_at = cyl(0.25, 0.4, -2.4, -1.0 + k * 0.7, 0, Wood(), 8, 'arrow bucket')
+    target(2.6, -0.6, 0.0, 0.5)
+
+def annex_haybarn():
+    lean_to(4.4, 3.4, 2.6)
+    for k in range(4): box(1.0, 0.7, 0.6, -1.4 + (k % 2) * 1.1, -0.4 + (k // 2) * 0.8, (k // 2) * 0.6, Straw(), 'hay bale')
+    fence([(-2.6, -2.4), (2.6, -2.4)], 1.0)
+
+def annex_library():
+    box(4.0, 3.6, 0.5, 0, 0, 0, Blocks(), 'plinth'); box(3.6, 3.2, 3.4, 0, 0, 0.5, Slate(), 'library')
+    gable(3.6, 3.2, 1.6, 0, 0, 3.9, Slate(), 0.35, 'slate roof')
+    for t in (-1.0, 1.0): window(t, -1.65, 1.6, 'y-', 0.6, 1.6)
+    arch_door(0, -1.65, 0.5, 0.9, 1.8)
+
+def annex_herbshed():
+    timber_house(3.2, 2.8, 2.2)
+    box(2.8, 1.4, 0.25, 0, -2.6, 0, Soil(), 'herb bed')
+    for k in range(6): ico(0.22, -1.1 + k * 0.45, -2.6, 0.38, Herb() if k % 2 else Greens(), 1, 1, 0.8, 1, 'herb', 0.15, k)
+
+def annex_coalstore():
+    lean_to(3.8, 3.0, 2.4)
+    ico(1.0, -0.6, 0, 0.2, Dark(), 1.2, 1.0, 0.6, 1, 'coal heap', 0.2, 3)
+    for k in range(3): barrel(1.2, -0.8 + k * 0.8, 0, 0.35, 0.8)
+
+def annex_granary():
+    box(3.6, 3.6, 0.6, 0, 0, 0, Blocks(), 'granary base')
+    cyl(1.6, 3.6, 0, 0, 0.6, Plaster(), 12, 'granary')
+    cyl(1.9, 1.6, 0, 0, 4.2, Tiles(), 12, 'granary roof', r2=0.1)
+    box(0.9, 0.12, 1.8, 0, -1.62, 0.6, Wood(), 'granary door')
+
+def annex_logstore():
+    lean_to(4.4, 2.8, 2.4)
+    for i in range(3):
+        for j in range(4 - i): hcyl(0.25, 3.6, (0, -0.6 + (j - (3 - i) / 2) * 0.5, 0.25 + i * 0.44), 'x', BarkM(), 8, 'log')
+
+def annex_stoneshed():
+    box(3.6, 3.0, 2.2, 0, 0, 0, Slate(), 'stone shed'); gable(3.6, 3.0, 1.3, 0, 0, 2.2, Slate(), 0.3, 'shed roof')
+    box(1.0, 0.12, 1.7, 0, -1.55, 0, Wood(), 'shed door')
+    for i in range(5): box(0.7, 0.5, 0.45, 2.4, -1.0 + i * 0.5, (i % 2) * 0.45, Blocks(), 'cut block')
+
+def annex_brewhouse():
+    timber_house(3.6, 3.4, 2.4)
+    box(0.7, 0.7, 2.2, 1.0, 0.9, 3.6, Blocks(), 'chimney')
+    for k in range(4): barrel(-2.5, -1.2 + k * 0.8, 0, 0.38, 0.9)
+
+def annex_vault():
+    box(3.4, 3.4, 0.4, 0, 0, 0, Blocks(), 'vault plinth'); box(3.0, 3.0, 2.6, 0, 0, 0.4, Blocks(), 'vault')
+    merlons_rect(3.0, 3.0, 3.0, 0, 0, 0.5, 0.5, 0.4, 0.5)
+    box(1.0, 0.15, 1.8, 0, -1.55, 0.4, Iron(), 'iron door')
+    for t in (-0.3, 0.3): box(0.08, 0.17, 1.6, t, -1.6, 0.5, Gold(), 'door band')
+
+def annex_stalls():
+    cols = [ClothRed(), ClothBlue(), ClothCream()]
+    for k in range(3):
+        x = -3.0 + k * 3.0
+        box(2.2, 1.2, 0.9, x, 0, 0, Wood(), 'stall counter')
+        for px in (-1.0, 1.0): beam((x + px, 0.5, 0), (x + px, 0.5, 2.3), 0.1, Wood(), 'stall post'); beam((x + px, -0.6, 0), (x + px, -0.6, 2.0), 0.1, Wood(), 'stall post')
+        r = box(2.5, 1.8, 0.08, 0, 0, 0, cols[k], 'awning'); transform(r, Matrix.Translation((x, -0.05, 2.15)) @ Matrix.Rotation(0.25, 4, 'X'))
+        crates(x - 0.8, 0.0, 2, k + 1, 0.4)
+
+def annex_bunkhouse():
+    timber_house(3.6, 7.0, 2.6)
+    low_weaponrack_at = None
+    box(1.6, 0.12, 0.12, 2.4, -2.0, 0.9, Wood(), 'rack bar')
+    for k in range(4): beam((1.8 + k * 0.4, -2.0, 0.05), (1.8 + k * 0.4, -1.98, 1.7), 0.04, Wood(), 'spear shaft')
+
+def annex_caravan():
+    low_haycart()
+    gable(2.2, 2.6, 1.8, -3.0, 0, 0, CanvasM(), 0.05, 'trade tent')
+    crates(1.6, 1.2, 3, 9, 0.55)
+
+def annex_bannerhall():
+    timber_house(5.0, 4.4, 3.2)
+    for k, m in enumerate((ClothBlue(), ClothRed(), ClothGreen())):
+        beam((-1.8 + k * 1.8, -3.0, 0), (-1.8 + k * 1.8, -3.0, 4.4), 0.1, Wood(), 'banner pole')
+        box(0.9, 0.05, 1.6, -1.8 + k * 1.8 + 0.5, -3.0, 2.6, m, 'banner')
+
+BUILDS.update({
+    'Low_AnnexFletcher': annex_fletcher, 'Low_AnnexHayBarn': annex_haybarn, 'Low_AnnexLibrary': annex_library, 'Low_AnnexHerbShed': annex_herbshed,
+    'Low_AnnexCoalStore': annex_coalstore, 'Low_AnnexGranary': annex_granary, 'Low_AnnexLogStore': annex_logstore, 'Low_AnnexStoneShed': annex_stoneshed,
+    'Low_AnnexBrewHouse': annex_brewhouse, 'Low_AnnexVault': annex_vault, 'Low_AnnexStalls': annex_stalls, 'Low_AnnexBunkhouse': annex_bunkhouse,
+    'Low_AnnexCaravan': annex_caravan, 'Low_AnnexBannerHall': annex_bannerhall,
+})

@@ -33,8 +33,8 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Attack_Headbutt
-      takeName: AnimalArmature|Attack_Headbutt
-      internalID: 4740071466891634567
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Attack_Headbutt
+      internalID: 1295166733979404430
       firstFrame: 0
       lastFrame: 24
       wrapMode: 0
@@ -62,8 +62,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack_Kick
-      takeName: AnimalArmature|Attack_Kick
-      internalID: -8735307935826674370
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Attack_Kick
+      internalID: -163246995411613862
       firstFrame: 0
       lastFrame: 24
       wrapMode: 0
@@ -91,8 +91,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: AnimalArmature|Death
-      internalID: 7370985682789098114
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Death
+      internalID: 8521775250740709660
       firstFrame: 0
       lastFrame: 24
       wrapMode: 0
@@ -120,8 +120,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Eating
-      takeName: AnimalArmature|Eating
-      internalID: 5845618705403835542
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Eating
+      internalID: -3344703500148145360
       firstFrame: 0
       lastFrame: 144
       wrapMode: 0
@@ -149,8 +149,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Gallop
-      takeName: AnimalArmature|Gallop
-      internalID: -7666980397028532464
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Gallop
+      internalID: 5647582266791160013
       firstFrame: 0
       lastFrame: 14
       wrapMode: 0
@@ -178,8 +178,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Gallop_Jump
-      takeName: AnimalArmature|Gallop_Jump
-      internalID: 9013133730026320192
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Gallop_Jump
+      internalID: 7013544455352213731
       firstFrame: 0
       lastFrame: 35
       wrapMode: 0
@@ -207,8 +207,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: AnimalArmature|Idle
-      internalID: -5105944257485555118
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Idle
+      internalID: -3139318931099021752
       firstFrame: 0
       lastFrame: 80
       wrapMode: 0
@@ -236,8 +236,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle_2
-      takeName: AnimalArmature|Idle_2
-      internalID: 9203789705941672436
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Idle_2
+      internalID: 2939452359933011610
       firstFrame: 0
       lastFrame: 80
       wrapMode: 0
@@ -265,8 +265,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle_Headlow
-      takeName: AnimalArmature|Idle_Headlow
-      internalID: 4119872625232273396
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Idle_Headlow
+      internalID: 7331789526819060564
       firstFrame: 0
       lastFrame: 80
       wrapMode: 0
@@ -294,8 +294,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle_HitReact_Left
-      takeName: AnimalArmature|Idle_HitReact_Left
-      internalID: -3818105308243361847
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Idle_HitReact_Left
+      internalID: -5605129409483263827
       firstFrame: 0
       lastFrame: 16
       wrapMode: 0
@@ -323,8 +323,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle_HitReact_Right
-      takeName: AnimalArmature|Idle_HitReact_Right
-      internalID: -3992859531268994507
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Idle_HitReact_Right
+      internalID: -6047522251566751074
       firstFrame: 0
       lastFrame: 16
       wrapMode: 0
@@ -352,8 +352,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Jump_toIdle
-      takeName: AnimalArmature|Jump_toIdle
-      internalID: -34225311753368521
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Jump_toIdle
+      internalID: 7659362484663763505
       firstFrame: 0
       lastFrame: 41
       wrapMode: 0
@@ -381,8 +381,8 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: AnimalArmature|Walk
-      internalID: -4864718358596981803
+      takeName: AnimalArmature|AnimalArmature|AnimalArmature|Walk
+      internalID: 6845075774388015246
       firstFrame: 0
       lastFrame: 28
       wrapMode: 0
