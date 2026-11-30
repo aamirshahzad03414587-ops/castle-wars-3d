@@ -68,6 +68,10 @@ public static class WorldService
         if (request == null) fx = WorldDesk.Sync(world, enemy, actor, now);
         else fx = WorldDesk.Apply(world, enemy, actor, request, cityState, now, System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue), out result);
 
+        // quest bookkeeping for chat lines, the alliance and gathered loads, shared with the offline realm
+        var meOnMap = world.Castle(accountId.ToString());
+        ProgressionDesk.AfterWorld(progress, request, result, fx, meOnMap != null && !string.IsNullOrEmpty(meOnMap.allianceId), now);
+
         // effects that touch this lord
         foreach (var t in fx.TroopsOut) await TakeTroopsAsync(db, city.Id, t, cancellationToken);
         foreach (var t in fx.TroopsBack) await MilitaryService.AddTroopsAsync(db, city.Id, t.unitId, t.tier, t.count, cancellationToken);

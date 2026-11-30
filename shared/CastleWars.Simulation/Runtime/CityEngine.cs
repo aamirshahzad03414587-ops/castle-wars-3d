@@ -173,6 +173,12 @@ namespace CastleWars.Simulation
             var before = state.Resources;
             if (now <= state.LastResourceAt)
             {
+                // no time to accrue, but a timer a speed-up moved to "now" still finishes
+                for (int i = 0; i < state.Buildings.Count; i++)
+                {
+                    var b = state.Buildings[i];
+                    if (b.FinishesAt.HasValue && b.FinishesAt.Value <= now) Complete(b);
+                }
                 return new SettleResult { State = state, Accrued = new ResourceBag() };
             }
 

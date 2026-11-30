@@ -50,7 +50,8 @@ public static class ProgressService
             await MilitaryService.ResolveDueAsync(db, city, now, cancellationToken);
             var (row, progress) = await LoadAsync(db, accountId, now, cancellationToken);
             Store(row, progress, now);
-            return (200, new DeskReply { progress = ProgressionDesk.View(progress, CityMapper.ToState(city), now) });
+            var state = CityMapper.ToState(city);
+            return (200, new DeskReply { progress = ProgressionDesk.View(progress, state, now, await TimersAsync(db, city, state, now, cancellationToken)) });
         }, cancellationToken);
         return JsonResults.From(reply);
     }
@@ -63,22 +64,25 @@ public static class ProgressService
             var (row, progress) = await LoadAsync(db, accountId, now, cancellationToken);
             var state = CityMapper.ToState(city);
             int seed = System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue);
-            var fx = ProgressionDesk.Apply(progress, request, state, now, seed, out var result);
+            var timers = await TimersAsync(db, city, state, now, cancellationToken);
+            var fx = ProgressionDesk.Apply(progress, request, state, now, seed, out var result, timers);
             foreach (var t in fx.TroopsHome) await MilitaryService.AddTroopsAsync(db, city.Id, t.unitId, t.tier, t.count, cancellationToken);
             if (!result.Ok)
             {
                 Store(row, progress, now);
-                return (400, new DeskReply { error = result.Code ?? "rejected", message = result.Message ?? "Rejected.", progress = ProgressionDesk.View(progress, state, now) });
+                return (400, new DeskReply { error = result.Code ?? "rejected", message = result.Message ?? "Rejected.", progress = ProgressionDesk.View(progress, state, now, timers) });
             }
             if (fx.Spent.AnyNonZero()) MilitaryService.Spend(city, fx.Spent);
             if (fx.Granted.AnyNonZero()) MilitaryService.AddResources(city, fx.Granted);
             foreach (var t in result.Troops) await MilitaryService.AddTroopsAsync(db, city.Id, t.unitId, t.tier, t.count, cancellationToken);
+            await ApplySpeedUpsAsync(db, city, fx, now, cancellationToken);
             if (request.action == "heal") foreach (var t in progress.healJob.troops) Quests.Record(progress, QuestEvent.Heal, t.count, now);
             Store(row, progress, now);
             var body = new DeskReply
             {
                 newHeroes = result.Heroes, granted = ProgressionDesk.Lines(fx.Granted), ticketsGranted = result.TicketsGranted,
-                progress = ProgressionDesk.View(progress, CityMapper.ToState(city), now)
+                itemsGranted = result.ItemsGranted, secondsSaved = result.SecondsSaved,
+                progress = ProgressionDesk.View(progress, CityMapper.ToState(city), now, await TimersAsync(db, city, CityMapper.ToState(city), now, cancellationToken))
             };
             db.LedgerEntries.Add(new LedgerEntry
             {
@@ -102,6 +106,38 @@ public static class ProgressService
         var (row, progress) = await LoadAsync(db, accountId, now, cancellationToken);
         Quests.Record(progress, ev, amount, now);
         Store(row, progress, now);
+    }
+
+    /// <summary>The running construction and training queue as plain timers for the desk (speed-ups, the tracker).</summary>
+    public static async Task<DeskTimers> TimersAsync(CastleWarsDb db, City city, CityState state, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var orders = await db.TrainingOrders.Where(o => o.CityId == city.Id && o.FinishesAt > now).ToListAsync(cancellationToken);
+        return ProgressionDesk.Timers(state, orders.Select(o => (o.FinishesAt, o.Count + " " + o.UnitId + " (" + o.Hall + ")")), now);
+    }
+
+    /// <summary>
+    /// Server-authoritative speed-ups: the desk decided how many seconds the spent items buy; this moves the real timers.
+    /// Construction: the build that finishes soonest. Training: every order in the hall with the longest queue moves up.
+    /// A timer never goes below now; the next settle or resolve completes it.
+    /// </summary>
+    public static async Task ApplySpeedUpsAsync(CastleWarsDb db, City city, DeskEffects fx, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (fx.BuildSecondsSaved > 0)
+        {
+            var job = city.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > now).OrderBy(b => b.FinishesAt).FirstOrDefault();
+            if (job != null) { var at = job.FinishesAt!.Value.AddSeconds(-fx.BuildSecondsSaved); job.FinishesAt = at < now ? now : at; }
+        }
+        if (fx.TrainSecondsSaved > 0)
+        {
+            var orders = await db.TrainingOrders.Where(o => o.CityId == city.Id && o.FinishesAt > now).ToListAsync(cancellationToken);
+            var tail = orders.OrderByDescending(o => o.FinishesAt).FirstOrDefault();
+            if (tail != null)
+                foreach (var o in orders.Where(o => o.Hall == tail.Hall))
+                {
+                    var at = o.FinishesAt.AddSeconds(-fx.TrainSecondsSaved);
+                    o.FinishesAt = at < now ? now : at;
+                }
+        }
     }
 
     private static ResourceBag Negate(ResourceBag bag)

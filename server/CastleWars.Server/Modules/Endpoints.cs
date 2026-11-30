@@ -300,15 +300,15 @@ public static class ModuleList
         Mod("City", "active", "One city per account. The client reads it; it does not invent it."),
         Mod("Economy", "active", "Timestamp accrual, storage caps, protected stock, collect, and the ledger."),
         Mod("Construction", "active", "Server-timestamp build and upgrade queues."),
-        Mod("Research", "planned", "Eleven branches are named. None have effects or endpoints."),
+        Mod("Research", "active", "Fifteen studies in three trees with real effects, on server timers (/api/progress)."),
         Mod("Military", "active", "Infantry and archers train on server timers. One commander can be appointed."),
         Mod("Combat", "active", "Battles against NPC camps are resolved on the server. The client only replays the report."),
         Mod("WorldMap", "active", "Three NPC camps are seeded per city. Player-versus-player marches are not built."),
-        Mod("Alliance", "planned", "No ranks, chat, help, rallies or territory."),
-        Mod("Chat", "planned", "No chat channel."),
-        Mod("Events", "planned", "No live events and no quest claims."),
+        Mod("Alliance", "active", "Found, join, leave, help on timers, reinforcements and the weekly war (/api/world). No ranks yet."),
+        Mod("Chat", "active", "Kingdom, Alliance and Private channels from keep 4; length limit, rate limit and a profanity filter; clients poll /api/world."),
+        Mod("Events", "active", "Starter quest chain, daily/weekly quests, a daily login calendar and one daily event with gold tiers."),
         Mod("Notifications", "planned", "No push notifications."),
-        Mod("Purchases", "planned", "Nothing is sold. Tickets are not a real-money product."),
+        Mod("Purchases", "planned", "Gold-coin shop is live (crates, speed-ups, tickets). Real-money gold packs are listed as coming soon; there is no payment path."),
         Mod("Admin", "planned", "No admin dashboard.")
     };
 
