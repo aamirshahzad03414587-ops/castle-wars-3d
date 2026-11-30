@@ -59,7 +59,7 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Test/capture hook OfflineRealm.Lift(keep, gold, materials) (mirrors the server tests' Lift helper; never used by the game).
 - Weak: DMs stored in the state world jsonb (cap 600 / 60 per pair); small profanity list; old saves map campaign progress by index; Coinage research now pointless; chain fast with speed-ups; HUD status toast hidden behind open panels; HUD resource numbers clip at 4+ digits with cap ("1,216/2,84"); chat is poll-only.
 
-## 2026-11-30 ~21:10 Dubai (UTC+4) — t75u step 1: upgrade rules (branch continents-m7 off quests-m6, local only)
+## 2026-11-30 20:36 Dubai (UTC+4) — t75u step 1: upgrade rules (branch continents-m7 off quests-m6, local only)
 - No hall may rise above the Royal Castle (rule `above_castle`); the castle needs named halls per level (`castle_needs`): 2 Farm 1 + Lumber Mill 1; 3 Farm 2, Quarry 1, Barracks 1; 4 Iron Mine 1, Academy 1, Warehouse 1; 5 Mill 3, Hospital 1, Barracks 2; 6 Farm 4, Warehouse 3, Barracks 3; 7+ Warehouse/Walls/Farm/Mill/Quarry at L-2, Barracks/Mine at L-3, +Academy/Hospital L-4 from 10, Watchtower/Blacksmith L-6 from 15, Towers/Training Grounds L-8 from 20 (`UpgradeRules.CastleNeeds`).
 - Costs: levels 1-6 unchanged (starter chain still tuned); past 6 every level costs +16 % compounding (castle +22 %), build time +8 % compounding. Storage caps grow 20 % per castle level past 6 so every level stays affordable (test proves every level of every hall fits the storage a lord can have when it unlocks).
 - Production by level and time: resource halls' hourly output grows every level (tested 1-30) and accrues by the hour; the building card shows "Makes N/h → next N/h". Server and offline city payloads carry needs / perHour / nextPerHour.
@@ -67,10 +67,23 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - HUD resource chips auto-size and caps use short form (2.8K, 41K) — the "1,216/2,84" clipping is fixed.
 - Tests: sim 109/109 (new UpgradeRulesTests ×6), server 21/21 (rank rules over the API), EditMode 11/11.
 
-## 2026-11-30 ~21:35 Dubai (UTC+4) — t75u step 2: the castle grows every level
+## 2026-11-30 20:40 Dubai (UTC+4) — t75u step 2: the castle grows every level
 - Shared rule `CastleExterior.Form(level)` (sim test: every level looks bigger than the one before): L1-2 a small house behind a low fence with a wheelbarrow; L3-4 a townhouse, timber palisade, wooden watchtowers; L5-7 a manor with cottages and banners; L8-10 the stone keep in its palisade with stone towers; L11-15 stone curtain wall and 2→4 round towers; L19+ gatehouse; L26+ the great keep. All existing CC0 models (Quaternius village houses, KayKit towers/fences, the Blender-built castle kit).
 - Title screen shows a level-13 keep. New capture frames 02b/02c (castle at levels 1,2,4,6,9,13,19,27 side by side).
 - Tests: sim 110/110, EditMode 11/11.
+
+## 2026-11-30 20:56 Dubai (UTC+4) — t75u step 3: one state map = four continents (commits e643d5f, d308fca)
+- Shared sim: `Continents` (Frostmark snow NW-quadrant, Sunscorch desert, Mirelands marsh, Verdant Wilds jungle), map 400×400 tiles (was 210), water straits with bridges between the quadrants. Keeps are laid out per continent (slot % 4), so a full state of 1,000 keeps holds ~250 per continent; 520 resource sites spread over all four. Newcomers land on a random continent (hash of the account id) by taking a bot's seat there. Raids fight on the target continent's terrain (snow=mountains, desert=hills, marsh=swamp, jungle=forest).
+- Old worlds (layout 0) are relaid out once on read: positions only, no player data touched; sites regenerated only if no gather column is out. jsonb rows, no DB migration.
+- Views: CastleView/NodeView.continent, WorldView.mapSize + continents (keeps, lords, yours).
+- Client: board tiles coloured per continent (snow/sand plain ground, marsh/jungle tinted grass), marsh pools with lilies, bridge tiles in the straits, procedural low-poly props built in code (snow pines, cacti, palms, reeds; cached meshes, shadows off), snowfall over Frostmark and rain over the Mirelands (≤700 mesh particles), and a minimap of the whole state with your dot and the drawn area. Draw limits unchanged: 72 nearest keeps + 48 sites.
+- Tests: sim 114 (4 new ContinentTests: 1,000 keeps 240–260 per continent on land, random landing 80 newcomers on all 4, relayout keeps everyone, view summary + draw limits), server 21 (world view asserts mapSize 400, 4 continents, your continent), EditMode 12 (props are real meshes, minimap shows 4 continents).
+- Shots: scratch/cont/21b_continent_{snow,desert,marsh,jungle}.png (CW_SHOTS_ONLY=continents). These are landscape frames; they get re-shot in portrait (t78u).
+
+## 2026-11-30 20:56 Dubai (UTC+4) — t78u / t80u owner decisions (top priority before t75u steps 4–5)
+- t78u: the game goes PORTRAIT 9:16 (locked). HUD/panels reworked for portrait with safe areas (resources on top, actions at the bottom, panels as full-width bottom sheets), cameras/FOV for city, map and battle adjusted; all shots re-taken at 1080×2400. Own commit.
+- Story/tutorial addendum saved at /workspace/castlewars3d/spec/ADDENDUM_LAST_BANNER.md for later; the owner's level-0 keep and 4-resource starter purse override its starter numbers.
+- t80u: KEEP the current art style. No restyle, no AI image-to-3D. Only swap obvious clashing cartoon KayKit leftovers for the existing realistic/stone assets.
 
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
