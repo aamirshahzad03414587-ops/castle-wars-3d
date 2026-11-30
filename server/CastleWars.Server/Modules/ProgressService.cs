@@ -62,7 +62,7 @@ public static class ProgressService
             await MilitaryService.ResolveDueAsync(db, city, now, cancellationToken);
             var (row, progress) = await LoadAsync(db, accountId, now, cancellationToken);
             var state = CityMapper.ToState(city);
-            int seed = Random.Shared.Next();
+            int seed = System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue);
             var fx = ProgressionDesk.Apply(progress, request, state, now, seed, out var result);
             foreach (var t in fx.TroopsHome) await MilitaryService.AddTroopsAsync(db, city.Id, t.unitId, t.tier, t.count, cancellationToken);
             if (!result.Ok)

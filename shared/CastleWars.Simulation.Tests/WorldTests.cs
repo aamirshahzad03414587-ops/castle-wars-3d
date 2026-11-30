@@ -176,7 +176,7 @@ public class WorldTests
         Assert.True(r.Ok);
         WorldDesk.Apply(w, null, me, new WorldRequest { action = "request_help", kind = "build" }, Rich(), Peace, 1, out r);
         int chatBefore = al.chat.Count;
-        var fx = WorldDesk.Sync(w, null, me, Peace.AddHours(12));
+        var fx = WorldDesk.Sync(w, null!, me, Peace.AddHours(12));
         Assert.True(fx.BuildSecondsSaved > 0, "help=" + al.help.Count + " members=" + al.members.Count + " in=" + w.Castle("me").allianceId + " al=" + al.id + " tick=" + w.lastBotTick);
         Assert.True(al.chat.Count > chatBefore || al.chat.Count == WorldDesk.ChatKeep);
         Assert.Contains(fx.Garrison, g => g.TargetId == "me");

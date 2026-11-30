@@ -275,6 +275,33 @@ namespace CastleWars.Server.Infrastructure.Migrations
                     b.ToTable("commanders", (string)null);
                 });
 
+            modelBuilder.Entity("CastleWars.Server.Infrastructure.IdempotencyRequest", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.HasKey("AccountId", "Key")
+                        .HasName("pk_idempotency_requests");
+
+                    b.ToTable("idempotency_requests", (string)null);
+                });
+
             modelBuilder.Entity("CastleWars.Server.Infrastructure.KingdomState", b =>
                 {
                     b.Property<string>("Id")

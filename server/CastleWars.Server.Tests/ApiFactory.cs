@@ -84,6 +84,7 @@ public class ApiFactory : WebApplicationFactory<Program>
             TRUNCATE TABLE
               account_progress,
               state_worlds,
+              idempotency_requests,
               battle_reports,
               marches,
               npc_targets,

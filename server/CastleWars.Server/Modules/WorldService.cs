@@ -66,7 +66,7 @@ public static class WorldService
         WorldEffects fx;
         WorldResult result = WorldResult.Done();
         if (request == null) fx = WorldDesk.Sync(world, enemy, actor, now);
-        else fx = WorldDesk.Apply(world, enemy, actor, request, cityState, now, Random.Shared.Next(), out result);
+        else fx = WorldDesk.Apply(world, enemy, actor, request, cityState, now, System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue), out result);
 
         // effects that touch this lord
         foreach (var t in fx.TroopsOut) await TakeTroopsAsync(db, city.Id, t, cancellationToken);

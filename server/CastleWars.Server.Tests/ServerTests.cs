@@ -121,7 +121,7 @@ public class ServerTests : IAsyncLifetime
             using var deltas = JsonDocument.Parse(entry.DeltasJson);
             if (deltas.RootElement.TryGetProperty("gold", out var value)) gold += value.GetDecimal();
         }
-        var stored = await db.CityResources.SingleAsync(row => row.Resource == "gold" && row.City.AccountId == accountId);
+        var stored = await db.CityResources.SingleAsync(row => row.Resource == "gold" && row.City!.AccountId == accountId);
         Assert.Equal(stored.Amount, gold);
         Assert.Contains(entries, entry => entry.Action == "grant");
         Assert.Contains(entries, entry => entry.Action == "place");

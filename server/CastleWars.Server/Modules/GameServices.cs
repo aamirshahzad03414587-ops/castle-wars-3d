@@ -94,7 +94,16 @@ public sealed class GameServices
         {
             return Error(401, "invalid_credentials", "That refresh token is not valid.");
         }
-        row.RevokedAt = DateTimeOffset.UtcNow;
+        // revoke with a conditional update so two concurrent refreshes of one token cannot both win
+        var revokedAt = DateTimeOffset.UtcNow;
+        int won = await _db.RefreshTokens.Where(token => token.Id == row.Id && token.RevokedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.RevokedAt, revokedAt), cancellationToken);
+        if (won != 1)
+        {
+            return Error(401, "invalid_credentials", "That refresh token is not valid.");
+        }
+        row.RevokedAt = revokedAt;
+        _db.Entry(row).State = EntityState.Unchanged;
         return await IssueAsync(row.Account, row.Account.Profile, cancellationToken);
     }
 
@@ -291,6 +300,14 @@ public sealed class GameServices
             if (constraint.Contains("email", StringComparison.OrdinalIgnoreCase))
             {
                 return Error(409, "email_taken", "That email is already registered.");
+            }
+            if (deviceId != null)
+            {
+                // a retried guest sign-in raced the first one: hand back the kingdom that won, never a second one
+                _db.ChangeTracker.Clear();
+                var winner = await _db.Accounts.Include(item => item.Profile)
+                    .FirstOrDefaultAsync(item => item.DeviceId == deviceId, cancellationToken);
+                if (winner?.Profile != null) return await IssueAsync(winner, winner.Profile, cancellationToken);
             }
             return Error(409, "conflict", "That account already exists.");
         }

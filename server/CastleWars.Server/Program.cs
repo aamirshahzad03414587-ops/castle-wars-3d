@@ -110,6 +110,7 @@ app.UseWebSockets();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<RateLimitMiddleware>();
+app.UseMiddleware<IdempotencyGuardMiddleware>();
 Endpoints.Map(app);
 
 using (var scope = app.Services.CreateScope())

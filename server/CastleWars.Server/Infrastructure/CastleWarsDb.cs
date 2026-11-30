@@ -209,6 +209,7 @@ public sealed class CastleWarsDb : DbContext
     public DbSet<BattleReportRow> BattleReports => Set<BattleReportRow>();
     public DbSet<ProgressRow> Progress => Set<ProgressRow>();
     public DbSet<StateWorldRow> Worlds => Set<StateWorldRow>();
+    public DbSet<IdempotencyRequest> IdempotencyRequests => Set<IdempotencyRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -348,6 +349,14 @@ public sealed class CastleWarsDb : DbContext
             entity.HasKey(w => w.StateId);
             entity.Property(w => w.StateId).HasMaxLength(40);
             entity.Property(w => w.Json).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<IdempotencyRequest>(entity =>
+        {
+            entity.ToTable("idempotency_requests");
+            entity.HasKey(r => new { r.AccountId, r.Key });
+            entity.Property(r => r.Key).HasMaxLength(80);
+            entity.Property(r => r.Fingerprint).HasMaxLength(64);
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>
