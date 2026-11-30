@@ -21,7 +21,7 @@ public class WorldTests
         return new CityState { Buildings = new List<PlacedBuilding>(), Troops = new List<TroopStack>(), Resources = ResourceBag.Of((ResourceId.Gold, 50000), (ResourceId.Food, 50000)) };
     }
 
-    private static WorldData Empty(string id = "state-001", int seq = 1) => new WorldData { stateId = id, stateName = KingdomRules.StateName(seq), sequence = seq };
+    private static WorldData Empty(string id = "state-001", int seq = 1) => new WorldData { stateId = id, stateName = KingdomRules.StateName(seq), sequence = seq, filled = true };
 
     [Fact]
     public void A_generated_state_holds_up_to_a_thousand_castles_on_the_map()

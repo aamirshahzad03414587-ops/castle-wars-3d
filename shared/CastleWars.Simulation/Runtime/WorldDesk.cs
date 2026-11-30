@@ -18,7 +18,7 @@ namespace CastleWars.Simulation
     /// The ASP.NET server (a jsonb row per state) and the offline realm (the phone save, with bot castles and
     /// bot alliances) call the same methods with the same WorldData and persist what comes back.
     /// </summary>
-    public static class WorldDesk
+    public static partial class WorldDesk
     {
         public const int AllianceGold = 300;
         /// <summary>A war raid's column takes this long to reach the enemy keep.</summary>
@@ -94,6 +94,8 @@ namespace CastleWars.Simulation
                 }
             }
             w.seq = bots;
+            w.filled = true;
+            EnsureNodes(w);
             return w;
         }
 
@@ -145,10 +147,12 @@ namespace CastleWars.Simulation
             enemy?.Normalise();
             var fx = new WorldEffects();
             long t = now.ToUnixTimeSeconds();
-            var me = Register(w, actor.Id, actor.Name);
+            FillWithBots(w, now);
+            EnsureNodes(w);
+            var me = Register(w, actor.Id, actor.Name, t);
             me.lord = actor.Name;
             me.name = "Keep of " + actor.Name;
-            me.keepLevel = Math.Max(1, actor.KeepLevel);
+            me.keepLevel = Math.Max(0, actor.KeepLevel);
             me.defense = Copy(actor.Home);
             me.power = actor.Power > 0 ? actor.Power : Power(actor.Home, me.keepLevel);
             me.lastSeen = t;
@@ -174,6 +178,7 @@ namespace CastleWars.Simulation
             Recover(w, t);
             if (enemy != null) Recover(enemy, t);
             fx.Merge(LandRaids(w, enemy, actor, now));
+            fx.Merge(StepGathers(w, actor, t));
             // helps owed on this lord's timers; a request whose timer is gone closes
             var al = w.AllianceById(me.allianceId);
             if (al != null)
@@ -198,15 +203,34 @@ namespace CastleWars.Simulation
         }
 
         /// <summary>Places a lord's keep on the state map (the next free spiral spot) if it is not there yet.</summary>
-        public static WorldCastle Register(WorldData w, string id, string name)
+        /// <summary>
+        /// Places a lord's keep on the state map if it is not there yet: the next free spiral spot, or, in a full state,
+        /// the spot of the outermost bot. A new keep starts at level 0 under the 72-hour beginner shield.
+        /// </summary>
+        public static WorldCastle Register(WorldData w, string id, string name, long now = 0)
         {
             w.Normalise();
             var c = w.Castle(id);
             if (c != null) return c;
-            var pos = Position(w.castles.Count);
-            c = new WorldCastle { id = id, lord = name, name = "Keep of " + name, x = pos.x, y = pos.y };
+            long t = now > 0 ? now : w.lastBotTick;
+            (int x, int y) pos;
+            var evicted = w.castles.Count >= w.cap ? EvictBot(w) : null;
+            pos = evicted != null ? (evicted.x, evicted.y) : FreeSpot(w);
+            c = new WorldCastle { id = id, lord = name, name = "Keep of " + name, x = pos.x, y = pos.y, keepLevel = 0, shieldUntil = t + BeginnerShieldSeconds, lastSeen = t };
             w.castles.Add(c);
             return c;
+        }
+
+        private static (int x, int y) FreeSpot(WorldData w)
+        {
+            var used = new HashSet<long>();
+            foreach (var k in w.castles) used.Add((long)k.x * 100000 + k.y);
+            for (int i = 0; i < w.castles.Count + w.cap + 8; i++)
+            {
+                var p = Position(i);
+                if (!used.Contains((long)p.x * 100000 + p.y)) return p;
+            }
+            return Position(w.castles.Count);
         }
 
         private static void RollWar(WorldData w, WorldData enemy, DateTimeOffset now)
@@ -453,6 +477,14 @@ namespace CastleWars.Simulation
                 }
                 case "attack":
                     result = Attack(w, enemy, actor, req, now, seed, fx);
+                    // the beginner shield is for building up, not for raiding from behind
+                    if (result.Ok && me.shieldUntil > t) { me.shieldUntil = 0; result.Message += " Your beginner shield is down."; }
+                    break;
+                case "gather":
+                    result = StartGather(w, actor, req, t, fx);
+                    break;
+                case "recall_gather":
+                    result = RecallGather(w, actor, req, t);
                     break;
                 default:
                     result = WorldResult.Fail("bad_request", "Unknown world action '" + action + "'.");
@@ -649,6 +681,7 @@ namespace CastleWars.Simulation
             v.war.marchSeconds = RaidMarchSeconds;
             foreach (var r in w.raids)
                 if (r.fromId == actor.Id) v.war.marching.Add(new RaidView { id = r.id, targetId = r.targetId, targetName = r.targetName, count = Total(r.troops), departsAt = r.departsAt, arrivesAt = r.arrivesAt, troops = Copy(r.troops) });
+            ViewGathers(v, w, actor, me, now.ToUnixTimeSeconds());
             int fromLog = Math.Max(0, w.war.log.Count - 25);
             for (int i = w.war.log.Count - 1; i >= fromLog; i--) v.war.log.Add(w.war.log[i]);
             if (enemy != null)

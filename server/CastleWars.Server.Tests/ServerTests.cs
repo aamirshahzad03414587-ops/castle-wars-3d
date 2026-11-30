@@ -356,7 +356,10 @@ public class ServerTests : IAsyncLifetime
         await bors.GetAsync("/api/city");
 
         var map = (await Json(await alice.GetAsync("/api/world"))).RootElement.GetProperty("world");
-        Assert.Equal(2, map.GetProperty("castleCount").GetInt32());
+        // the state map is full: both lords plus bot lords up to the cap less 40 newcomer slots (t68u)
+        Assert.Equal(960, map.GetProperty("castleCount").GetInt32());
+        Assert.True(map.GetProperty("you").GetProperty("shielded").GetBoolean(), "a new keep starts under the beginner shield");
+        Assert.True(map.GetProperty("nodes").GetArrayLength() > 20);
         Assert.Equal(1000, map.GetProperty("cap").GetInt32());
         Assert.Contains("(border)", map.GetProperty("war").GetProperty("enemyStateName").GetString());
         Assert.True(map.GetProperty("war").GetProperty("targets").GetArrayLength() > 0);
@@ -437,6 +440,51 @@ public class ServerTests : IAsyncLifetime
         var second = await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Two");
         Assert.Equal("state-001", first.GetProperty("stateId").GetString());
         Assert.Equal(first.GetProperty("stateId").GetString(), second.GetProperty("stateId").GetString());
+    }
+
+    [Fact]
+    public async Task Gather_march_carries_lumber_home_from_a_map_site_on_the_server_clock()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        await Repair(client, "gather");
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/city/buildings", "g-barracks", new { buildingId = "Barracks", x = 0, y = 0 })).StatusCode);
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(2);
+        await client.GetAsync("/api/city");
+        var trained = await Send(client, "/api/field/train", "gather-train", new { unitId = "swordsman", count = 3, tier = 1 });
+        Assert.True(trained.IsSuccessStatusCode, await trained.Content.ReadAsStringAsync());
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(2);
+        await client.GetAsync("/api/field");
+
+        var world = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        var site = world.GetProperty("nodes").EnumerateArray().First(n => n.GetProperty("kind").GetString() == "lumber");
+        var lumberBefore = Amount((await Json(await client.GetAsync("/api/city"))).RootElement, "lumber");
+        var sent = await Send(client, "/api/world", "gather-march", new { action = "gather", targetId = site.GetProperty("id").GetString(), troops = new[] { new { unitId = "swordsman", tier = 1, count = 3 } } });
+        Assert.True(sent.IsSuccessStatusCode, await sent.Content.ReadAsStringAsync());
+        var replay = await Send(client, "/api/world", "gather-march", new { action = "gather", targetId = site.GetProperty("id").GetString(), troops = new[] { new { unitId = "swordsman", tier = 1, count = 3 } } });
+        Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
+        var march = (await Json(sent)).RootElement.GetProperty("world").GetProperty("gathers")[0];
+        Assert.Equal("outbound", march.GetProperty("phase").GetString());
+        int capacity = march.GetProperty("capacity").GetInt32();
+        Assert.True(capacity > 0);
+        var field = (await Json(await client.GetAsync("/api/field"))).RootElement;
+        Assert.Equal(0, field.GetProperty("troops").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32())); // the column left the barracks
+
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(2);
+        var home = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Equal(0, home.GetProperty("gathers").GetArrayLength());
+        Assert.Equal(3, home.GetProperty("home").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32()));
+        var lumberAfter = Amount((await Json(await client.GetAsync("/api/city"))).RootElement, "lumber");
+        Assert.True(lumberAfter >= lumberBefore + capacity, lumberBefore + " -> " + lumberAfter + " (carry " + capacity + ")");
+        var depleted = home.GetProperty("nodes").EnumerateArray().First(n => n.GetProperty("id").GetString() == site.GetProperty("id").GetString());
+        Assert.Equal(site.GetProperty("amount").GetInt32() - capacity, depleted.GetProperty("amount").GetInt32());
+        // the cargo is in the append-only ledger exactly once
+        await client.GetAsync("/api/world");
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CastleWarsDb>();
+        var returns = await db.LedgerEntries.Where(e => e.Action == "gather_return").ToListAsync();
+        Assert.Single(returns);
+        Assert.Contains("\"lumber\":" + capacity, returns[0].DeltasJson);
     }
 
     /// <summary>The real opening: repair the level-0 keep, wait for the masons, swear the oath (campaign step 1).</summary>

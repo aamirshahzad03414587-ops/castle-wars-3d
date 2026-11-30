@@ -49,12 +49,12 @@ public static class WorldService
         // every lord of the state stands on its map, even before opening it
         var known = new HashSet<string>(world.castles.Select(c => c.id));
         foreach (var lord in await db.Profiles.AsNoTracking().Where(p => p.StateId == state.Id).Select(p => new { p.AccountId, p.DisplayName }).ToListAsync(cancellationToken))
-            if (!known.Contains(lord.AccountId.ToString())) WorldDesk.Register(world, lord.AccountId.ToString(), string.IsNullOrWhiteSpace(lord.DisplayName) ? "Lord" : lord.DisplayName);
+            if (!known.Contains(lord.AccountId.ToString())) WorldDesk.Register(world, lord.AccountId.ToString(), string.IsNullOrWhiteSpace(lord.DisplayName) ? "Lord" : lord.DisplayName, now.ToUnixTimeSeconds());
         if (partner != null)
         {
             var theirs = new HashSet<string>(enemy.castles.Select(c => c.id));
             foreach (var lord in await db.Profiles.AsNoTracking().Where(p => p.StateId == partner.Id).Select(p => new { p.AccountId, p.DisplayName }).ToListAsync(cancellationToken))
-                if (!theirs.Contains(lord.AccountId.ToString())) WorldDesk.Register(enemy, lord.AccountId.ToString(), string.IsNullOrWhiteSpace(lord.DisplayName) ? "Lord" : lord.DisplayName);
+                if (!theirs.Contains(lord.AccountId.ToString())) WorldDesk.Register(enemy, lord.AccountId.ToString(), string.IsNullOrWhiteSpace(lord.DisplayName) ? "Lord" : lord.DisplayName, now.ToUnixTimeSeconds());
         }
 
         var city = await db.Cities.Include(c => c.Resources).Include(c => c.Buildings).SingleAsync(c => c.Id == cityId, cancellationToken);
@@ -115,13 +115,37 @@ public static class WorldService
             battleTitle = fx.BattleTitle ?? "", battleWinner = fx.Battle?.Winner ?? "", battleSummary = fx.Battle?.Summary ?? ""
         };
         var json = JsonSerializer.Serialize(reply, ProgressService.Json);
+        // every gather column that came home is ledgered once, by its id, whichever request found it home
+        var gathered = new ResourceBag();
+        foreach (var g in fx.Gathered)
+        {
+            var cargo = ResourceBag.Of((g.Resource, (decimal)g.Amount));
+            gathered = gathered.Add(cargo);
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(), AccountId = accountId, IdempotencyKey = "gather:" + world.stateId + ":" + g.Id, Action = "gather_return",
+                DeltasJson = JsonSerializer.Serialize(MilitaryService.NonZero(cargo), ApiJson.Options),
+                BalancesJson = "{}", ResultJson = "{}", CreatedAt = now
+            });
+        }
+        var deltas = fx.Granted.Subtract(gathered).Subtract(fx.Spent);
         if (key != null && request != null && result.Ok)
         {
             db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(), AccountId = accountId, IdempotencyKey = key, Action = "world:" + request.action,
-                DeltasJson = JsonSerializer.Serialize(MilitaryService.NonZero(fx.Granted.Subtract(fx.Spent)), ApiJson.Options),
+                DeltasJson = JsonSerializer.Serialize(MilitaryService.NonZero(deltas), ApiJson.Options),
                 BalancesJson = "{}", ResultJson = json, CreatedAt = now
+            });
+        }
+        else if (deltas.AnyNonZero())
+        {
+            // war loot found on a plain visit (a raid that landed since the last one)
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(), AccountId = accountId, IdempotencyKey = "world-sync:" + Guid.NewGuid().ToString("N"), Action = "world:sync",
+                DeltasJson = JsonSerializer.Serialize(MilitaryService.NonZero(deltas), ApiJson.Options),
+                BalancesJson = "{}", ResultJson = "{}", CreatedAt = now
             });
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -139,7 +163,7 @@ public static class WorldService
         {
             Id = profile.AccountId.ToString(),
             Name = string.IsNullOrWhiteSpace(profile.DisplayName) ? "Lord" : profile.DisplayName,
-            KeepLevel = Math.Max(1, MilitaryService.Level(city, BuildingId.RoyalCastle)),
+            KeepLevel = Math.Max(0, MilitaryService.Level(city, BuildingId.RoyalCastle)),
             Power = CityEngine.CityPower(cityState) + WorldDesk.Power(home, 0),
             Home = home,
             GarrisonFrom = progress.garrison.Select(g => g.fromId).Distinct().ToList(),

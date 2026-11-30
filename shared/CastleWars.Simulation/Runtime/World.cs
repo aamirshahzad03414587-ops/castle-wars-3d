@@ -122,6 +122,10 @@ namespace CastleWars.Simulation
         public List<Raid> raids = new List<Raid>();
         /// <summary>Unix seconds of the last bot-garrison regrowth step.</summary>
         public long lastRecover;
+        /// <summary>Bot lords were added once to fill the state (WorldDesk.FillWithBots); worlds saved before v3d-0.6 fill on their next visit.</summary>
+        public bool filled;
+        public List<ResourceNode> nodes = new List<ResourceNode>();
+        public List<GatherMarch> gathers = new List<GatherMarch>();
 
         public void Normalise()
         {
@@ -131,6 +135,9 @@ namespace CastleWars.Simulation
             if (war == null) war = new WarScore();
             if (war.log == null) war.log = new List<WarEntry>();
             if (raids == null) raids = new List<Raid>();
+            if (nodes == null) nodes = new List<ResourceNode>();
+            if (gathers == null) gathers = new List<GatherMarch>();
+            foreach (var g in gathers) if (g.troops == null) g.troops = new List<UnitCount>();
             foreach (var r in raids) if (r.troops == null) r.troops = new List<UnitCount>();
             foreach (var c in castles)
             {
@@ -231,6 +238,8 @@ namespace CastleWars.Simulation
         /// <summary>Every battle fought in this step (several raids can land in one visit); Battle is the last.</summary>
         public List<WorldBattle> Battles = new List<WorldBattle>();
         public bool EnemyChanged;
+        /// <summary>Gather columns that came home in this step, each paid once (the server ledgers each by its id).</summary>
+        public List<GatherReturn> Gathered = new List<GatherReturn>();
 
         public void Merge(WorldEffects o)
         {
@@ -246,8 +255,11 @@ namespace CastleWars.Simulation
             if (o.Battle != null) { Battle = o.Battle; BattleTitle = o.BattleTitle; }
             Battles.AddRange(o.Battles);
             EnemyChanged |= o.EnemyChanged;
+            Gathered.AddRange(o.Gathered);
         }
     }
+
+    public sealed class GatherReturn { public string Id = ""; public ResourceId Resource; public int Amount; public int Soldiers; }
 
     [Serializable]
     public sealed class CastleView
@@ -293,6 +305,9 @@ namespace CastleWars.Simulation
         public List<ReinforcementView> sent = new List<ReinforcementView>();
         public List<UnitCount> home = new List<UnitCount>();
         public WarView war = new WarView();
+        public List<NodeView> nodes = new List<NodeView>();
+        public List<GatherView> gathers = new List<GatherView>();
+        public int gatherSlots;
     }
 
     [Serializable]
