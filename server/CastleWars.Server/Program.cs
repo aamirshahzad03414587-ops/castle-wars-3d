@@ -34,8 +34,8 @@ builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<CityNotifier>();
 builder.Services.AddScoped<GameServices>();
 
-var postgres = builder.Configuration.GetConnectionString("Postgres")
-    ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
+var postgres = ConnectionStrings.Postgres(builder.Configuration.GetConnectionString("Postgres")
+    ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required."));
 builder.Services.AddDbContext<CastleWarsDb>(options =>
     options.UseNpgsql(postgres).UseSnakeCaseNamingConvention());
 
@@ -90,7 +90,21 @@ if (!builder.Environment.IsEnvironment("Test"))
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 
+// behind a hosting proxy (Render) the client address arrives in X-Forwarded-For; the guest/auth rate limit keys on it
+var behindProxy = builder.Configuration.GetValue<bool>("Hosting:BehindProxy");
+if (behindProxy)
+{
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+        o.ForwardLimit = 1;
+        o.KnownNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
+
 var app = builder.Build();
+if (behindProxy) app.UseForwardedHeaders();
 app.UseCors();
 app.UseWebSockets();
 app.UseAuthentication();

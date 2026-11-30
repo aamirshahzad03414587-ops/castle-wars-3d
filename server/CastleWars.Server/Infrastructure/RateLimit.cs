@@ -31,18 +31,36 @@ public sealed class MemoryWindowLimiter : IWindowLimiter
     }
 }
 
+/// <summary>
+/// Shared window counter in Redis / Render Key Value. A free Key Value instance is in-memory only and may restart at
+/// any time, so any Redis error falls back to the in-process counter instead of failing the request.
+/// </summary>
 public sealed class RedisWindowLimiter : IWindowLimiter
 {
     private readonly StackExchange.Redis.IConnectionMultiplexer _redis;
     private readonly string _prefix;
+    private readonly MemoryWindowLimiter _fallback = new();
 
     public RedisWindowLimiter(string connectionString, string prefix)
     {
-        _redis = StackExchange.Redis.ConnectionMultiplexer.Connect(connectionString);
+        var options = StackExchange.Redis.ConfigurationOptions.Parse(ConnectionStrings.Redis(connectionString));
+        options.AbortOnConnectFail = false;
+        options.ConnectTimeout = 3000;
+        options.SyncTimeout = 2000;
+        _redis = StackExchange.Redis.ConnectionMultiplexer.Connect(options);
         _prefix = prefix;
     }
 
     public async Task<bool> AllowAsync(string partition, int limit, TimeSpan window, CancellationToken cancellationToken)
+    {
+        try { return await CountAsync(partition, limit, window); }
+        catch (Exception ex) when (ex is StackExchange.Redis.RedisException || ex is TimeoutException)
+        {
+            return await _fallback.AllowAsync(partition, limit, window, cancellationToken);
+        }
+    }
+
+    private async Task<bool> CountAsync(string partition, int limit, TimeSpan window)
     {
         var db = _redis.GetDatabase();
         var windowSeconds = Math.Max(1, (long)window.TotalSeconds);

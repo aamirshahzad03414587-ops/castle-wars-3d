@@ -1,0 +1,11 @@
+# Only the server and the shared rules are needed to build the API image.
+client/
+docs/
+tools/
+**/bin/
+**/obj/
+**/TestResults/
+*.md
+.git/
+keys/
+**/*.env
