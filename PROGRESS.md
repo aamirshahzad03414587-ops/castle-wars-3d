@@ -140,3 +140,22 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Every inner building gets a unique shape and working animations where sensible (farms, mills, mines, a river through the grounds). Resource buildings produce by level and time.
 - Upgrade costs rise steeply with level; no building above the castle level; the castle needs specific buildings at set levels before it can upgrade.
 - Intro story cinematic for new lords: a small cart arrives with a few people, then the King/advisor guide helps set up the first buildings.
+
+## 1 Dec 01:05–01:52 Dubai — t89u weapons, t91u/t92u layout, t94u one low-poly style (branch world-m9)
+- aa6a789 weapons: blade/spear head found from the mesh shape (`ArtLibrary.WideEnd`, weapon FBX readable) so it points away
+  from the fist; the training-screen sword no longer runs through the back. Troop close-up shot section `troops` (160_*).
+- d6c0675 layout: wall ring always closed (no ruined gaps), equal segments, tower on every corner, mid towers from stage 2,
+  one gatehouse; halls square to the grid facing their street (`BuildingVisuals.YawFor/DoorCell`); straight cobbled side streets.
+- ecd732d low-poly style: docs/ART.md; flat palette + 6 cm bevels + fewer facets in build_castle/build_estate; tools/lowpoly_kit.py
+  (68 Low_* models replacing KayKit nature/props/neutral/buildings and the Quaternius village houses); flat ground colours.
+- 93cb9b8 `ArtLibrary.Alias`: old kit paths spawn their low-poly remake at the old size; Paint skips atlas tints on remakes.
+- df77901 one low-poly character set on one skeleton (tools/build_lowpoly_humans.py): 10 outfits; all spearmen hold the spear.
+- next commit: villagers walk orthogonal street routes (`StreetRoutes`); top-down/angled city shots 157/158.
+- Texture audit (troops run): the only textured material left in the city is the animated river ripple.
+- Tests: EditMode 12/12, Simulation 115/115, Server 21/21.
+- APK 01:50 Dubai: apk/castle-wars-3d.apk 63,928,321 bytes, sha256 d767c8aa1dc81747…, v2-signed CN=Aamir Shahzad.
+- Shots: shots_troops3 (all troop types idle/walk/attack, front+side), shots_low3 (150–158 city), shots_map_low (21b/c/d),
+  shots_life_low (111–113 training), shots_beforeafter (side-by-sides).
+- Open: map label plates still overlap on the state board; carriers in CityLife still walk door to door in straight lines;
+  old KayKit/Quaternius/Poly Haven files still ship in Resources (unused in low-poly mode, ~APK size); the horse is the
+  Quaternius CC0 low-poly horse (fits the style, not remade); cargo bits carried by workers are small primitives in flat colours.
