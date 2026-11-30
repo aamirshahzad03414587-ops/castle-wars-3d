@@ -50,4 +50,10 @@ snow 0.93 0.96 1.00, sand 0.91 0.78 0.54, mud 0.45 0.35 0.24. River water stays 
   (`tools/build_castle.py`, `tools/build_estate.py`, `tools/lowpoly_kit.py`), CC0 by us.
 - The old KayKit (CC0), Quaternius village (CC0) and Poly Haven (CC0) assets are no longer drawn in low-poly mode;
   their files stay in the repo only until every reference is gone (tracked in PROGRESS.md).
-- Characters: still the earlier rigged humans while the low-poly troop set is in progress (see PROGRESS.md).
+- Characters: one low-poly set built by `tools/build_lowpoly_humans.py` (swordsman, spearman, archer, rider, commander,
+  bandit variants, townsman, peasant). Only the skeleton is reused from the vinish.dev knight rig (CC BY 4.0, credited in
+  Resources/Art/LICENSE-vinish-knights-CC-BY-4.0.txt); every mesh is ours. Animations: Quaternius Universal Animation
+  Library (CC0) through Unity Humanoid retargeting. Weapons (sword, spear, bow): Quaternius CC0 meshes in flat colours,
+  held in the hand bone with the blade pointing away from the fist (`ArtLibrary.Hold`, `WideEnd`).
+- Body plan: 1.85 m, every part a faceted solid bound 100% to one bone, so nothing stretches or clips at the joints;
+  outfits differ only by palette colours and a few pieces (helm, hood, shield, cape, quiver, plume).
