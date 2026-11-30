@@ -35,10 +35,10 @@ public class PopulationTests
     {
         var c = City(3);
         c.Resources = c.Resources.Add(ResourceBag.Of((ResourceId.Lumber, 9999m), (ResourceId.Stone, 9999m), (ResourceId.Food, 9999m)));
-        var a = CityEngine.Place(c, Guid.NewGuid(), BuildingId.Well, 0, 0, T0);
+        var a = CityEngine.Place(c, Guid.NewGuid(), BuildingId.Well, G.O + 0, G.O + 0, T0);
         Assert.True(a.Ok, a.Message);
         var done = CityEngine.Settle(a.State, T0.AddHours(1)).State;
-        var b = CityEngine.Place(done, Guid.NewGuid(), BuildingId.Well, 2, 0, T0.AddHours(1));
+        var b = CityEngine.Place(done, Guid.NewGuid(), BuildingId.Well, G.O + 2, G.O + 0, T0.AddHours(1));
         Assert.True(b.Ok, b.Message);
         Assert.Equal(2, CityEngine.CountKind(b.State, BuildingId.Well));
         Assert.True(BuildingCatalog.Level(BuildingId.Well, 1).ProductionPerHour[ResourceId.Water] > 0m);

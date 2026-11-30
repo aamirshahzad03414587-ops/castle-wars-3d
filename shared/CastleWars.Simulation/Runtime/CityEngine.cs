@@ -3,13 +3,6 @@ using System.Collections.Generic;
 
 namespace CastleWars.Simulation
 {
-    public static class CityGrid
-    {
-        public const int Size = 24;
-        public const int CastleX = 10;
-        public const int CastleY = 10;
-    }
-
     public static class RuleCodes
     {
         public const string UnknownBuilding = "unknown_building";
@@ -24,6 +17,12 @@ namespace CastleWars.Simulation
         public const string NotFound = "not_found";
         public const string AboveCastle = "above_castle";
         public const string CastleNeeds = "castle_needs";
+        /// <summary>M10c: the footprint would stand on water (the river through the grounds).</summary>
+        public const string Terrain = "terrain";
+        /// <summary>M10c: only 0, 90, 180 and 270 degrees.</summary>
+        public const string BadRotation = "bad_rotation";
+        /// <summary>M10c: the grounds are already as large as they get, or the keep is too low for the next ring.</summary>
+        public const string LandLocked = "land_locked";
     }
 
     public sealed class PlacedBuilding
@@ -34,6 +33,11 @@ namespace CastleWars.Simulation
         public int X { get; set; }
         public int Y { get; set; }
         public DateTimeOffset? FinishesAt { get; set; }
+        /// <summary>M10c: 0, 90, 180 or 270 degrees. The logical footprint turns with it; the anchor (X, Y) stays the min corner.</summary>
+        public int Rotation { get; set; }
+        /// <summary>M10c: the tile on the old 24x24 grid before the 128-frame migration (null for halls placed since). Rollback only.</summary>
+        public int? LegacyX { get; set; }
+        public int? LegacyY { get; set; }
 
         public PlacedBuilding Copy()
         {
@@ -44,7 +48,10 @@ namespace CastleWars.Simulation
                 Level = Level,
                 X = X,
                 Y = Y,
-                FinishesAt = FinishesAt
+                FinishesAt = FinishesAt,
+                Rotation = Rotation,
+                LegacyX = LegacyX,
+                LegacyY = LegacyY
             };
         }
     }
@@ -67,6 +74,10 @@ namespace CastleWars.Simulation
         public List<TroopStack> Troops { get; set; }
         /// <summary>M10b: when food and water both ran dry (null while either store holds any). Drives desertion.</summary>
         public DateTimeOffset? StarvedSince { get; set; }
+        /// <summary>M10c: the side of the square of buildable land (32 at the start, up to 128 via land unlocks), centred in the 128 frame.</summary>
+        public int GridSize { get; set; } = CityGrid.StartSize;
+        /// <summary>M10c: 1 = the old 24x24 coordinates, 2 = the 128-tile frame (CityGrid.Version).</summary>
+        public int GridVersion { get; set; } = CityGrid.Version;
         internal int DesertedPending;
 
         public CityState Clone()
@@ -88,7 +99,9 @@ namespace CastleWars.Simulation
                 Resources = Resources,
                 LastResourceAt = LastResourceAt,
                 Troops = troops,
-                StarvedSince = StarvedSince
+                StarvedSince = StarvedSince,
+                GridSize = GridSize,
+                GridVersion = GridVersion
             };
         }
     }
@@ -123,6 +136,11 @@ namespace CastleWars.Simulation
         public string BlockCode { get; set; }
         public string BlockMessage { get; set; }
         public bool BespokeMesh { get; set; }
+        /// <summary>M10c: road, decoration, small, standard, large or main (CityGrid.ClassName).</summary>
+        public string Footprint { get; set; }
+        public int MaxCount { get; set; } = 1;
+        /// <summary>Roads and decorations are laid at once and do not take a mason.</summary>
+        public bool Instant { get; set; }
     }
 
     /// <summary>
@@ -179,6 +197,7 @@ namespace CastleWars.Simulation
         public static SettleResult Settle(CityState city, DateTimeOffset now)
         {
             var state = city.Clone();
+            CityGrid.Migrate(state);
             var before = state.Resources;
             if (now <= state.LastResourceAt)
             {
@@ -230,7 +249,13 @@ namespace CastleWars.Simulation
             };
         }
 
-        public static ActionResult Place(CityState city, Guid id, BuildingId kind, int x, int y, DateTimeOffset now)
+        public static ActionResult Place(CityState city, Guid id, BuildingId kind, int x, int y, DateTimeOffset now) => Place(city, id, kind, x, y, now, 0);
+
+        /// <summary>
+        /// Places a hall (M10c): the logical footprint (turned by <paramref name="rotation"/>) must sit inside the unlocked land,
+        /// off the river and off every other footprint. The same rule runs on the server and in the offline realm.
+        /// </summary>
+        public static ActionResult Place(CityState city, Guid id, BuildingId kind, int x, int y, DateTimeOffset now, int rotation)
         {
             var settled = Settle(city, now);
             BuildingDefinition def;
@@ -250,13 +275,14 @@ namespace CastleWars.Simulation
             {
                 return Fail(settled, RuleCodes.Duplicate, "You already have a " + def.Name + ".");
             }
-            if (!Fits(x, y, def.Width, def.Height))
+            if (!CityGrid.ValidRotation(rotation))
             {
-                return Fail(settled, RuleCodes.OutOfBounds, "That plot is outside the city.");
+                return Fail(settled, RuleCodes.BadRotation, "Turn a hall by 90 degrees at a time.");
             }
-            if (OverlapsAny(settled.State, x, y, def.Width, def.Height, Guid.Empty))
+            string ground = CheckGround(settled.State, def, x, y, rotation, Guid.Empty);
+            if (ground.Length > 0)
             {
-                return Fail(settled, RuleCodes.Overlap, "That ground is taken.");
+                return Fail(settled, ground, GroundMessage(ground));
             }
             int castleLevel = CastleLevel(settled.State);
             if (castleLevel < def.MinCastleLevel)
@@ -265,7 +291,7 @@ namespace CastleWars.Simulation
                     ? "The keep is still a ruin. Repair the Royal Castle to level 1 first."
                     : def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ". Yours is " + castleLevel + ".");
             }
-            if (QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
+            if (!def.Instant && QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
             {
                 return Fail(settled, RuleCodes.QueueFull, "Every mason is already at work.");
             }
@@ -280,10 +306,11 @@ namespace CastleWars.Simulation
             {
                 Id = id,
                 Kind = kind,
-                Level = 0,
+                Level = def.Instant ? 1 : 0,
                 X = x,
                 Y = y,
-                FinishesAt = now.AddSeconds(spec.Seconds)
+                Rotation = rotation,
+                FinishesAt = def.Instant ? (DateTimeOffset?)null : now.AddSeconds(spec.Seconds)
             });
             return new ActionResult
             {
@@ -308,9 +335,10 @@ namespace CastleWars.Simulation
             {
                 return Fail(settled, RuleCodes.Busy, "Masons are already working here.");
             }
-            if (building.Level >= BuildingCatalog.MaxLevel)
+            if (building.Level >= BuildingCatalog.Get(building.Kind).TopLevel)
             {
-                return Fail(settled, RuleCodes.MaxLevel, "This building has reached level 30.");
+                var top = BuildingCatalog.Get(building.Kind);
+                return Fail(settled, RuleCodes.MaxLevel, top.TopLevel < BuildingCatalog.MaxLevel ? top.Name + " has no levels to raise." : "This building has reached level 30.");
             }
             int castleLevel = CastleLevel(settled.State);
             string rule = RankBlock(settled.State, building, out var rankMessage);
@@ -409,7 +437,7 @@ namespace CastleWars.Simulation
                     code = RuleCodes.Prerequisites;
                     message = castleLevel == 0 ? "Repair the ruined keep (Royal Castle level 1) first." : def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ".";
                 }
-                else if (queueFull)
+                else if (queueFull && !def.Instant)
                 {
                     available = false;
                     code = RuleCodes.QueueFull;
@@ -432,7 +460,10 @@ namespace CastleWars.Simulation
                     Available = available,
                     BlockCode = code,
                     BlockMessage = message,
-                    BespokeMesh = def.BespokeMesh
+                    BespokeMesh = def.BespokeMesh,
+                    Footprint = CityGrid.ClassName(def.Footprint),
+                    MaxCount = def.MaxCount,
+                    Instant = def.Instant
                 });
             }
             return options;
@@ -526,10 +557,70 @@ namespace CastleWars.Simulation
             return decimal.Round(food, 4, MidpointRounding.AwayFromZero);
         }
 
-        public static bool FootprintFits(BuildingId kind, int x, int y)
+        /// <summary>Whether the kind's logical footprint fits the starting land at (x, y) (bounds only).</summary>
+        public static bool FootprintFits(BuildingId kind, int x, int y) => FootprintFits(kind, x, y, CityGrid.StartSize, 0);
+
+        public static bool FootprintFits(BuildingId kind, int x, int y, int gridSize, int rotation)
         {
             var def = BuildingCatalog.Get(kind);
-            return Fits(x, y, def.Width, def.Height);
+            var size = CityGrid.Rotated(def.Width, def.Height, rotation);
+            return CityGrid.InPlay(gridSize, x, y, size.w, size.h);
+        }
+
+        /// <summary>The logical tile rectangle a placed hall owns (anchor at the min corner, rotation applied).</summary>
+        public static (int x, int y, int w, int h) TilesOf(PlacedBuilding b)
+        {
+            var def = BuildingCatalog.Get(b.Kind);
+            var size = CityGrid.Rotated(def.Width, def.Height, b.Rotation);
+            return (b.X, b.Y, size.w, size.h);
+        }
+
+        /// <summary>"" when the footprint may stand there, else out_of_bounds, terrain or overlap.</summary>
+        public static string CheckGround(CityState city, BuildingDefinition def, int x, int y, int rotation, Guid ignore)
+        {
+            var size = CityGrid.Rotated(def.Width, def.Height, rotation);
+            int grid = city.GridVersion >= CityGrid.Version ? city.GridSize : CityGrid.StartSize;
+            if (!CityGrid.InPlay(grid, x, y, size.w, size.h)) return RuleCodes.OutOfBounds;
+            if (!CityGrid.Buildable(x, y, size.w, size.h)) return RuleCodes.Terrain;
+            if (OverlapsAny(city, x, y, size.w, size.h, ignore)) return RuleCodes.Overlap;
+            return "";
+        }
+
+        private static string GroundMessage(string code)
+        {
+            if (code == RuleCodes.OutOfBounds) return "That plot is outside your land.";
+            if (code == RuleCodes.Terrain) return "Nothing can stand in the river.";
+            return "That ground is taken.";
+        }
+
+        /// <summary>M10c: turns a hall in place by a quarter turn. The turned footprint must still fit and be free.</summary>
+        public static ActionResult Rotate(CityState city, Guid id, int rotation, DateTimeOffset now)
+        {
+            var settled = Settle(city, now);
+            var building = Find(settled.State, id);
+            if (building == null) return Fail(settled, RuleCodes.NotFound, "That building is not in your city.");
+            if (!CityGrid.ValidRotation(rotation)) return Fail(settled, RuleCodes.BadRotation, "Turn a hall by 90 degrees at a time.");
+            var def = BuildingCatalog.Get(building.Kind);
+            string ground = CheckGround(settled.State, def, building.X, building.Y, rotation, building.Id);
+            if (ground.Length > 0) return Fail(settled, ground, GroundMessage(ground));
+            building.Rotation = rotation;
+            return new ActionResult { Ok = true, Code = "", Message = "", State = settled.State, Accrued = settled.Accrued, Spent = new ResourceBag() };
+        }
+
+        /// <summary>M10c: buys the next ring of land (16 tiles wider), if the keep is high enough and the stores can pay.</summary>
+        public static ActionResult UnlockLand(CityState city, DateTimeOffset now)
+        {
+            var settled = Settle(city, now);
+            int next = settled.State.GridSize + CityGrid.UnlockStep;
+            if (settled.State.GridSize >= CityGrid.MaxSize) return Fail(settled, RuleCodes.LandLocked, "Your grounds already reach the edge of the valley.");
+            int need = CityGrid.UnlockKeepLevel(next);
+            if (CastleLevel(settled.State) < need) return Fail(settled, RuleCodes.LandLocked, "The next ring of land needs the Royal Castle at level " + need + ".");
+            var cost = CityGrid.UnlockCost(next);
+            if (!settled.State.Resources.CanAfford(cost)) return Fail(settled, RuleCodes.CannotAfford, "The stores cannot cover that.");
+            var spentFrom = settled.State.Resources;
+            settled.State.Resources = settled.State.Resources.Spend(cost);
+            settled.State.GridSize = next;
+            return new ActionResult { Ok = true, Code = "", Message = "Your grounds now span " + next + " x " + next + " tiles.", State = settled.State, Accrued = settled.Accrued, Spent = spentFrom.Subtract(settled.State.Resources) };
         }
 
         public static bool FootprintsOverlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
@@ -699,11 +790,6 @@ namespace CastleWars.Simulation
             return null;
         }
 
-        private static bool Fits(int x, int y, int width, int height)
-        {
-            return x >= 0 && y >= 0 && x + width <= CityGrid.Size && y + height <= CityGrid.Size;
-        }
-
         private static bool OverlapsAny(CityState city, int x, int y, int width, int height, Guid ignore)
         {
             for (int i = 0; i < city.Buildings.Count; i++)
@@ -713,8 +799,8 @@ namespace CastleWars.Simulation
                 {
                     continue;
                 }
-                var def = BuildingCatalog.Get(other.Kind);
-                if (FootprintsOverlap(x, y, width, height, other.X, other.Y, def.Width, def.Height))
+                var t = TilesOf(other);
+                if (FootprintsOverlap(x, y, width, height, t.x, t.y, t.w, t.h))
                 {
                     return true;
                 }

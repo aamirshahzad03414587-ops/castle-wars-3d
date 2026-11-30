@@ -35,8 +35,15 @@ namespace CastleWars.Simulation
         /// <summary>M10b: a stone well that draws water. Several may stand.</summary>
         Well = 28,
         /// <summary>M10b: the water tower, one per city, a big water producer from keep level 5.</summary>
-        WaterTower = 29
+        WaterTower = 29,
+        /// <summary>M10c (spec CASTLE_INTERIOR): a 1x1 cobbled road tile. Laid at once, many may be laid, no levels.</summary>
+        Road = 30,
+        /// <summary>M10c: a 1x1 decoration (a planter with a little tree). Laid at once, no levels.</summary>
+        Decoration = 31
     }
+
+    /// <summary>M10c footprint classes (spec/WORLD_GRID_SPEC.yaml CASTLE_INTERIOR.building_footprints).</summary>
+    public enum FootprintClass { Road, Decoration, Small, Standard, Large, MainCastle }
 
     public enum ProductionCurve
     {
@@ -88,6 +95,12 @@ namespace CastleWars.Simulation
         public bool Unique { get; set; }
         /// <summary>How many of this hall one city may hold (1 for most; houses and wells may repeat, M10b).</summary>
         public int MaxCount { get; set; } = 1;
+        /// <summary>M10c: the logical footprint class; Width/Height are always CityGrid.Footprint(class).</summary>
+        public FootprintClass Footprint { get; set; } = FootprintClass.Standard;
+        /// <summary>The highest level this kind reaches (30; roads and decorations stay at 1).</summary>
+        public int TopLevel { get; set; } = BuildingCatalog.MaxLevel;
+        /// <summary>Laid at once without a mason (roads, decorations).</summary>
+        public bool Instant { get; set; }
         public string LegacyId { get; set; }
         /// <summary>The client has a bespoke procedural mesh for this building. Others use a labeled generic mesh.</summary>
         public bool BespokeMesh { get; set; }
@@ -170,12 +183,23 @@ namespace CastleWars.Simulation
                 Def(BuildingId.Well, "Well", "A stone well with a bucket and windlass. Draws water for the citizens and the army.", 1, 1, 1, null, true, 1,
                     new[] { Prod(ResourceId.Water, 30m, 1.11m, ProductionCurve.Scaled) }, 30, 0, 20, 30, 0, 10),
                 Def(BuildingId.WaterTower, "Water Tower", "A timber tank on a stone tower, its pump wheel turning. A large water supply for a growing city.", 2, 2, 5, null, true, 1,
-                    new[] { Prod(ResourceId.Water, 90m, 1.12m, ProductionCurve.Scaled) }, 120, 20, 80, 90, 20, 18)
+                    new[] { Prod(ResourceId.Water, 90m, 1.12m, ProductionCurve.Scaled) }, 120, 20, 80, 90, 20, 18),
+                // M10c: roads and decorations on the 4 m interior grid
+                Def(BuildingId.Road, "Road", "A cobbled road tile. Lay them to join your halls; carriers keep to the roads.", 1, 1, 1, null, false, 0,
+                    Array.Empty<ProductionRule>(), 0, 0, 0, 6, 0, 1),
+                Def(BuildingId.Decoration, "Planter", "A stone planter with a little tree. For the look of the place.", 1, 1, 1, null, false, 0,
+                    Array.Empty<ProductionRule>(), 0, 0, 10, 10, 0, 1)
             };
             foreach (var d in defs)
             {
                 if (d.Id == BuildingId.House) d.MaxCount = Population.MaxHouses;
                 else if (d.Id == BuildingId.Well) d.MaxCount = Population.MaxWells;
+                else if (d.Id == BuildingId.Road) { d.MaxCount = CityGrid.MaxRoads; d.TopLevel = 1; d.Instant = true; d.Unique = false; }
+                else if (d.Id == BuildingId.Decoration) { d.MaxCount = CityGrid.MaxDecorations; d.TopLevel = 1; d.Instant = true; d.Unique = false; }
+                // M10c: the logical footprint comes from the spec class, never from the model's size
+                d.Footprint = CityGrid.ClassOf(d.Id);
+                var f = CityGrid.Footprint(d.Footprint);
+                d.Width = f.w; d.Height = f.h;
             }
 
             All = defs;

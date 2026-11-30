@@ -14,7 +14,7 @@ public class StarterChainTests
     private readonly ITestOutputHelper _out;
     public StarterChainTests(ITestOutputHelper output) { _out = output; }
 
-    private static readonly (int x, int y)[] Spots = { (0, 0), (3, 0), (6, 0), (0, 3), (3, 3), (6, 3), (0, 6), (3, 6), (6, 6), (15, 0), (18, 0), (21, 0), (15, 3), (18, 3), (21, 3) };
+    private static readonly (int x, int y)[] Spots = { (G.O + 0, G.O + 0), (G.O + 3, G.O + 0), (G.O + 6, G.O + 0), (G.O + 0, G.O + 3), (G.O + 3, G.O + 3), (G.O + 6, G.O + 3), (G.O + 0, G.O + 6), (G.O + 3, G.O + 6), (G.O + 6, G.O + 6), (G.O + 20, G.O + 0), (G.O + 23, G.O + 0), (G.O + 26, G.O + 0), (G.O + 20, G.O + 3), (G.O + 23, G.O + 3), (G.O + 26, G.O + 3) };
 
     private sealed class Lord
     {

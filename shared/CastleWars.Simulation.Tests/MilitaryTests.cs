@@ -11,9 +11,9 @@ public class MilitaryTests
     public void A_ruined_purse_can_raise_one_drill_hall()
     {
         var city = TestStarts.Repaired(T0);
-        var barracks = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Barracks, 0, 0, T0);
+        var barracks = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Barracks, G.O + 0, G.O + 0, T0);
         Assert.True(barracks.Ok, barracks.Message);
-        var range = CityEngine.Place(city, Guid.NewGuid(), BuildingId.ArcheryRange, 4, 0, T0);
+        var range = CityEngine.Place(city, Guid.NewGuid(), BuildingId.ArcheryRange, G.O + 4, G.O + 0, T0);
         Assert.True(range.Ok, range.Message);
         Assert.False(barracks.State.Resources.CanAfford(BuildingCatalog.Level(BuildingId.ArcheryRange, 1).Cost));
         Assert.False(range.State.Resources.CanAfford(BuildingCatalog.Level(BuildingId.Barracks, 1).Cost));

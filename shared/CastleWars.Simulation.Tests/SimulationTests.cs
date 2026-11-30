@@ -41,13 +41,15 @@ public class BuildingCatalogTests
     [Fact]
     public void There_are_25_buildings_with_30_levels()
     {
-        // 25 halls plus the M10b house, well and water tower
-        Assert.Equal(28, BuildingCatalog.All.Count);
-        Assert.Equal(28, Enum.GetValues<BuildingId>().Length);
+        // 25 halls plus the M10b house, well and water tower, plus the M10c road and decoration tiles
+        Assert.Equal(30, BuildingCatalog.All.Count);
+        Assert.Equal(30, Enum.GetValues<BuildingId>().Length);
         foreach (var def in BuildingCatalog.All)
         {
             Assert.Equal(BuildingCatalog.MaxLevel, def.Levels.Length);
-            Assert.True(def.Unique);
+            bool tile = def.Id == BuildingId.Road || def.Id == BuildingId.Decoration;
+            Assert.Equal(!tile, def.Unique);
+            Assert.Equal(tile ? 1 : BuildingCatalog.MaxLevel, def.TopLevel);
         }
     }
 
@@ -70,6 +72,7 @@ public class BuildingCatalogTests
         static decimal Materials(ResourceBag c) => c[ResourceId.Food] + c[ResourceId.Lumber] + c[ResourceId.Stone] + c[ResourceId.Ore];
         foreach (var def in BuildingCatalog.All)
         {
+            if (def.TopLevel == 1) continue; // roads and decorations have one level
             for (int level = 2; level <= BuildingCatalog.MaxLevel; level++)
             {
                 var prev = def.Levels[level - 2];
@@ -180,7 +183,7 @@ public class CityEngineTests
         Assert.False(CityEngine.ProductionPerHour(city).AnyNonZero());
 
         // nothing can be built on a ruin, and the refusal says why
-        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
+        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
         Assert.Equal(RuleCodes.Prerequisites, farm.Code);
         Assert.Contains("ruin", farm.Message);
         Assert.All(CityEngine.BuildOptions(city, T0), o => Assert.False(o.Available));
@@ -192,7 +195,7 @@ public class CityEngineTests
 
         // after the repair and the oath reward the lord can afford one farm and then one mill, not a drill hall too
         var start = TestStarts.Repaired(T0);
-        var first = CityEngine.Place(start, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
+        var first = CityEngine.Place(start, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
         Assert.True(first.Ok, first.Message);
     }
 
@@ -200,14 +203,18 @@ public class CityEngineTests
     public void Placement_rejects_overlap_bounds_and_a_second_copy()
     {
         var city = TestStarts.Repaired(T0);
-        var overlap = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 10, 10, T0);
+        // M10c: the 6x6 keep owns tiles 61..66; a 2x2 farm at 60,60 touches its corner tile
+        var overlap = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, CityGrid.CastleX - 1, CityGrid.CastleY - 1, T0);
         Assert.Equal(RuleCodes.Overlap, overlap.Code);
+        Assert.True(CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, CityGrid.CastleX - 2, CityGrid.CastleY - 2, T0).Ok);
 
-        var outside = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 23, 23, T0);
+        // the starting land is tiles 48..79: a 2x2 at 79 spills one tile out
+        var outside = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 31, G.O + 30, T0);
         Assert.Equal(RuleCodes.OutOfBounds, outside.Code);
+        Assert.True(CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 30, G.O + 30, T0).Ok);
 
-        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
-        var again = CityEngine.Place(farm.State, Guid.NewGuid(), BuildingId.Farm, 4, 0, T0);
+        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
+        var again = CityEngine.Place(farm.State, Guid.NewGuid(), BuildingId.Farm, G.O + 4, G.O + 0, T0);
         Assert.Equal(RuleCodes.Duplicate, again.Code);
     }
 
@@ -215,12 +222,12 @@ public class CityEngineTests
     public void Trade_center_waits_on_castle_8_and_the_queue_is_one_mason()
     {
         var city = WithResources(TestStarts.Repaired(T0));
-        var trade = CityEngine.Place(city, Guid.NewGuid(), BuildingId.TradeCenter, 0, 0, T0);
+        var trade = CityEngine.Place(city, Guid.NewGuid(), BuildingId.TradeCenter, G.O + 0, G.O + 0, T0);
         Assert.Equal(RuleCodes.Prerequisites, trade.Code);
 
-        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
+        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
         Assert.True(farm.Ok);
-        var mill = CityEngine.Place(farm.State, Guid.NewGuid(), BuildingId.LumberMill, 4, 0, T0);
+        var mill = CityEngine.Place(farm.State, Guid.NewGuid(), BuildingId.LumberMill, G.O + 4, G.O + 0, T0);
         Assert.Equal(RuleCodes.QueueFull, mill.Code);
     }
 
@@ -228,7 +235,7 @@ public class CityEngineTests
     public void Construction_completes_from_the_server_clock_and_then_produces()
     {
         var city = TestStarts.Repaired(T0);
-        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
+        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
         Assert.Equal(0, placed.State.Buildings.Single(b => b.Kind == BuildingId.Farm).Level);
         int seconds = BuildingCatalog.Level(BuildingId.Farm, 1).Seconds;
 
@@ -257,7 +264,7 @@ public class CityEngineTests
             .Set(ResourceId.Ore, 2000m)
             .Set(ResourceId.Food, 100m);
         var farmId = Guid.NewGuid();
-        var placed = CityEngine.Place(city, farmId, BuildingId.Farm, 0, 0, T0);
+        var placed = CityEngine.Place(city, farmId, BuildingId.Farm, G.O + 0, G.O + 0, T0);
         var built = CityEngine.Settle(placed.State, placed.State.Buildings.Single(b => b.Id == farmId).FinishesAt!.Value);
         var started = CityEngine.Upgrade(built.State, farmId, built.State.LastResourceAt);
         Assert.True(started.Ok, started.Message);
@@ -330,11 +337,11 @@ public class CityEngineTests
     public void Castle_tax_lets_a_farm_builder_afford_the_next_hall()
     {
         var city = TestStarts.Repaired(T0);
-        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
+        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
         var later = CityEngine.Settle(farm.State, T0.AddHours(2));
         Assert.True(later.State.Resources[ResourceId.Lumber] > farm.State.Resources[ResourceId.Lumber]);
         Assert.Equal(farm.State.Resources[ResourceId.Gold], later.State.Resources[ResourceId.Gold]); // gold is premium: nothing mints it
-        var mill = CityEngine.Place(later.State, Guid.NewGuid(), BuildingId.LumberMill, 4, 0, T0.AddHours(2));
+        var mill = CityEngine.Place(later.State, Guid.NewGuid(), BuildingId.LumberMill, G.O + 4, G.O + 0, T0.AddHours(2));
         Assert.True(mill.Ok, mill.Message);
     }
 
@@ -650,8 +657,8 @@ public class PresentationTests
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var city = TestStarts.Repaired(now);
-        Assert.False(CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, 6, 10, now).Ok); // retired: gold is premium
-        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Warehouse, 6, 10, now);
+        Assert.False(CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, G.O + 6, G.O + 10, now).Ok); // retired: gold is premium
+        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Warehouse, G.O + 6, G.O + 10, now);
         Assert.True(placed.Ok, placed.Message);
         var later = CityEngine.Settle(placed.State, now.AddHours(24)).State;
         Assert.True(later.Resources.CanAfford(BuildingCatalog.Level(BuildingId.LumberMill, 1).Cost));

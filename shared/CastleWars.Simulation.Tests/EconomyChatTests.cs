@@ -21,7 +21,7 @@ public class EconomyChatTests
         foreach (var def in BuildingCatalog.All)
             for (int lv = 1; lv <= 30; lv++) Assert.Equal(0m, def.Levels[lv - 1].ProductionPerHour[ResourceId.Gold]);
         var city = City(0);
-        Assert.False(CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, 0, 0, T0).Ok);
+        Assert.False(CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, G.O + 0, G.O + 0, T0).Ok);
         Assert.DoesNotContain(CityEngine.BuildOptions(city, T0), o => o.Kind == BuildingId.GoldMine);
     }
 
