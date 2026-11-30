@@ -17,7 +17,7 @@ namespace CastleWars.Client
     /// </summary>
     public sealed class OfflineRealm
     {
-        [Serializable] private class SavedBuilding { public string id; public string kind; public int level; public int x; public int y; public long finishesAt; }
+        [Serializable] private class SavedBuilding { public string id; public string kind; public int level; public int x; public int y; public long finishesAt; public int rotation; public int legacyX = -1; public int legacyY = -1; }
         [Serializable] private class SavedAmount { public string id; public string amount; }
         [Serializable] private class SavedStack { public string unitId; public int tier; public int count; }
         [Serializable] private class SavedOrder { public string id; public string unitId; public int tier; public int count; public string hall; public long finishesAt; }
@@ -38,6 +38,9 @@ namespace CastleWars.Client
             public long starvedSince;
             /// <summary>M10b: phone saves from before water get 300 water once (mirrors the server migration).</summary>
             public bool waterGranted;
+            /// <summary>M10c: 0 or 1 = a phone save on the old 24 grid (moved into the 128 frame on read), 2 = frame tiles.</summary>
+            public int gridVersion;
+            public int gridSize;
             public SavedBuilding[] buildings;
             public SavedAmount[] resources;
             public SavedStack[] troops;
@@ -91,6 +94,8 @@ namespace CastleWars.Client
                 else if (path == "/api/city/collect") result = City("collect");
                 else if (path == "/api/city/buildings") result = Place(body);
                 else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/upgrade")) result = Upgrade(path.Substring(20, path.Length - 28));
+                else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/rotate")) result = Rotate(path.Substring(20, path.Length - 27), body);
+                else if (path == "/api/city/land/unlock") result = UnlockLand();
                 else if (method == "GET" && path == "/api/field") result = Field();
                 else if (path == "/api/field/train") result = Train(body);
                 else if (path == "/api/field/commander") result = Appoint(body);
@@ -184,8 +189,24 @@ namespace CastleWars.Client
             if (req == null || !BuildingCatalog.TryGet(req.buildingId ?? "", out var def)) return Error(RuleCodes.UnknownBuilding, "That building is not in the ledger.");
             var now = Clock();
             ResolveDue(now);
-            var action = CityEngine.Place(ReadState(), Guid.NewGuid(), def.Id, req.x, req.y, now);
+            var action = CityEngine.Place(ReadState(), Guid.NewGuid(), def.Id, req.x, req.y, now, req.rotation);
             return Mutation(action, now);
+        }
+
+        private string Rotate(string id, string body)
+        {
+            if (!Guid.TryParse(id, out var guid)) return Error(RuleCodes.NotFound, "That hall is not in this city.");
+            var req = JsonUtility.FromJson<RotateRequestDto>(body ?? "{}") ?? new RotateRequestDto();
+            var now = Clock();
+            ResolveDue(now);
+            return Mutation(CityEngine.Rotate(ReadState(), guid, req.rotation, now), now);
+        }
+
+        private string UnlockLand()
+        {
+            var now = Clock();
+            ResolveDue(now);
+            return Mutation(CityEngine.UnlockLand(ReadState(), now), now);
         }
 
         private string Upgrade(string id)
@@ -613,11 +634,12 @@ namespace CastleWars.Client
             {
                 var def = BuildingCatalog.Get(b.Kind);
                 bool busy = b.FinishesAt.HasValue && b.FinishesAt.Value > now;
-                int next = Math.Min(BuildingCatalog.MaxLevel, b.Level + 1);
-                var spec = b.Level >= BuildingCatalog.MaxLevel ? null : BuildingCatalog.Level(b.Kind, Math.Max(1, next));
+                int top = def.TopLevel;
+                int next = Math.Min(top, b.Level + 1);
+                var spec = b.Level >= top ? null : BuildingCatalog.Level(b.Kind, Math.Max(1, next));
                 string code = "", message = "";
                 bool can = true;
-                if (b.Level >= BuildingCatalog.MaxLevel) { can = false; code = RuleCodes.MaxLevel; message = "This building has reached level 30."; }
+                if (b.Level >= top) { can = false; code = RuleCodes.MaxLevel; message = top < BuildingCatalog.MaxLevel ? def.Name + " has no levels to raise." : "This building has reached level 30."; }
                 else if (busy) { can = false; code = RuleCodes.Busy; message = "Masons are already working here."; }
                 else if (CityEngine.RankBlock(state, b, out var rankMessage) is string rank && rank.Length > 0) { can = false; code = rank; message = rankMessage; }
                 else if (queueFull) { can = false; code = RuleCodes.QueueFull; message = "Every mason is already at work."; }
@@ -626,7 +648,8 @@ namespace CastleWars.Client
                 {
                     id = b.Id.ToString(), kind = b.Kind.ToString(), name = def.Name, level = b.Level, x = b.X, y = b.Y, width = def.Width, height = def.Height,
                     stage = BuildingCatalog.VisualStage(b.Level), busy = busy, finishesAt = busy ? b.FinishesAt.Value.ToUniversalTime().ToString("o") : "",
-                    nextLevel = b.Level >= BuildingCatalog.MaxLevel ? b.Level : next, nextSeconds = spec != null ? spec.Seconds : 0, canUpgrade = can,
+                    rotation = b.Rotation, footprint = CityGrid.ClassName(def.Footprint),
+                    nextLevel = b.Level >= top ? b.Level : next, nextSeconds = spec != null ? spec.Seconds : 0, canUpgrade = can,
                     blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost),
                     needs = b.Kind == BuildingId.RoyalCastle && b.Level < BuildingCatalog.MaxLevel ? CityEngine.MissingForCastle(state, b.Level + 1).Select(n => new CostDto { id = n.kind.ToString(), amount = n.level }).ToArray() : new CostDto[0],
                     perHour = b.Level > 0 ? Costs(BuildingCatalog.Level(b.Kind, b.Level).ProductionPerHour) : new CostDto[0],
@@ -636,15 +659,24 @@ namespace CastleWars.Client
             var options = CityEngine.BuildOptions(state, now).Select(o => new BuildOptionDto
             {
                 kind = o.Kind.ToString(), name = o.Name, width = o.Width, height = o.Height, seconds = o.Seconds, available = o.Available,
-                blockCode = o.BlockCode, blockMessage = o.BlockMessage, bespokeMesh = o.BespokeMesh, costs = Costs(o.Cost)
+                blockCode = o.BlockCode, blockMessage = o.BlockMessage, bespokeMesh = o.BespokeMesh, costs = Costs(o.Cost),
+                footprint = o.Footprint, maxCount = o.MaxCount, count = CityEngine.CountKind(state, o.Kind), instant = o.Instant
             }).ToArray();
+            int gsize = CityGrid.ClampSize(state.GridSize), gnext = gsize + CityGrid.UnlockStep;
+            var grid = new GridDto
+            {
+                frame = CityGrid.Frame, tileMeters = CityGrid.TileMeters, size = gsize, offset = CityGrid.Offset(gsize), maxSize = CityGrid.MaxSize,
+                nextSize = gsize >= CityGrid.MaxSize ? 0 : gnext, nextKeepLevel = gsize >= CityGrid.MaxSize ? 0 : CityGrid.UnlockKeepLevel(gnext),
+                nextCosts = gsize >= CityGrid.MaxSize ? new CostDto[0] : Costs(CityGrid.UnlockCost(gnext))
+            };
             return new CityPayloadDto
             {
                 serverNow = now.ToUniversalTime().ToString("o"), accountId = _save.accountId, displayName = _save.displayName, isGuest = true,
                 stateId = "state-1", stateName = KingdomRules.StateName(1) + " (this phone)", castleLevel = castleLevel, queueSlots = queueSlots, queueUsed = queueUsed,
                 power = CityEngine.CityPower(state), castleSkinId = "", legionSkinId = "", cosmeticsAffectStats = false,
                 resources = resources.ToArray(), storage = storage.ToArray(), buildings = buildings.ToArray(), buildOptions = options,
-                citizens = Population.Citizens(state), happiness = Population.Happiness(state), mood = Population.Mood(state)
+                citizens = Population.Citizens(state), happiness = Population.Happiness(state), mood = Population.Mood(state),
+                grid = grid
             };
         }
 
@@ -678,28 +710,46 @@ namespace CastleWars.Client
                 Buildings = (_save.buildings ?? new SavedBuilding[0]).Select(b => new PlacedBuilding
                 {
                     Id = Guid.Parse(b.id), Kind = (BuildingId)Enum.Parse(typeof(BuildingId), b.kind), Level = b.level, X = b.x, Y = b.y,
-                    FinishesAt = b.finishesAt > 0 ? new DateTimeOffset(b.finishesAt, TimeSpan.Zero) : (DateTimeOffset?)null
+                    FinishesAt = b.finishesAt > 0 ? new DateTimeOffset(b.finishesAt, TimeSpan.Zero) : (DateTimeOffset?)null,
+                    Rotation = b.rotation, LegacyX = b.legacyX >= 0 ? b.legacyX : (int?)null, LegacyY = b.legacyY >= 0 ? b.legacyY : (int?)null
                 }).ToList(),
+                // M10c: phone saves from before the interior grid are version 0/1 and get moved on this read (CityGrid.Migrate)
+                GridVersion = _save.gridVersion <= 0 ? 1 : _save.gridVersion,
+                GridSize = _save.gridSize <= 0 ? CityGrid.StartSize : _save.gridSize,
                 Resources = bag,
                 LastResourceAt = new DateTimeOffset(_save.lastResourceAt, TimeSpan.Zero),
                 // M10b: the garrison at home eats and drinks (and deserts when both stores are empty too long)
-                Troops = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).Select(t => new TroopStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList(),
+                Troops = ReadTroops(),
                 StarvedSince = _save.starvedSince > 0 ? new DateTimeOffset(_save.starvedSince, TimeSpan.Zero) : (DateTimeOffset?)null
             };
+        }
+
+        private readonly Dictionary<string, int> _troopsAtRead = new Dictionary<string, int>();
+
+        private List<TroopStack> ReadTroops()
+        {
+            _troopsAtRead.Clear();
+            var list = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).Select(t => new TroopStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList();
+            foreach (var t in list) _troopsAtRead[t.UnitId + ":" + t.Tier] = t.Count;
+            return list;
         }
 
         private void WriteState(CityState state)
         {
             _save.lastResourceAt = state.LastResourceAt.UtcTicks;
             _save.starvedSince = state.StarvedSince.HasValue ? state.StarvedSince.Value.UtcTicks : 0;
+            // only the soldiers who deserted since the read leave (troops marched out or recalled meanwhile stay as they are)
             if (state.Troops != null && _save.troops != null)
                 foreach (var row in _save.troops)
                 {
                     var left = state.Troops.FirstOrDefault(t => t.UnitId == row.unitId && t.Tier == row.tier);
-                    if (left != null && left.Count < row.count) row.count = left.Count;
+                    if (left == null || !_troopsAtRead.TryGetValue(row.unitId + ":" + row.tier, out int read)) continue;
+                    if (left.Count < read) row.count = Math.Max(0, row.count - (read - left.Count));
                 }
             _save.resources = state.Resources.Entries().Select(e => new SavedAmount { id = ResourceIds.Key(e.Id), amount = e.Amount.ToString(CultureInfo.InvariantCulture) }).ToArray();
-            _save.buildings = state.Buildings.Select(b => new SavedBuilding { id = b.Id.ToString(), kind = b.Kind.ToString(), level = b.Level, x = b.X, y = b.Y, finishesAt = b.FinishesAt.HasValue ? b.FinishesAt.Value.UtcTicks : 0 }).ToArray();
+            _save.buildings = state.Buildings.Select(b => new SavedBuilding { id = b.Id.ToString(), kind = b.Kind.ToString(), level = b.Level, x = b.X, y = b.Y, finishesAt = b.FinishesAt.HasValue ? b.FinishesAt.Value.UtcTicks : 0, rotation = b.Rotation, legacyX = b.LegacyX ?? -1, legacyY = b.LegacyY ?? -1 }).ToArray();
+            _save.gridVersion = state.GridVersion;
+            _save.gridSize = state.GridSize;
         }
 
         private void Load()

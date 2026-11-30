@@ -54,6 +54,9 @@ namespace CastleWars.Client
         public CostDto[] needs;
         public CostDto[] perHour;
         public CostDto[] nextPerHour;
+        /// <summary>M10c: 0/90/180/270 and the footprint class.</summary>
+        public int rotation;
+        public string footprint;
     }
 
     [Serializable]
@@ -69,6 +72,25 @@ namespace CastleWars.Client
         public string blockMessage;
         public bool bespokeMesh;
         public CostDto[] costs;
+        /// <summary>M10c: footprint class, how many may stand, how many stand, laid at once.</summary>
+        public string footprint;
+        public int maxCount = 1;
+        public int count;
+        public bool instant;
+    }
+
+    /// <summary>M10c: the castle interior grid (128-tile frame of 4 m tiles, centred unlocked square).</summary>
+    [Serializable]
+    public class GridDto
+    {
+        public int frame = 128;
+        public int tileMeters = 4;
+        public int size = 32;
+        public int offset = 48;
+        public int maxSize = 128;
+        public int nextSize;
+        public int nextKeepLevel;
+        public CostDto[] nextCosts;
     }
 
     [Serializable]
@@ -95,6 +117,7 @@ namespace CastleWars.Client
         public int citizens;
         public int happiness = 100;
         public string mood;
+        public GridDto grid;
     }
 
     [Serializable]
@@ -261,6 +284,13 @@ namespace CastleWars.Client
         public string buildingId;
         public int x;
         public int y;
+        public int rotation;
+    }
+
+    [Serializable]
+    public class RotateRequestDto
+    {
+        public int rotation;
     }
 
     /// <summary>
@@ -308,10 +338,25 @@ namespace CastleWars.Client
             }, fail));
         }
 
-        public void Place(string kind, int x, int y, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
+        public void Place(string kind, int x, int y, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail) => Place(kind, x, y, 0, idempotencyKey, ok, fail);
+
+        public void Place(string kind, int x, int y, int rotation, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
         {
-            var body = JsonUtility.ToJson(new PlaceRequestDto { buildingId = kind, x = x, y = y });
+            var body = JsonUtility.ToJson(new PlaceRequestDto { buildingId = kind, x = x, y = y, rotation = rotation });
             StartCoroutine(Post("/api/city/buildings", body, idempotencyKey, text => FinishCity(text, ok, fail), fail));
+        }
+
+        /// <summary>M10c: turn a hall in place (server-checked).</summary>
+        public void Rotate(string buildingId, int rotation, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
+        {
+            var body = JsonUtility.ToJson(new RotateRequestDto { rotation = rotation });
+            StartCoroutine(Post("/api/city/buildings/" + buildingId + "/rotate", body, idempotencyKey, text => FinishCity(text, ok, fail), fail));
+        }
+
+        /// <summary>M10c: buy the next ring of land.</summary>
+        public void UnlockLand(string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
+        {
+            StartCoroutine(Post("/api/city/land/unlock", "{}", idempotencyKey, text => FinishCity(text, ok, fail), fail));
         }
 
         public void Upgrade(string buildingId, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
