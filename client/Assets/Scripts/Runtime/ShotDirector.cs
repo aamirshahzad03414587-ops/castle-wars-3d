@@ -127,6 +127,7 @@ namespace CastleWars.Client
             yield return Settle(20);
             yield return Capture("00d_new_player_repair_keep");
             game.Deselect();
+            yield return StarterShots(game, realm);
 
             // the shots below show a lord some days in; the fixture plays those days through the real routes
             Progress(realm, 14);
@@ -136,6 +137,7 @@ namespace CastleWars.Client
             game.Refresh();
             yield return Settle(120);
             yield return IconShot(game);
+            yield return ChatShots(game, realm);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_QUICK") == "1")
             {
                 yield return Lineup(game);
@@ -381,7 +383,7 @@ namespace CastleWars.Client
 
         private static readonly (string kind, int x, int y)[] Plan =
         {
-            ("LumberMill", 9, 5), ("StoneQuarry", 13, 4), ("Farm", 6, 6), ("GoldMine", 6, 10), ("Barracks", 14, 11), ("ArcheryRange", 14, 8),
+            ("LumberMill", 9, 5), ("StoneQuarry", 13, 4), ("Farm", 6, 6), ("Barracks", 14, 11), ("ArcheryRange", 14, 8),
             ("Warehouse", 6, 13), ("IronMine", 17, 5), ("CityWalls", 10, 14), ("HeroHall", 14, 15),
             ("Watchtower", 9, 8), ("TrainingGrounds", 17, 9), ("Tavern", 17, 13), ("Academy", 10, 17), ("Blacksmith", 6, 16),
             ("Treasury", 13, 18), ("Hospital", 3, 9), ("Marketplace", 17, 17), ("Prison", 3, 13), ("DefensiveTowers", 13, 14),
@@ -596,6 +598,122 @@ namespace CastleWars.Client
             var after = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             decimal Lumber(CityPayloadDto c) { foreach (var r in c.resources) if (r.id == "lumber") return (decimal)r.amount; return 0m; }
             Note("lumber " + Lumber(before) + " -> " + Lumber(after) + " (includes 2 h of mill output)");
+        }
+
+        // ---------------- t74u: starter quests, speed-ups, shop, chat ----------------
+
+        /// <summary>The first starter quests as a new lord plays them: repair the keep, CLAIM on the HUD tracker, place a
+        /// farm, spend the oath's speed-up on the real build timer, then the daily reward and the shop. Every step goes
+        /// through the same routes the buttons use.</summary>
+        private IEnumerator StarterShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var keep = Find(city, "RoyalCastle");
+            Mut(realm, "/api/city/buildings/" + keep.id + "/upgrade", "{}", city);
+            realm.FastForward(TimeSpan.FromMinutes(1));
+            game.Refresh();
+            yield return Settle(30);
+            game.Tracker.Refresh(true);
+            yield return Wait(() => game.Tracker.Current != null && game.Tracker.Current.done, 10f);
+            Note("tracker: " + (game.Tracker.Current != null ? game.Tracker.Current.stepId + " done=" + game.Tracker.Current.done : "none"));
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 4f, 35f, 50f);
+            yield return Settle(30);
+            yield return Capture("30_quest_tracker_claim");
+            bool done = false;
+            game.Tracker.Claim(() => done = true);
+            yield return Wait(() => done, 10f);
+            yield return Settle(20);
+            Note("after claim: " + (game.Tracker.Current != null ? game.Tracker.Current.stepId + " " + game.Tracker.Current.value + "/" + game.Tracker.Current.target : "none"));
+
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Mut(realm, "/api/city/buildings", "{\"buildingId\":\"Farm\",\"x\":6,\"y\":6}", city);
+            game.Refresh();
+            yield return Settle(20);
+            game.Shop.View = null;
+            game.Shop.Open("ITEMS");
+            yield return Wait(() => game.Shop.View != null, 10f);
+            yield return Settle(15);
+            Note("items: build " + game.Shop.View.buildLabel + " " + game.Shop.View.buildSecondsLeft + " s, " + game.Shop.View.items.Count + " item kind(s)");
+            yield return Capture("31_speedup_items");
+            done = false;
+            game.Shop.Act(new DeskRequest { action = "use_item", itemId = "speed_build_5m", target = "build", count = 1 }, "The masons hurry.");
+            yield return Settle(30);
+            Note("after speed-up: build " + game.Shop.View.buildSecondsLeft + " s left");
+            yield return Capture("32_speedup_used");
+
+            game.Shop.Open("DAILY");
+            yield return Settle(15);
+            yield return Capture("33_shop_daily_before");
+            game.Shop.Act(new DeskRequest { action = "claim_login" }, "Today's reward is in your stores.");
+            yield return Settle(30);
+            Note("gold after login: " + game.Shop.View.gold);
+            yield return Capture("34_shop_daily_claimed");
+            game.Shop.Open("SHOP");
+            yield return Settle(15);
+            yield return Capture("35_shop");
+            game.Shop.Act(new DeskRequest { action = "buy", offerId = "crate_food", count = 1 }, "Bought.");
+            yield return Settle(30);
+            Note("gold after crate: " + game.Shop.View.gold);
+            yield return Capture("35b_shop_bought");
+            game.Shop.Open("GOLD");
+            yield return Settle(15);
+            yield return Capture("36_shop_gold_packs");
+            game.Shop.Close();
+            game.Refresh();
+            yield return Settle(30);
+            game.Tracker.Refresh(true);
+            yield return Settle(30);
+            Note("tracker now: " + (game.Tracker.Current != null ? game.Tracker.Current.stepId + " " + game.Tracker.Current.value + "/" + game.Tracker.Current.target : "none"));
+            yield return Capture("37_quest_tracker_farm_done");
+
+            game.Chat.View = null;
+            game.Chat.Open("KINGDOM");
+            yield return Wait(() => game.Chat.View != null, 10f);
+            yield return Settle(15);
+            yield return Capture("38_chat_locked");
+            game.Chat.Close();
+        }
+
+        /// <summary>The three chat channels and the players list, at keep 4+ (the shots' lord is days in by now).</summary>
+        private IEnumerator ChatShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var map = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;
+            Note("chat unlocked=" + map.chatUnlocked + " at keep " + map.you.keepLevel);
+            var open = map.alliances.Find(a => a.open);
+            if (!map.inAlliance && open != null) Note("join: " + World(realm, "{\"action\":\"join_alliance\",\"allianceId\":\"" + open.id + "\"}"));
+            var bot = map.nearby.Find(c => c.bot);
+            realm.FastForward(TimeSpan.FromMinutes(40)); // bot lords talk in the kingdom and alliance channels
+            Note("kingdom: " + World(realm, "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"Aamir of the east road. Trading lumber for stone, whisper me.\"}"));
+            realm.FastForward(TimeSpan.FromSeconds(5));
+            Note("alliance: " + World(realm, "{\"action\":\"chat\",\"kind\":\"alliance\",\"text\":\"Holding the east road, send word if raiders cross the river.\"}"));
+            realm.FastForward(TimeSpan.FromSeconds(5));
+            Note("private: " + World(realm, "{\"action\":\"chat\",\"kind\":\"private\",\"targetId\":\"" + bot.id + "\",\"text\":\"Well met, neighbour. Shall we keep the road between us peaceful?\"}"));
+            realm.FastForward(TimeSpan.FromSeconds(5));
+            Note("filtered: " + World(realm, "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"Whoever burned my farm is a bastard.\"}"));
+            realm.FastForward(TimeSpan.FromMinutes(12)); // the bot answers the private words on its next turn
+            game.Chat.View = null;
+            game.Chat.Open("KINGDOM");
+            yield return Wait(() => game.Chat.View != null, 10f);
+            yield return Settle(20);
+            yield return Capture("39_chat_kingdom");
+            game.Chat.Open("ALLIANCE");
+            yield return Settle(20);
+            yield return Capture("40_chat_alliance");
+            game.Chat.DmWith = "";
+            game.Chat.Open("PRIVATE");
+            yield return Settle(15);
+            yield return Capture("41_chat_private_list");
+            game.Chat.OpenPrivate(bot.id, bot.lord);
+            yield return Settle(20);
+            Note("dm thread: " + game.Chat.View.privateChat.Count + " line(s)");
+            yield return Capture("42_chat_private");
+            game.Chat.ProfileId = bot.id;
+            game.Chat.Open("PLAYERS");
+            yield return Settle(20);
+            yield return Capture("43_chat_players_profile");
+            game.Chat.Close();
+            yield return Settle(5);
         }
 
         private string World(OfflineRealm realm, string body)

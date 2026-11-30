@@ -106,8 +106,8 @@ namespace CastleWars.Client.Tests
                 Assert.IsTrue(string.IsNullOrEmpty(joined.error), joined.message);
                 Assert.IsTrue(joined.world.inAlliance);
                 Assert.Greater(joined.world.members.Count, 1);
-                var said = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"text\":\"Hold the gate\"}", "chat-key-1")).world;
-                Assert.IsTrue(said.chat.Any(c => c.text == "Hold the gate"));
+                var locked = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"text\":\"Hold the gate\"}", "chat-key-1"));
+                Assert.AreEqual("chat_locked", locked.error, "chat opens at keep level 4");
                 RepairKeep(realm, true);
 
                 realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", null);
@@ -296,6 +296,76 @@ namespace CastleWars.Client.Tests
         }
 
         /// <summary>The real opening: repair the level-0 keep through the upgrade route, let the masons finish, optionally swear the oath.</summary>
+        [Test]
+        public void OfflineRealmRunsTheShopSpeedUpsAndTheThreeChats()
+        {
+            var realm = new OfflineRealm();
+            realm.Reset();
+            var now = new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero);
+            realm.Clock = () => now;
+            try
+            {
+                realm.Handle("POST", "/api/auth/guest", "{\"deviceId\":\"t\",\"displayName\":\"Test\"}", null);
+                RepairKeep(realm, true);
+                var p = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress;
+                Assert.AreEqual("s_farm", p.campaign.stepId);
+                Assert.IsTrue(p.items.Any(i => i.id == "speed_build_5m" && i.count == 1), "the oath pays a speed-up");
+                Assert.AreEqual("nothing_running", JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"use_item\",\"itemId\":\"speed_build_5m\",\"target\":\"build\",\"count\":1}", "use-key-0")).error);
+                var placed = JsonUtility.FromJson<MutationDto>(realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Farm\",\"x\":6,\"y\":6}", "farm-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(placed.error), placed.message);
+                p = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress;
+                Assert.Greater(p.buildSecondsLeft, 0, "the farm is on the scaffold");
+                var used = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"use_item\",\"itemId\":\"speed_build_5m\",\"target\":\"build\",\"count\":1}", "use-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(used.error), used.message);
+                Assert.Greater(used.secondsSaved, 0);
+                Assert.IsFalse(used.progress.items.Any(i => i.id == "speed_build_5m"), "the item is spent");
+                var city = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null));
+                Assert.IsTrue(city.buildings.Any(b => b.kind == "Farm" && b.level == 1), "the real build timer moved and the farm finished");
+                var quest = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null));
+                Assert.IsTrue(string.IsNullOrEmpty(quest.error), quest.message);
+
+                var login = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_login\"}", "login-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(login.error), login.message);
+                Assert.AreEqual("claimed", JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_login\"}", "login-key-2")).error);
+                int gold = login.progress.gold;
+                Assert.Greater(gold, 0);
+                var crate = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"buy\",\"offerId\":\"crate_food\",\"count\":1}", "buy-key-1"));
+                Assert.IsTrue(string.IsNullOrEmpty(crate.error), crate.message);
+                Assert.AreEqual(gold - 20, crate.progress.gold);
+                Assert.AreEqual("coming_soon", JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"buy\",\"offerId\":\"pack_gold_100\",\"count\":1}", "buy-key-2")).error, "no real-money purchase path");
+
+                realm.Lift(4, 500);
+                var map = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.IsTrue(map.chatUnlocked);
+                Assert.AreEqual("no_alliance", JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"alliance\",\"text\":\"Hello\"}", "chat-key-a")).error);
+                var kingdom = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"Well met, damn it\"}", "chat-key-k"));
+                Assert.IsTrue(string.IsNullOrEmpty(kingdom.error), kingdom.message);
+                Assert.IsTrue(kingdom.world.kingdomChat.Any(c => c.text == "Well met, d*** it"), "the profanity filter masks the word");
+                Assert.AreEqual("rate_limited", JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"again\"}", "chat-key-k2")).error);
+                Assert.AreEqual("too_long", JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"" + new string('a', 201) + "\"}", "chat-key-k3")).error);
+                now = now.AddSeconds(10);
+                var bot = map.nearby.First(c => c.bot);
+                var dm = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"private\",\"targetId\":\"" + bot.id + "\",\"text\":\"Shall we trade?\"}", "chat-key-p"));
+                Assert.IsTrue(string.IsNullOrEmpty(dm.error), dm.message);
+                Assert.IsTrue(dm.world.privateChat.Any(c => c.toId == bot.id));
+                now = now.AddMinutes(25);
+                var later = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.IsTrue(later.privateChat.Any(c => c.fromId == bot.id && c.toId == later.you.id), "the bot lord answers");
+                now = now.AddHours(3);
+                later = JsonUtility.FromJson<WorldReply>(realm.Handle("GET", "/api/world", null, null)).world;
+                Assert.Greater(later.kingdomChat.Count(c => c.fromId != later.you.id), 0, "bot lords talk in the kingdom channel");
+                var joined = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"join_alliance\",\"allianceId\":\"" + map.alliances.First(a => a.open).id + "\"}", "join-key-2"));
+                Assert.IsTrue(string.IsNullOrEmpty(joined.error), joined.message);
+                var ally = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"kind\":\"alliance\",\"text\":\"Hold the gate\"}", "chat-key-a2"));
+                Assert.IsTrue(string.IsNullOrEmpty(ally.error), ally.message);
+                Assert.IsTrue(ally.world.chat.Any(c => c.text == "Hold the gate"));
+            }
+            finally
+            {
+                realm.Reset();
+            }
+        }
+
         private static void RepairKeep(OfflineRealm realm, bool oath)
         {
             var city = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null));
