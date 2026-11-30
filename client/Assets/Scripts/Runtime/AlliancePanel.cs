@@ -261,11 +261,11 @@ namespace CastleWars.Client
         private void WarTab()
         {
             var w = View.war;
-            _title.text = "WAR — " + View.stateName.ToUpperInvariant() + " vs " + (w.enemyStateName ?? "").ToUpperInvariant();
+            _title.text = "WEEKEND WAR";
             var starts = Parse(w.startsAt); var ends = Parse(w.endsAt); var now = Parse(View.serverNow);
             var top = Card(150f, w.open ? new Color(1f, 0.82f, 0.78f, 1f) : new Color(1f, 0.95f, 0.82f, 1f));
             Label(top, w.open ? "<color=#FF6B57>THE WAR IS ON</color> — ends in " + Span(ends - now) : "The war opens in " + Span(starts - now),
-                "Every Friday 18:00 UTC for 48 hours (" + starts.ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + " to " + ends.ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + " your time)."
+                View.stateName + " against " + w.enemyStateName + ". Every Friday 18:00 UTC for 48 hours (" + starts.ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + " to " + ends.ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + " your time)."
                 + (string.IsNullOrEmpty(w.lastResult) ? "" : "\n" + w.lastResult));
             var score = UiSkin.Rect(top, "Score", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-30f, 0f), new Vector2(420f, 120f));
             var st = UiSkin.Text(score, "<color=#8DB8FF>" + w.ourScore + "</color>  :  <color=#FF6B57>" + w.theirScore + "</color>", 64f, UiSkin.Parchment, TextAlignmentOptions.MidlineRight, true);

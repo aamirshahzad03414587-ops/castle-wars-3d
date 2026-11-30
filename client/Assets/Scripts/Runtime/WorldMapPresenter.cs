@@ -100,7 +100,7 @@ namespace CastleWars.Client
             if (view == null) return;
             Rebuild();
             _head.text = "<color=#EEC261>" + view.stateName + "</color>   " + view.castleCount.ToString("N0", CultureInfo.InvariantCulture) + " / " + view.cap.ToString("N0", CultureInfo.InvariantCulture) + " castles"
-                + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR OPEN " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war opens Friday 18:00 UTC") + "</size>";
+                + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
             Select(string.IsNullOrEmpty(SelectedId) || !_castles.ContainsKey(SelectedId) ? view.you.id : SelectedId);
         }
 
@@ -306,6 +306,12 @@ namespace CastleWars.Client
             }
         }
 
+        private void LateUpdate()
+        {
+            // a city refresh (after an action) re-shows the city HUD; the map keeps it hidden while open
+            if (IsOpen && _hud != null && _hud.CityRoot != null && _hud.CityRoot.activeSelf) _hud.CityRoot.SetActive(false);
+        }
+
         private void Update()
         {
             if (!IsOpen) return;
@@ -333,7 +339,7 @@ namespace CastleWars.Client
             var top = UiSkin.Rect(_ui, "Head", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(-80f, 96f));
             UiSkin.Image(top, UiSkin.Panel, new Color(1f, 1f, 1f, 0.92f));
             var ht = UiSkin.Rect(top, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-460f, -10f));
-            _head = UiSkin.Text(ht, "", 36f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft, true);
+            _head = UiSkin.Text(ht, "", 30f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft, true);
             _head.richText = true; _head.textWrappingMode = TextWrappingModes.NoWrap;
             UiSkin.Button(top, "BACK", new Vector2(1f, 0.5f), new Vector2(-130f, 0f), new Vector2(220f, 80f), Close, false, 30f);
             var card = UiSkin.Rect(_ui, "Castle card", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1700f, 170f));

@@ -224,6 +224,8 @@ namespace CastleWars.Client
             }
             game.Kingdom.Close();
 
+            yield return WorldShots(game, realm);
+
             game.Day.Phase = 0.86f;
             View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault + 6f, 35f, 46f);
             yield return Settle(30);
@@ -245,7 +247,7 @@ namespace CastleWars.Client
                     var pos = centre + new Vector3((i - 1.5f) * 2.6f, 0f, side * 3.4f);
                     pos.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(pos) : 0f;
                     var rig = CharacterRig.Create(roles[i], root, pos, 1.9f, i, side == 1);
-                    rig.Face(Vector3.back);
+                    rig.Face(Vector3.forward); // the rigs' visual front is -forward here: this turns the line-up towards the camera
                     rig.Play(roles[i] == CharacterRole.Archer ? "1H_Ranged_Aiming" : roles[i] == CharacterRole.Cavalry ? "Idle" : "Idle", 0f, 1f, 0.3f);
                 }
             }
@@ -389,6 +391,91 @@ namespace CastleWars.Client
             var missing = "";
             foreach (var p in Plan) if (Find(city, p.kind) == null) missing += p.kind + " ";
             if (missing.Length > 0) Note("not built: " + missing);
+        }
+
+        /// <summary>Alliance, chat, help, reinforcements, the 3D state map and the weekend war, all through /api/world
+        /// (offline: the realm's seeded bot lords decide with the same WorldDesk the server uses).</summary>
+        private IEnumerator WorldShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var map = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;
+            Note("world: " + map.stateName + " " + map.castleCount + "/" + map.cap + " castles, " + map.alliances.Count + " alliances, war vs " + map.war.enemyStateName + " open=" + map.war.open);
+            var open = map.alliances.Find(a => a.open);
+            Note("join: " + World(realm, "{\"action\":\"join_alliance\",\"allianceId\":\"" + open.id + "\"}"));
+            Note("chat: " + World(realm, "{\"action\":\"chat\",\"text\":\"Aamir here. Holding the east road, send word if raiders cross the river.\"}"));
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            foreach (var b in city.buildings) if (b.canUpgrade && b.kind != "RoyalCastle") { Mut(realm, "/api/city/buildings/" + b.id + "/upgrade", "{}", city); Note("upgrading " + b.kind + " for a help request"); break; }
+            Note("help ask: " + World(realm, "{\"action\":\"request_help\",\"kind\":\"build\"}"));
+            Note("help all: " + World(realm, "{\"action\":\"help_all\"}"));
+            realm.FastForward(TimeSpan.FromMinutes(30)); // bot lords take their turns: chat, help, reinforce
+            var now = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;
+            var ally = now.members.Find(m => m.bot && m.room > 0);
+            var pick = AlliancePanel.Pick(now.home, Math.Min(ally != null ? ally.room : 0, 6));
+            if (ally != null && pick.Count > 0) Note("reinforce " + ally.name + ": " + World(realm, JsonUtility.ToJson(new WorldRequest { action = "reinforce", targetId = ally.id, troops = pick })));
+            else Note("reinforce skipped: no soldiers at home or no room");
+
+            bool ready = false;
+            game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            foreach (var tab in new[] { ("ALLIANCE", "16_alliance"), ("CHAT", "17_alliance_chat"), ("HELP", "18_alliance_help"), ("REINFORCE", "19_alliance_reinforce"), ("WAR", "20_war_closed") })
+            {
+                game.Alliance.Open(tab.Item1);
+                yield return Settle(10);
+                yield return Capture(tab.Item2);
+            }
+            game.Alliance.Close();
+
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(40);
+            yield return Capture("21_state_map");
+            var near = game.WorldMap.View.nearby.Find(c => c.ally && !c.you);
+            if (near != null)
+            {
+                game.WorldMap.Select(near.id);
+                game.WorldMap.FocusCastle(near.id, 60f);
+                game.Cam.Pitch = 34f;
+                game.Cam.Snap();
+                yield return Settle(30);
+                yield return Capture("22_state_map_ally");
+            }
+            game.WorldMap.Close();
+            yield return Settle(5);
+
+            // jump the realm clock into the weekly window (Friday 18:00 UTC + 1 h) and raid the paired state
+            var window = WarWindow.Evaluate(realm.Clock());
+            var shift = window.Open ? TimeSpan.Zero : window.StartsAt.AddHours(1) - realm.Clock();
+            var baseClock = realm.Clock;
+            realm.Clock = () => baseClock() + shift;
+            Note("clock moved " + shift.TotalHours.ToString("0.0") + " h into the war window");
+            var war = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;
+            var home = war.home;
+            if (war.war.targets.Count > 0 && home.Count > 0)
+            {
+                var target = war.war.targets[war.war.targets.Count - 1];
+                foreach (var t in war.war.targets) if (!t.shielded && t.defenders < target.defenders) target = t;
+                var raid = JsonUtility.FromJson<WorldReply>(Call(realm, "POST", "/api/world", JsonUtility.ToJson(new WorldRequest { action = "attack", targetId = target.id, troops = home })));
+                Note("raid on " + target.lord + " (" + target.defenders + " defenders): " + raid.error + " " + raid.battleTitle + " — " + raid.battleSummary + " score " + (raid.world != null ? raid.world.war.ourScore + ":" + raid.world.war.theirScore : "?"));
+                game.Alliance.LastBattle = raid.battleTitle + ". " + raid.battleSummary;
+            }
+            ready = false;
+            game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.Alliance.Open("WAR");
+            yield return Settle(10);
+            yield return Capture("23_war_open");
+            game.Alliance.Close();
+            game.WorldMap.Open(game.Alliance.View);
+            var bank = game.WorldMap.View.war.targets.Count > 0 ? game.WorldMap.View.war.targets[0].id : "";
+            if (bank != "") { game.WorldMap.Select(bank); game.WorldMap.FocusCastle(bank, 95f); }
+            yield return Settle(40);
+            yield return Capture("24_state_map_war");
+            game.WorldMap.Close();
+            yield return Settle(10);
+        }
+
+        private string World(OfflineRealm realm, string body)
+        {
+            var reply = JsonUtility.FromJson<WorldReply>(Call(realm, "POST", "/api/world", body));
+            return string.IsNullOrEmpty(reply.error) ? "ok " + reply.message : "ERROR " + reply.error + " " + reply.message;
         }
 
         private string Desk(OfflineRealm realm, string body)

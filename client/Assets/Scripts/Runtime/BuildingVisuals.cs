@@ -33,7 +33,7 @@ namespace CastleWars.Client
         private static readonly Dictionary<BuildingId, Recipe> Recipes = new Dictionary<BuildingId, Recipe>
         {
             { BuildingId.RoyalCastle, new Recipe("Castle/Castle_Keep", "Castle/Castle_Tower", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
-            { BuildingId.Barracks, new Recipe("building_barracks_blue", "building_tower_base_blue", new[] { "weaponrack", "target", "barrel" }) },
+            { BuildingId.Barracks, new Recipe("Castle/Castle_Gate", "Castle/Castle_Tower", new[] { "weaponrack", "target", "barrel" }) },
             { BuildingId.ArcheryRange, new Recipe("building_archeryrange_blue", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
             { BuildingId.CavalryStables, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
             { BuildingId.Academy, new Recipe("Village/Manor", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
@@ -47,8 +47,8 @@ namespace CastleWars.Client
             { BuildingId.LumberMill, new Recipe("building_lumbermill_blue", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
             { BuildingId.StoneQuarry, new Recipe("building_mine_blue", "Village/Cottage", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
             { BuildingId.IronMine, new Recipe("building_mine_blue", "building_blacksmith_blue", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
-            { BuildingId.GoldMine, new Recipe("building_mine_blue", "building_well_blue", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
-            { BuildingId.TrainingGrounds, new Recipe("building_tower_base_blue", "building_barracks_blue", new[] { "target", "weaponrack", "tent" }) },
+            { BuildingId.GoldMine, new Recipe("building_mine_blue", "Castle/Castle_WatchTower", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
+            { BuildingId.TrainingGrounds, new Recipe("Castle/Castle_Tower", "Village/LongHouse", new[] { "target", "weaponrack", "tent" }) },
             { BuildingId.HeroHall, new Recipe("Village/Hall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
             { BuildingId.AllianceCenter, new Recipe("Castle/Castle_Tower", "building_church_blue", new[] { "flag_blue", "flag_blue", "tent" }) },
             { BuildingId.Tavern, new Recipe("Village/House", "building_well_blue", new[] { "barrel", "barrel", "crate_long_A" }) },

@@ -64,17 +64,23 @@ A player installs the APK and plays offline on the phone: rebuild the ruined cit
 - Guid primary keys are `ValueGeneratedNever` in the model. The initial migration snapshot was generated before that annotation. The next migration will record it. It does not change the PostgreSQL column type.
 - Citizen paths are straight lines. A NavMesh bake needs the editor and a real terrain mesh.
 - The stone castle is simple modelled geometry with photo textures, not a sculpted asset. Other halls are still stylised KayKit. The horse is low-poly Quaternius. The bow draw borrows the pistol aim clip.
-- Garrison reinforcements can only be viewed and recalled; sending them to an ally needs alliances (M3). The older single-ticket Appoint route still exists beside summons. A forge charter only comes from a legendary pull.
+- The older single-ticket Appoint route still exists beside summons. A forge charter only comes from a legendary pull.
 - Barracks level 1 costs 90 gold, 55 food, 60 wood, and 40 stone. Archery range level 1 costs 85 gold, 30 food, 55 wood, and 25 stone. That is a temporary change so a ruined purse can afford one drill hall. It cannot afford both.
 - Food upkeep is still calculated from `CityState.Troops`. The city mapper builds that state without the troop rows, so companies do not eat. Battle rewards land in the bag before the next city snapshot. Charging upkeep is a later change, and it needs a test that a company actually reduces food.
 - Market quotes are a pure function with no trade route.
 - One commander per account. Appoint spends one ticket and calls `HeroForge.FromDescription`. `ModelCallWired` is still false.
 - A march escrows the soldiers. Survivors return when the server clock passes `arrives_at` and something reads the city or the field. The client asks again two seconds after it thinks a timer is due. It does not finish the order itself.
 - The same battle seed is deterministic, including the ±3% jitter. A different seed can change the numbers.
+- M3 world (alliances, state map, weekend war) lives in the shared `WorldDesk`. The server keeps one `WorldData` jsonb row per state in `state_worlds` (advisory lock per state; both states locked in sorted order for raids); offline keeps it in the save.
+- War raids resolve at once with the real `BattleResolver`: no march time, no rally, no defender notification beyond the war log. Reinforcements also arrive at once.
+- Defender losses in a war raid come off the target's troop rows on the server only for real players. Bot castles keep their losses (no regrowth yet), protected by a 1-hour shield per raid.
+- Help is requester-side: seconds are paid out the next time the requester reads `/api/world`. A help covering the rest of a timer leaves it due "now"; the next settle after any time passes completes it.
+- Without a partner state the server pairs a state with a seeded 1,000-bot "border" state, so the war always has targets. Bot lords act in seeded 10-minute steps, at most 144 per read.
+- Chat and help are poll-only (re-read on open and after each action). No socket push yet.
 
 ## Next milestone
 
-M3: alliances and the weekend war as a real march between players, still resolved on the server. Do not draw a battle the server did not calculate. A second commander waits until that fight has a test. After alliances are actually playing: campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
+M3 is in (alliances, chat, help, reinforcements, the 1,000-castle state map and the weekly war window, server-authoritative with an offline bot fallback). M4: hosting prep only (Dockerfile, render.yaml, in-game server switch), no cloud resources. After that: raid marches with travel time, rallies, campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
 
 ## Phase map
 
@@ -83,8 +89,8 @@ M3: alliances and the weekend war as a real march between players, still resolve
 | P1 Foundation | Solution layout, rules library, auth, database, ledger | Done for the city aggregate. Other modules are boundaries |
 | P2 First playable city | 3D city, build, upgrade, collect, persist | Playable offline in the APK; server tested |
 | P3 Military | Train, commander, NPC battle | Four troops T1–T6, playable offline; server loop tested |
-| P4 Persistent multiplayer | Many players on the map, sockets at scale | State cap and war window only |
-| P5 Alliance warfare | Rallies, territory, weekend war marches | Not started |
+| P4 Persistent multiplayer | Many players on the map, sockets at scale | State map (cap 1,000) with bot fill; no sockets for chat yet |
+| P5 Alliance warfare | Rallies, territory, weekend war marches | Alliances, help, reinforcements, instant weekend-war raids; no marches/rallies/territory |
 | P6 Content | Campaign, quests, events, the rest of the roster's use | Catalog data only |
 | P7 Commercial | Cosmetic shop, admin, anti-cheat beyond authority | Not started |
 | P8 Release | Store builds, privacy, account deletion | Not started |
