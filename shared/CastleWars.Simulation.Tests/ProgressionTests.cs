@@ -185,8 +185,9 @@ public class ProgressionTests
         Assert.Equal(1, p.tickets);
         Assert.Equal(0m, first.Granted[ResourceId.Gold]);
         var second = Campaign.Claim(p, repaired);
-        Assert.False(second.Ok); // the keep is still level 1
-        Assert.Equal("c2_keep", Campaign.Current(p).Id);
+        Assert.False(second.Ok); // no farm yet
+        Assert.Equal("s_farm", Campaign.Current(p).Id);
+        Assert.Equal(1, Items.Count(p, "speed_build_5m")); // the oath also pays a speed-up
     }
 
     [Fact]

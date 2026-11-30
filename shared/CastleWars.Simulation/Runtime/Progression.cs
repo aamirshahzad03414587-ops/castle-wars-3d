@@ -92,6 +92,13 @@ namespace CastleWars.Simulation
         public int campaignStep;
         public List<ReportEntry> reports = new List<ReportEntry>();
         public List<GarrisonEntry> garrison = new List<GarrisonEntry>();
+        /// <summary>Speed-up items by id (LevelEntry.level is the count).</summary>
+        public List<LevelEntry> items = new List<LevelEntry>();
+        public string loginKey = "";
+        public int loginStreak;
+        public string eventKey = "";
+        public int eventProgress;
+        public int eventClaimed;
 
         public static Progress CreateNew()
         {
@@ -112,6 +119,9 @@ namespace CastleWars.Simulation
             if (counters == null) counters = new List<LevelEntry>();
             if (reports == null) reports = new List<ReportEntry>();
             if (garrison == null) garrison = new List<GarrisonEntry>();
+            if (items == null) items = new List<LevelEntry>();
+            if (loginKey == null) loginKey = "";
+            if (eventKey == null) eventKey = "";
             if (activeHeroId == null) activeHeroId = "";
             if (dailyKey == null) dailyKey = "";
             if (weeklyKey == null) weeklyKey = "";
@@ -146,6 +156,9 @@ namespace CastleWars.Simulation
         public int TicketsGranted;
         public List<HeroCard> Heroes = new List<HeroCard>();
         public List<UnitCount> Troops = new List<UnitCount>();
+        public List<LevelEntry> ItemsGranted = new List<LevelEntry>();
+        public int SecondsSaved;
+        public int ItemsUsed;
 
         public static ProgressResult Fail(string code, string message) => new ProgressResult { Ok = false, Code = code, Message = message };
         public static ProgressResult Done() => new ProgressResult { Ok = true };
@@ -162,7 +175,7 @@ namespace CastleWars.Simulation
     public static class HeroSummons
     {
         public const int MaxRoster = 60;
-        public const int TicketGoldPrice = 6000;
+        public const int TicketGoldPrice = 150;
 
         private static readonly string[] Given =
         {
@@ -632,7 +645,7 @@ namespace CastleWars.Simulation
 
     // ================================================================ quests and campaign
 
-    public enum QuestEvent { Login, Collect, Upgrade, Train, BattleWon, Research, Summon, Heal, Reinforce }
+    public enum QuestEvent { Login, Collect, Upgrade, Train, BattleWon, Research, Summon, Heal, Reinforce, Gather, Chat, Alliance }
 
     public sealed class QuestDef
     {
@@ -649,22 +662,23 @@ namespace CastleWars.Simulation
     {
         public static readonly IReadOnlyList<QuestDef> Daily = new List<QuestDef>
         {
-            Q("d_login", "Hold court today", QuestEvent.Login, 1, 0, 0, 0, 500, 0),
+            Q("d_login", "Hold court today", QuestEvent.Login, 1, 300, 300, 0, 10, 0),
             Q("d_collect", "Collect taxes three times", QuestEvent.Collect, 3, 800, 800, 400, 0, 0),
             Q("d_upgrade", "Order two constructions", QuestEvent.Upgrade, 2, 0, 1200, 1200, 0, 0),
             Q("d_train", "Train 20 soldiers", QuestEvent.Train, 20, 1500, 0, 0, 0, 0),
-            Q("d_battle", "Win a battle", QuestEvent.BattleWon, 1, 0, 0, 0, 1500, 1),
-            Q("d_research", "Finish a study", QuestEvent.Research, 1, 0, 600, 600, 600, 0),
-            Q("d_summon", "Summon a hero", QuestEvent.Summon, 1, 0, 0, 0, 1000, 0)
+            Q("d_battle", "Win a battle", QuestEvent.BattleWon, 1, 800, 0, 800, 30, 1),
+            Q("d_research", "Finish a study", QuestEvent.Research, 1, 600, 600, 600, 20, 0),
+            Q("d_summon", "Summon a hero", QuestEvent.Summon, 1, 500, 500, 0, 20, 0),
+            Q("d_gather", "Gather 500 resources on the map", QuestEvent.Gather, 500, 400, 400, 400, 20, 0)
         };
 
         public static readonly IReadOnlyList<QuestDef> Weekly = new List<QuestDef>
         {
-            Q("w_upgrade", "Order fifteen constructions", QuestEvent.Upgrade, 15, 5000, 8000, 8000, 0, 1),
-            Q("w_train", "Train 300 soldiers", QuestEvent.Train, 300, 12000, 0, 0, 4000, 1),
-            Q("w_battle", "Win ten battles", QuestEvent.BattleWon, 10, 0, 0, 0, 12000, 3),
-            Q("w_research", "Finish five studies", QuestEvent.Research, 5, 6000, 6000, 6000, 6000, 1),
-            Q("w_heal", "Heal 50 wounded", QuestEvent.Heal, 50, 4000, 0, 0, 2000, 1)
+            Q("w_upgrade", "Order fifteen constructions", QuestEvent.Upgrade, 15, 5000, 8000, 8000, 50, 1),
+            Q("w_train", "Train 300 soldiers", QuestEvent.Train, 300, 12000, 0, 0, 80, 1),
+            Q("w_battle", "Win ten battles", QuestEvent.BattleWon, 10, 6000, 0, 6000, 150, 3),
+            Q("w_research", "Finish five studies", QuestEvent.Research, 5, 6000, 6000, 6000, 100, 1),
+            Q("w_heal", "Heal 50 wounded", QuestEvent.Heal, 50, 4000, 0, 0, 60, 1)
         };
 
         private static QuestDef Q(string id, string title, QuestEvent ev, int target, int food, int wood, int stone, int gold, int tickets)
@@ -715,7 +729,11 @@ namespace CastleWars.Simulation
                 case QuestEvent.Train: p.Bump("trained", amount); break;
                 case QuestEvent.BattleWon: p.Bump("battles_won", amount); break;
                 case QuestEvent.Upgrade: p.Bump("upgrades", amount); break;
+                case QuestEvent.Gather: p.Bump("gathered", amount); break;
+                case QuestEvent.Chat: p.Bump("chat_sent", amount); break;
+                case QuestEvent.Alliance: p.Bump("alliance_joined", amount); break;
             }
+            DailyEvents.Record(p, ev, amount, now);
         }
 
         private static void Bump(List<QuestEntry> entries, IReadOnlyList<QuestDef> defs, QuestEvent ev, int amount)
@@ -762,14 +780,23 @@ namespace CastleWars.Simulation
         public string Title;
         public string Story;
         public string Goal;
-        public Func<CityState, Progress, bool> Done;
+        /// <summary>The tracked number (keep level, building level, a counter) and the number it has to reach.</summary>
+        public Func<CityState, Progress, int> Value;
+        public int Target;
         public ResourceBag Reward;
         public int Tickets;
+        public List<LevelEntry> Items = new List<LevelEntry>();
+        /// <summary>The keep level this step belongs to (the tracker groups by it).</summary>
+        public int Band;
+        public bool Done(CityState c, Progress p) => Value(c, p) >= Target;
     }
 
     /// <summary>
-    /// "Thrones of the Eternal War", chapter one: the empire has collapsed, the lord inherits a ruined keep and
-    /// rebuilds it. Steps unlock in order; each is checked against the real city and counters.
+    /// The starter quest chain (t74u), "Thrones of the Eternal War" chapter one: the empire has collapsed and the lord
+    /// rebuilds a ruined keep. Short guided steps from keep 0 to keep 5 that teach every core system (build, upgrade,
+    /// speed-ups, daily reward, train, gather, heroes, battle, shop, research, alliance, chat, hospital, the daily event)
+    /// and pay resources, speed-up items and gold. Following them takes a new lord to keep 6, and the last reward pays
+    /// for most of keep 7. Steps unlock in order and are checked against the real city and counters.
     /// </summary>
     public static class Campaign
     {
@@ -779,40 +806,82 @@ namespace CastleWars.Simulation
             "belong to bandits. You hold one thing: a burned keep in the Ember March and the people who stayed. " +
             "Rebuild the ruin, raise a company, and make the March a kingdom again.";
 
+        private static int Keep(CityState c) => CityEngine.CastleLevel(c);
+        private static int B(CityState c, BuildingId k) { int best = 0; foreach (var b in c.Buildings) if (b.Kind == k && b.Level > best) best = b.Level; return best; }
+
         public static readonly IReadOnlyList<CampaignStep> Steps = new List<CampaignStep>
         {
-            // the id stays c1_oath so saved progress keeps its index; the goal is now the real first task
-            S("c1_oath", "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble and make the keep stand again.", "Repair the keep (Royal Castle level 1)",
-                (c, p) => CityEngine.CastleLevel(c) >= 1, 120, 160, 120, 0, 0),
-            S("c2_keep", "Raise the keep", "Masons clear the rubble from the great hall.", "Royal Castle level 2",
-                (c, p) => CityEngine.CastleLevel(c) >= 2, 1500, 1500, 1000, 500, 0),
-            S("c3_bread", "Bread for the March", "Hungry people do not stay. Plough the old fields.", "Build a Farm",
-                (c, p) => Has(c, BuildingId.Farm, 1), 0, 1200, 800, 0, 0),
-            S("c4_steel", "Steel for the realm", "A drill yard turns farmhands into soldiers.", "Build a Barracks",
-                (c, p) => Has(c, BuildingId.Barracks, 1), 2000, 0, 0, 800, 0),
-            S("c5_muster", "The first muster", "Train the first company of the new kingdom.", "Train 10 soldiers",
-                (c, p) => p.Counter("trained") >= 10, 2500, 0, 0, 1000, 1),
-            S("c6_road", "Clear the road", "Bandits hold the old toll. Drive them out.", "Win a battle",
-                (c, p) => p.Counter("battles_won") >= 1, 0, 2000, 2000, 2000, 1),
-            S("c7_council", "A council of scholars", "Old imperial books survive. Put them to use.", "Finish one study at the Academy",
-                (c, p) => p.Counter("research_done") >= 1, 3000, 3000, 3000, 0, 0),
-            S("c8_rebuilt", "The ruin rebuilt", "Banners fly over the Ember March again.", "Royal Castle level 5",
-                (c, p) => CityEngine.CastleLevel(c) >= 5, 6000, 6000, 6000, 4000, 3)
+            // the id stays c1_oath so saved progress keeps its index
+            S("c1_oath", 0, "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble and make the keep stand again.", "Repair the keep (Royal Castle level 1)",
+                (c, p) => Keep(c), 1, 120, 200, 120, 0, 0, 0, ("speed_build_5m", 1)),
+            S("s_farm", 1, "Bread for the March", "Hungry people do not stay. Plough the old fields.", "Build a Farm",
+                (c, p) => B(c, BuildingId.Farm), 1, 100, 300, 200, 0, 10, 0, ("speed_build_5m", 1)),
+            S("s_speed", 1, "Hurry the masons", "A purse of coin buys extra hands. Open ITEMS and spend a speed-up on a timer.", "Use a speed-up item",
+                (c, p) => p.Counter("items_used"), 1, 100, 200, 150, 0, 10, 0, ("speed_build_5m", 1)),
+            S("s_login", 1, "Hold court", "Lords who hold court every day are remembered. Claim today's reward in the SHOP.", "Claim the daily login reward",
+                (c, p) => p.Counter("login_claims"), 1, 100, 100, 100, 50, 0, 0),
+            S("s_mill", 1, "Timber from the river", "The old mill wheel still turns. Put sawyers to work.", "Build a Lumber Mill",
+                (c, p) => B(c, BuildingId.LumberMill), 1, 150, 300, 250, 0, 10, 0),
+            S("s_quarry", 1, "Stone for the walls", "Pale stone lies under the moss. Open the quarry.", "Build a Stone Quarry",
+                (c, p) => B(c, BuildingId.StoneQuarry), 1, 150, 300, 250, 0, 0, 0),
+            S("s_barracks", 1, "Steel for the realm", "A drill yard turns farmhands into soldiers.", "Build a Barracks",
+                (c, p) => B(c, BuildingId.Barracks), 1, 200, 200, 150, 100, 10, 0, ("speed_train_5m", 2)),
+            S("s_train5", 1, "The first muster", "Train the first company of the new kingdom.", "Train 5 soldiers",
+                (c, p) => p.Counter("trained"), 5, 100, 350, 300, 0, 20, 0, ("speed_train_5m", 2)),
+            S("s_keep2", 1, "Raise the keep", "Masons clear the rubble from the great hall.", "Royal Castle level 2",
+                (c, p) => Keep(c), 2, 200, 600, 500, 100, 30, 0, ("speed_build_15m", 1)),
+            S("s_mine", 2, "Ore from the hills", "Blades and spear points need ore. Sink a shaft.", "Build an Iron Mine",
+                (c, p) => B(c, BuildingId.IronMine), 1, 100, 300, 250, 100, 0, 0),
+            S("s_farm3", 2, "Full granaries", "More mouths, more fields.", "Farm level 3",
+                (c, p) => B(c, BuildingId.Farm), 3, 200, 700, 600, 0, 20, 0, ("speed_build_5m", 2)),
+            S("s_gather", 2, "Riches of the March", "Abandoned fields and veins lie on the state map. Send soldiers to gather.", "Gather 100 resources on the state map",
+                (c, p) => p.Counter("gathered"), 100, 200, 350, 300, 100, 20, 0),
+            S("s_hero", 2, "A commander", "Every company needs a captain. Spend your ticket in the Hero Hall.", "Summon a hero",
+                (c, p) => p.pullsTotal, 1, 100, 250, 200, 0, 30, 0, ("speed_train_15m", 1)),
+            S("s_battle", 2, "Clear the road", "Bandits hold the old toll. Drive them out from the FIELD.", "Win a battle",
+                (c, p) => p.Counter("battles_won"), 1, 250, 500, 400, 100, 30, 0),
+            S("s_shop", 2, "The merchant's tent", "A merchant sells crates and speed-ups for gold coins.", "Buy anything in the Shop",
+                (c, p) => p.Counter("shop_bought"), 1, 200, 350, 300, 0, 0, 0),
+            S("s_keep3", 2, "Walls of stone", "The keep rises above the river.", "Royal Castle level 3",
+                (c, p) => Keep(c), 3, 350, 1200, 1000, 200, 40, 0, ("speed_build_15m", 1)),
+            S("s_academy", 3, "A council of scholars", "Old imperial books survive. Give the scholars a roof.", "Build an Academy",
+                (c, p) => B(c, BuildingId.Academy), 1, 250, 500, 400, 200, 0, 0),
+            S("s_research", 3, "The first study", "Put the books to use.", "Finish one study at the Academy",
+                (c, p) => p.Counter("research_done"), 1, 250, 600, 500, 200, 40, 0, ("speed_any_15m", 1)),
+            S("s_alliance", 3, "No keep stands alone", "Lords of the March ride under shared banners.", "Join or found an alliance",
+                (c, p) => p.Counter("alliance_joined"), 1, 200, 350, 300, 0, 50, 0),
+            S("s_train25", 3, "A real company", "Twenty more spears for the walls.", "Train 25 soldiers in total",
+                (c, p) => p.Counter("trained"), 25, 300, 600, 500, 200, 30, 0, ("speed_train_15m", 2)),
+            S("s_warehouse", 3, "A safe store", "Raiders take what is not locked away.", "Build a Warehouse",
+                (c, p) => B(c, BuildingId.Warehouse), 1, 200, 850, 700, 0, 0, 0),
+            S("s_keep4", 3, "The great hall", "The hall is roofed again; envoys can be received.", "Royal Castle level 4",
+                (c, p) => Keep(c), 4, 500, 1700, 1400, 300, 50, 0, ("speed_build_15m", 1)),
+            S("s_chat", 4, "Speak to the realm", "Chat opens at keep 4. Greet the lords of your state.", "Send a message in Kingdom chat",
+                (c, p) => p.Counter("chat_sent"), 1, 200, 350, 300, 0, 30, 0),
+            S("s_hospital", 4, "Beds for the wounded", "Six in ten fallen can be saved with beds and surgeons.", "Build a Hospital",
+                (c, p) => B(c, BuildingId.Hospital), 1, 300, 700, 600, 200, 0, 0),
+            S("s_gather2", 4, "Caravans home", "Keep the gatherers on the roads.", "Gather 1,000 resources in total",
+                (c, p) => p.Counter("gathered"), 1000, 350, 700, 600, 300, 40, 0),
+            S("s_event", 4, "The day's contest", "Every day has its contest: building, mustering or harvesting. Win a tier.", "Claim a daily event reward",
+                (c, p) => p.Counter("event_claims"), 1, 300, 600, 500, 0, 30, 0),
+            S("s_keep5", 4, "Banners on the towers", "The March sees your banners from the river.", "Royal Castle level 5",
+                (c, p) => Keep(c), 5, 600, 2150, 1800, 400, 60, 0, ("speed_build_15m", 1)),
+            S("s_barracks3", 5, "Drill masters", "Better yards, faster drills.", "Barracks level 3",
+                (c, p) => B(c, BuildingId.Barracks), 3, 500, 1450, 1200, 300, 40, 0, ("speed_train_60m", 1)),
+            S("s_keep6", 5, "The ruin rebuilt", "Banners fly over the Ember March again. Keep 7 is within reach.", "Royal Castle level 6",
+                (c, p) => Keep(c), 6, 900, 3350, 2800, 400, 100, 1, ("speed_any_3h", 1))
         };
 
-        private static CampaignStep S(string id, string title, string story, string goal, Func<CityState, Progress, bool> done, int food, int wood, int stone, int gold, int tickets)
+        private static CampaignStep S(string id, int band, string title, string story, string goal, Func<CityState, Progress, int> value, int target,
+            int food, int lumber, int stone, int ore, int gold, int tickets, params (string id, int n)[] items)
         {
-            return new CampaignStep
+            var step = new CampaignStep
             {
-                Id = id, Title = title, Story = story, Goal = goal, Done = done, Tickets = tickets,
-                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, wood), (ResourceId.Stone, stone), (ResourceId.Ore, gold))
+                Id = id, Band = band, Title = title, Story = story, Goal = goal, Value = value, Target = target, Tickets = tickets,
+                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, lumber), (ResourceId.Stone, stone), (ResourceId.Ore, ore), (ResourceId.Gold, gold))
             };
-        }
-
-        private static bool Has(CityState c, BuildingId kind, int level)
-        {
-            foreach (var b in c.Buildings) if (b.Kind == kind && b.Level >= level) return true;
-            return false;
+            foreach (var i in items) step.Items.Add(new LevelEntry { id = i.id, level = i.n });
+            return step;
         }
 
         public static CampaignStep Current(Progress p) => p.campaignStep < Steps.Count ? Steps[p.campaignStep] : null;
@@ -824,9 +893,11 @@ namespace CastleWars.Simulation
             if (!step.Done(city, p)) return ProgressResult.Fail("not_done", step.Goal + " first.");
             p.campaignStep += 1;
             p.tickets += step.Tickets;
+            foreach (var i in step.Items) Items.Add(p, i.id, i.level);
             var r = ProgressResult.Done();
             r.Granted = step.Reward;
             r.TicketsGranted = step.Tickets;
+            foreach (var i in step.Items) r.ItemsGranted.Add(new LevelEntry { id = i.id, level = i.level });
             return r;
         }
     }

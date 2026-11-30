@@ -156,7 +156,7 @@ public class WorldTests
         Assert.True(w.war.ourScore > 0);
         Assert.Equal(w.war.ourScore, enemy.war.theirScore);
         Assert.True(weakest.shieldUntil > War.ToUnixTimeSeconds());
-        Assert.True(fx.Granted[ResourceId.Gold] > 0);
+        Assert.True(fx.Granted[ResourceId.Ore] > 0); // war loot is ore now; gold is premium
         Assert.Empty(w.raids);
         WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 10 } } }, Rich(), War.AddMinutes(4), 9, out r);
         Assert.Equal("shielded", r.Code);

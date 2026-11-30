@@ -30,6 +30,15 @@ namespace CastleWars.Simulation
         public const int HelpMax = 10;
         public const int HelpSeconds = 120;
         public const int ChatKeep = 60;
+        public const int ChatUnlockKeep = 4;
+        public const int ChatMaxLength = 200;
+        public const int KingdomChatKeep = 120;
+        public const int DmKeep = 600;
+        public const int DmPerPairKeep = 60;
+        /// <summary>Rate limit, across every channel: one line per 2 s and at most 5 per 30 s.</summary>
+        public const int ChatGapSeconds = 2;
+        public const int ChatBurst = 5;
+        public const int ChatBurstWindow = 30;
         public const int ShieldSeconds = 3600;
         public const long BotStepSeconds = 600;
         public const int MapSize = 210;
@@ -47,6 +56,18 @@ namespace CastleWars.Simulation
             "Remember: the war window opens Friday 18:00 UTC.", "Sent spears to the new keep in the east.", "Spearmen first if they ride at us.",
             "Archery range finally level ten.", "Heal before the war, beds fill fast.", "Thanks for the helps!", "Anyone trading iron for wood?",
             "Their cavalry keep hitting our archers. Bring pikes.", "Keep your troops home when you sleep."
+        };
+
+        private static readonly string[] KingdomBotChat =
+        {
+            "Good morning, Ember March!", "Anyone know when the war window opens?", "Ore vein north of the river is free.", "Recruiting for our alliance, all keep levels welcome.",
+            "Bandits at the old toll again.", "Selling nothing, buying patience.", "Who has the biggest farm in the state?", "Hold your shields when you sleep, raiders are out.",
+            "Thanks to whoever helped my build.", "New lords: do the starter quests, they pay well.", "The quarries refill overnight.", "Long live the March."
+        };
+        private static readonly string[] BotDmReplies =
+        {
+            "Well met, lord. Keep your walls high.", "Greetings! Our alliance is always looking for brave lords.", "I am busy with the harvest, but thank you for the word.",
+            "Peace between our keeps, friend.", "Ha! Come visit when your keep is taller.", "Send word if raiders cross your river."
         };
 
         /// <summary>A state filled with bot lords and bot alliances, for the offline realm and for a border state with no players yet.</summary>
@@ -260,6 +281,7 @@ namespace CastleWars.Simulation
                 w.lastBotTick += BotStepSeconds;
                 long at = w.lastBotTick;
                 int seed = unchecked((int)Rng.HashString(w.stateId + ":" + at));
+                BotKingdomChat(w, seed, at);
                 foreach (var al in w.alliances)
                 {
                     var bots = new List<WorldCastle>();
@@ -399,14 +421,8 @@ namespace CastleWars.Simulation
                     break;
                 }
                 case "chat":
-                {
-                    if (al == null) { result = WorldResult.Fail("no_alliance", "Join an alliance to use its chat."); break; }
-                    string text = Clean(req.text, 200);
-                    if (text.Length == 0) { result = WorldResult.Fail("bad_request", "Write something first."); break; }
-                    Say(al, actor.Id, actor.Name, text, t);
-                    result = WorldResult.Done();
+                    result = Chat(w, al, me, actor, req, t);
                     break;
-                }
                 case "request_help":
                 {
                     if (al == null) { result = WorldResult.Fail("no_alliance", "Join an alliance to ask for help."); break; }
@@ -571,7 +587,7 @@ namespace CastleWars.Simulation
             if (won)
             {
                 target.shieldUntil = t + ShieldSeconds;
-                fx.Granted = fx.Granted.Add(ResourceBag.Of((ResourceId.Gold, 120 + target.keepLevel * 40), (ResourceId.Food, 80 + target.keepLevel * 25), (ResourceId.Stone, 40 + target.keepLevel * 15)));
+                fx.Granted = fx.Granted.Add(ResourceBag.Of((ResourceId.Ore, 60 + target.keepLevel * 20), (ResourceId.Food, 80 + target.keepLevel * 25), (ResourceId.Stone, 40 + target.keepLevel * 15)));
             }
             Log(w.war, t, actor.Name + (won ? " burned " : " was thrown back from ") + target.name + " (" + enemy.stateName + ").", points, true);
             Log(enemy.war, t, actor.Name + " of " + w.stateName + (won ? " burned " : " was thrown back from ") + target.name + ".", points, false);
@@ -682,6 +698,11 @@ namespace CastleWars.Simulation
             foreach (var r in w.raids)
                 if (r.fromId == actor.Id) v.war.marching.Add(new RaidView { id = r.id, targetId = r.targetId, targetName = r.targetName, count = Total(r.troops), departsAt = r.departsAt, arrivesAt = r.arrivesAt, troops = Copy(r.troops) });
             ViewGathers(v, w, actor, me, now.ToUnixTimeSeconds());
+            v.chatUnlockLevel = ChatUnlockKeep; v.chatMaxLength = ChatMaxLength; v.chatUnlocked = actor.KeepLevel >= ChatUnlockKeep;
+            for (int i = Math.Max(0, w.kingdomChat.Count - 50); i < w.kingdomChat.Count; i++) v.kingdomChat.Add(w.kingdomChat[i]);
+            var myDms = new List<ChatLine>();
+            foreach (var l in w.dms) if (l.fromId == actor.Id || l.toId == actor.Id) myDms.Add(l);
+            for (int i = Math.Max(0, myDms.Count - 120); i < myDms.Count; i++) v.privateChat.Add(myDms[i]);
             int fromLog = Math.Max(0, w.war.log.Count - 25);
             for (int i = w.war.log.Count - 1; i >= fromLog; i--) v.war.log.Add(w.war.log[i]);
             if (enemy != null)
@@ -717,6 +738,101 @@ namespace CastleWars.Simulation
         }
 
         // ---------------- helpers ----------------
+
+        // ---------------- chat (t74u): Kingdom, Alliance and Private ----------------
+
+        private static WorldResult Chat(WorldData w, Alliance al, WorldCastle me, WorldActor actor, WorldRequest req, long t)
+        {
+            string kind = req.kind == "kingdom" || req.kind == "private" ? req.kind : "alliance";
+            if (actor.KeepLevel < ChatUnlockKeep) return WorldResult.Fail("chat_locked", "Chat opens at keep level " + ChatUnlockKeep + ". Your keep is level " + actor.KeepLevel + ".");
+            string raw = (req.text ?? "").Trim();
+            if (raw.Length > ChatMaxLength) return WorldResult.Fail("too_long", "Keep it under " + ChatMaxLength + " characters (" + raw.Length + ").");
+            string text = ChatFilter.Mask(Clean(raw, ChatMaxLength));
+            if (text.Length == 0) return WorldResult.Fail("bad_request", "Write something first.");
+            string limited = RateLimited(w, al, actor.Id, t);
+            if (limited != null) return WorldResult.Fail("rate_limited", limited);
+            switch (kind)
+            {
+                case "kingdom":
+                    w.kingdomChat.Add(new ChatLine { at = t, fromId = actor.Id, fromName = actor.Name, text = text });
+                    if (w.kingdomChat.Count > KingdomChatKeep) w.kingdomChat.RemoveRange(0, w.kingdomChat.Count - KingdomChatKeep);
+                    return WorldResult.Done();
+                case "private":
+                {
+                    var to = w.Castle(req.targetId);
+                    if (to == null || to.id == actor.Id) return WorldResult.Fail(RuleCodes.NotFound, "Pick another lord of this state.");
+                    w.dms.Add(new ChatLine { at = t, fromId = actor.Id, fromName = actor.Name, toId = to.id, toName = to.lord, text = text });
+                    TrimDms(w, actor.Id, to.id);
+                    return WorldResult.Done("Sent to " + to.lord + ".");
+                }
+                default:
+                    if (al == null) return WorldResult.Fail("no_alliance", "Join an alliance to use its chat.");
+                    Say(al, actor.Id, actor.Name, text, t);
+                    return WorldResult.Done();
+            }
+        }
+
+        /// <summary>Null when the lord may speak; otherwise why not. Counts lines in every channel the lord can write to.</summary>
+        public static string RateLimited(WorldData w, Alliance al, string id, long t)
+        {
+            long last = 0; int burst = 0;
+            void Count(List<ChatLine> lines)
+            {
+                if (lines == null) return;
+                for (int i = lines.Count - 1; i >= 0; i--)
+                {
+                    var l = lines[i];
+                    if (t - l.at > ChatBurstWindow) break;
+                    if (l.fromId != id || l.system) continue;
+                    burst++;
+                    if (l.at > last) last = l.at;
+                }
+            }
+            Count(w.kingdomChat); Count(w.dms); if (al != null) Count(al.chat);
+            if (last > 0 && t - last < ChatGapSeconds) return "Slow down: one message every " + ChatGapSeconds + " seconds.";
+            if (burst >= ChatBurst) return "Slow down: at most " + ChatBurst + " messages in " + ChatBurstWindow + " seconds.";
+            return null;
+        }
+
+        private static void TrimDms(WorldData w, string a, string b)
+        {
+            int pair = 0;
+            for (int i = w.dms.Count - 1; i >= 0; i--)
+            {
+                var l = w.dms[i];
+                bool match = (l.fromId == a && l.toId == b) || (l.fromId == b && l.toId == a);
+                if (!match) continue;
+                if (++pair > DmPerPairKeep) w.dms.RemoveAt(i);
+            }
+            if (w.dms.Count > DmKeep) w.dms.RemoveRange(0, w.dms.Count - DmKeep);
+        }
+
+        /// <summary>Bot lords now and then talk in the Kingdom channel and answer private words sent to them.</summary>
+        private static void BotKingdomChat(WorldData w, int seed, long at)
+        {
+            if (w.castles.Count == 0) return;
+            if (Rng.Unit(seed, 71) < 0.3)
+            {
+                var who = w.castles[(int)(Rng.Unit(seed, 72) * w.castles.Count) % w.castles.Count];
+                if (who.bot)
+                {
+                    w.kingdomChat.Add(new ChatLine { at = at, fromId = who.id, fromName = who.lord, text = KingdomBotChat[(int)(Rng.Unit(seed, 73) * KingdomBotChat.Length) % KingdomBotChat.Length] });
+                    if (w.kingdomChat.Count > KingdomChatKeep) w.kingdomChat.RemoveRange(0, w.kingdomChat.Count - KingdomChatKeep);
+                }
+            }
+            var replies = new List<ChatLine>();
+            foreach (var l in w.dms)
+            {
+                if (l.answered || l.at > at) continue;
+                var to = w.Castle(l.toId);
+                if (to == null || !to.bot) continue;
+                l.answered = true;
+                // one answer per sender per step, so a burst of words gets one reply
+                if (replies.Exists(r => r.toId == l.fromId && r.fromId == to.id)) continue;
+                replies.Add(new ChatLine { at = at, fromId = to.id, fromName = to.lord, toId = l.fromId, toName = l.fromName, text = BotDmReplies[(int)(Rng.Unit(seed, 74 + replies.Count) * BotDmReplies.Length) % BotDmReplies.Length], answered = true });
+            }
+            foreach (var r in replies) { w.dms.Add(r); TrimDms(w, r.fromId, r.toId); }
+        }
 
         private static void Say(Alliance al, string fromId, string fromName, string text, long at, bool system = false)
         {

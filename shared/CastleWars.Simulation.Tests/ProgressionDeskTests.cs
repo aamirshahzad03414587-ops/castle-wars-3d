@@ -33,7 +33,7 @@ public class ProgressionDeskTests
         var back = JsonSerializer.Deserialize<ProgressView>(JsonSerializer.Serialize(view, Json), Json);
         Assert.Equal(view.heroes[0].name, back.heroes[0].name);
         Assert.Equal(15, back.research.Count);
-        Assert.Equal(7, back.daily.Count);
+        Assert.Equal(8, back.daily.Count);
         Assert.Equal(1, back.daily.First(q => q.id == "d_summon").progress);
         var saved = JsonSerializer.Deserialize<Progress>(JsonSerializer.Serialize(p, Json), Json);
         Assert.Equal(p.heroes[0].power, saved.heroes[0].power);

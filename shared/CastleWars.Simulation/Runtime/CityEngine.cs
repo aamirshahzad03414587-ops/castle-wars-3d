@@ -226,6 +226,10 @@ namespace CastleWars.Simulation
             {
                 return Fail(settled, RuleCodes.UnknownBuilding, "That building is not in the ledger.");
             }
+            if (BuildingCatalog.Retired(kind))
+            {
+                return Fail(settled, RuleCodes.UnknownBuilding, def.Name + " is retired: gold now comes from quests, the daily reward and events.");
+            }
             if (kind == BuildingId.RoyalCastle || ContainsKind(settled.State, kind))
             {
                 return Fail(settled, RuleCodes.Duplicate, "You already have a " + def.Name + ".");
@@ -324,7 +328,7 @@ namespace CastleWars.Simulation
             for (int i = 0; i < BuildingCatalog.All.Count; i++)
             {
                 var def = BuildingCatalog.All[i];
-                if (def.Id == BuildingId.RoyalCastle)
+                if (def.Id == BuildingId.RoyalCastle || BuildingCatalog.Retired(def.Id))
                 {
                     continue;
                 }

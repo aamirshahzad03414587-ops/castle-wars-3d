@@ -40,7 +40,13 @@ namespace CastleWars.Simulation
         public long arrivesAt;
     }
 
-    [Serializable] public sealed class ChatLine { public long at; public string fromId = ""; public string fromName = ""; public string text = ""; public bool system; }
+    [Serializable]
+    public sealed class ChatLine
+    {
+        public long at; public string fromId = ""; public string fromName = ""; public string text = ""; public bool system;
+        /// <summary>Private (1:1) lines only: who it is for, and whether a bot lord has answered it.</summary>
+        public string toId = ""; public string toName = ""; public bool answered;
+    }
 
     [Serializable]
     public sealed class HelpRequest
@@ -126,9 +132,15 @@ namespace CastleWars.Simulation
         public bool filled;
         public List<ResourceNode> nodes = new List<ResourceNode>();
         public List<GatherMarch> gathers = new List<GatherMarch>();
+        /// <summary>The state-wide Kingdom channel (t74u).</summary>
+        public List<ChatLine> kingdomChat = new List<ChatLine>();
+        /// <summary>Private 1:1 lines between lords of this state, newest last.</summary>
+        public List<ChatLine> dms = new List<ChatLine>();
 
         public void Normalise()
         {
+            if (kingdomChat == null) kingdomChat = new List<ChatLine>();
+            if (dms == null) dms = new List<ChatLine>();
             if (castles == null) castles = new List<WorldCastle>();
             if (alliances == null) alliances = new List<Alliance>();
             if (reinforcements == null) reinforcements = new List<Reinforcement>();
@@ -308,6 +320,12 @@ namespace CastleWars.Simulation
         public List<NodeView> nodes = new List<NodeView>();
         public List<GatherView> gathers = new List<GatherView>();
         public int gatherSlots;
+        public bool chatUnlocked;
+        public int chatUnlockLevel;
+        public int chatMaxLength;
+        public List<ChatLine> kingdomChat = new List<ChatLine>();
+        /// <summary>The acting lord's private lines (both directions), newest last.</summary>
+        public List<ChatLine> privateChat = new List<ChatLine>();
     }
 
     [Serializable]

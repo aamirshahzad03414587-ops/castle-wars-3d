@@ -100,7 +100,7 @@ public class MilitaryTests
         Assert.Equal("attacker", win.Winner);
         Assert.True(win.Defender.Sum(line => line.Lost) > 0);
         Assert.True(win.Rounds.Last().DefenderMorale < win.Rounds[0].DefenderMorale || win.Rounds.Count == 1);
-        Assert.Equal(50, NpcCamps.VictoryLoot(1)[ResourceId.Gold]);
+        Assert.Equal(10, NpcCamps.VictoryLoot(1)[ResourceId.Gold]); // gold is premium (t74u): camps pay a few coins
 
         var loss = BattleResolver.Resolve(few, swarm, Terrain.Plains, null, 2);
         Assert.Equal("defender", loss.Winner);

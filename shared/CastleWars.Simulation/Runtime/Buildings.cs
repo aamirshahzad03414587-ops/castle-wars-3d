@@ -102,7 +102,7 @@ namespace CastleWars.Simulation
             var defs = new List<BuildingDefinition>
             {
                 Def(BuildingId.RoyalCastle, "Royal Castle", "The keep. Levels 1 to 25 still decide which troop tier the kingdom can field. The building itself continues to 30.", 3, 3, 1, "keep", true, 3,
-                    new[] { Prod(ResourceId.Gold, 30m, 1.05m, ProductionCurve.Scaled), Prod(ResourceId.Lumber, 6m, 1.05m, ProductionCurve.Scaled), Prod(ResourceId.Stone, 5m, 1.05m, ProductionCurve.Scaled) }, 100, 24, 60, 55, 0, 18),
+                    new[] { Prod(ResourceId.Lumber, 6m, 1.05m, ProductionCurve.Scaled), Prod(ResourceId.Stone, 5m, 1.05m, ProductionCurve.Scaled) }, 100, 24, 60, 55, 0, 18),
                 Def(BuildingId.Barracks, "Barracks", "Infantry are raised here. A ruined start can afford this hall or the archery range, not both.", 2, 2, 1, "barracks", false, 2,
                     Array.Empty<ProductionRule>(), 90, 55, 60, 40, 0, 16),
                 Def(BuildingId.ArcheryRange, "Archery Range", "Archers are raised here. A ruined start can afford this range or the barracks, not both.", 2, 2, 1, "archeryRange", false, 2,
@@ -131,8 +131,8 @@ namespace CastleWars.Simulation
                     new[] { Prod(ResourceId.Stone, 24m, 1.11m, ProductionCurve.Scaled) }, 80, 0, 40, 10, 0, 14),
                 Def(BuildingId.IronMine, "Iron Mine", "New in the 3D rebuild. Iron is a building cost from level 6 upward.", 2, 2, 1, null, true, 1,
                     new[] { Prod(ResourceId.Ore, 22m, 1.11m, ProductionCurve.Scaled) }, 100, 10, 40, 40, 0, 16),
-                Def(BuildingId.GoldMine, "Gold Mine", "The vein that pays the masons. The keep also collects a small tax so a first farm does not deadlock the purse.", 2, 2, 1, "goldMine", true, 1,
-                    new[] { Prod(ResourceId.Gold, 40m, 1.12m, ProductionCurve.Scaled) }, 90, 10, 50, 30, 0, 14),
+                Def(BuildingId.GoldMine, "Gold Mine", "Retired (t74u): gold coins are the premium currency and come from quests, the daily reward and events. Old mines stand but mint nothing, and no new mine can be dug.", 2, 2, 1, "goldMine", true, 1,
+                    Array.Empty<ProductionRule>(), 90, 10, 50, 30, 0, 14),
                 Def(BuildingId.TrainingGrounds, "Training Grounds", "Drill speed will live here. Troops cannot be trained yet.", 2, 2, 3, null, false, 1,
                     Array.Empty<ProductionRule>(), 90, 40, 50, 30, 0, 16),
                 Def(BuildingId.HeroHall, "Hero Hall", "Summon heroes with tickets (80/17/3, legendary guaranteed by pull 30) and forge a custom legendary with a charter.", 2, 2, 2, "shrine", false, 2,
@@ -164,6 +164,9 @@ namespace CastleWars.Simulation
                 ById[defs[i].Id] = defs[i];
             }
         }
+
+        /// <summary>Buildings that stay in the ledger for old saves but can no longer be placed.</summary>
+        public static bool Retired(BuildingId id) => id == BuildingId.GoldMine;
 
         public static BuildingDefinition Get(BuildingId id)
         {

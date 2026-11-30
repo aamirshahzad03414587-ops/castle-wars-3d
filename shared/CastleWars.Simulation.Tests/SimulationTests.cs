@@ -95,7 +95,7 @@ public class BuildingCatalogTests
         Assert.Equal(36m, BuildingCatalog.Level(BuildingId.Farm, 1).ProductionPerHour[ResourceId.Food]);
         Assert.Equal(28m, BuildingCatalog.Level(BuildingId.LumberMill, 1).ProductionPerHour[ResourceId.Lumber]);
         Assert.Equal(24m, BuildingCatalog.Level(BuildingId.StoneQuarry, 1).ProductionPerHour[ResourceId.Stone]);
-        Assert.Equal(40m, BuildingCatalog.Level(BuildingId.GoldMine, 1).ProductionPerHour[ResourceId.Gold]);
+        Assert.Equal(0m, BuildingCatalog.Level(BuildingId.GoldMine, 1).ProductionPerHour[ResourceId.Gold]); // retired in t74u
         Assert.Equal(0.08m, BuildingCatalog.Level(BuildingId.HeroHall, 1).ProductionPerHour[ResourceId.Tickets]);
         Assert.Equal(14m, BuildingCatalog.Level(BuildingId.HeroHall, 1).ProductionPerHour[ResourceId.HeroXp]);
         Assert.Equal(0.18m, BuildingCatalog.Level(BuildingId.HeroHall, 1).ProductionPerHour[ResourceId.Shards]);
@@ -328,7 +328,8 @@ public class CityEngineTests
         var city = TestStarts.Repaired(T0);
         var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
         var later = CityEngine.Settle(farm.State, T0.AddHours(2));
-        Assert.True(later.State.Resources[ResourceId.Gold] > farm.State.Resources[ResourceId.Gold]);
+        Assert.True(later.State.Resources[ResourceId.Lumber] > farm.State.Resources[ResourceId.Lumber]);
+        Assert.Equal(farm.State.Resources[ResourceId.Gold], later.State.Resources[ResourceId.Gold]); // gold is premium: nothing mints it
         var mill = CityEngine.Place(later.State, Guid.NewGuid(), BuildingId.LumberMill, 4, 0, T0.AddHours(2));
         Assert.True(mill.Ok, mill.Message);
     }
@@ -645,8 +646,9 @@ public class PresentationTests
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var city = TestStarts.Repaired(now);
-        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, 6, 10, now);
-        Assert.True(placed.Ok);
+        Assert.False(CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, 6, 10, now).Ok); // retired: gold is premium
+        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Warehouse, 6, 10, now);
+        Assert.True(placed.Ok, placed.Message);
         var later = CityEngine.Settle(placed.State, now.AddHours(24)).State;
         Assert.True(later.Resources.CanAfford(BuildingCatalog.Level(BuildingId.LumberMill, 1).Cost));
         Assert.True(later.Resources.CanAfford(BuildingCatalog.Level(BuildingId.StoneQuarry, 1).Cost));

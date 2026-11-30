@@ -143,7 +143,7 @@ namespace CastleWars.Simulation
         {
             if (level < 1) level = 1;
             return ResourceBag.Of(
-                (ResourceId.Gold, 30 + level * 20),
+                (ResourceId.Gold, 5 + level * 5),
                 (ResourceId.Food, 20 + level * 10),
                 (ResourceId.Lumber, 10 * level),
                 (ResourceId.HeroXp, 15 * level));

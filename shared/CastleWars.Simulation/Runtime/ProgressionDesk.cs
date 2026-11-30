@@ -7,11 +7,18 @@ namespace CastleWars.Simulation
     // Plain public-field DTOs so the same shapes serialise with System.Text.Json (IncludeFields) on the server
     // and JsonUtility in the Unity client.
 
-    [Serializable] public sealed class DeskRequest { public string action = ""; public int pulls; public string heroId = ""; public string description = ""; public string nodeId = ""; public string questId = ""; public string reportId = ""; public string fromId = ""; }
+    [Serializable] public sealed class DeskRequest { public string action = ""; public int pulls; public string heroId = ""; public string description = ""; public string nodeId = ""; public string questId = ""; public string reportId = ""; public string fromId = ""; public string itemId = ""; public string target = ""; public int count; public string offerId = ""; public int tier; }
     [Serializable] public sealed class CostLine { public string id; public int amount; }
     [Serializable] public sealed class ResearchView { public string id; public string name; public string tree; public string effect; public float perLevel; public int level; public int maxLevel; public string requires; public bool available; public string blockMessage; public int nextSeconds; public List<CostLine> nextCost = new List<CostLine>(); public float percent; }
     [Serializable] public sealed class QuestView { public string id; public string title; public int progress; public int target; public bool claimed; public bool done; public string reward; }
-    [Serializable] public sealed class CampaignView { public string chapter; public string intro; public int index; public int total; public bool finished; public string stepId; public string title; public string story; public string goal; public bool done; public string reward; }
+    [Serializable] public sealed class CampaignView { public string chapter; public string intro; public int index; public int total; public bool finished; public string stepId; public string title; public string story; public string goal; public bool done; public string reward; public int value; public int target; public int band; public List<CampaignPeek> next = new List<CampaignPeek>(); }
+    [Serializable] public sealed class CampaignPeek { public string title; public string goal; public int band; }
+    [Serializable] public sealed class ItemView { public string id; public string name; public string kind; public int seconds; public int count; }
+    [Serializable] public sealed class OfferView { public string id; public string name; public string kind; public int gold; public bool enabled; public bool affordable; public string note; public string grants; }
+    [Serializable] public sealed class LoginDayView { public int day; public int gold; public string item; public bool claimed; public bool today; }
+    [Serializable] public sealed class LoginView { public bool claimedToday; public int nextDay; public int streak; public List<LoginDayView> days = new List<LoginDayView>(); }
+    [Serializable] public sealed class EventTierView { public int tier; public int target; public int gold; public bool done; public bool claimed; }
+    [Serializable] public sealed class EventView { public string id; public string title; public string blurb; public int progress; public int secondsLeft; public List<EventTierView> tiers = new List<EventTierView>(); }
     [Serializable] public sealed class GarrisonView { public int cap; public int count; public List<GarrisonEntry> entries = new List<GarrisonEntry>(); }
 
     [Serializable]
@@ -48,6 +55,17 @@ namespace CastleWars.Simulation
         public int unread;
         public List<ReportEntry> reports = new List<ReportEntry>();
         public GarrisonView garrison = new GarrisonView();
+        public int gold;
+        public List<ItemView> items = new List<ItemView>();
+        public List<OfferView> shop = new List<OfferView>();
+        public LoginView login = new LoginView();
+        public EventView dailyEvent = new EventView();
+        /// <summary>Running timers a speed-up can land on, as the host reported them (0 = idle).</summary>
+        public int buildSecondsLeft;
+        public string buildLabel = "";
+        public int trainSecondsLeft;
+        public string trainLabel = "";
+        public int researchSecondsLeft;
     }
 
     [Serializable]
@@ -58,6 +76,8 @@ namespace CastleWars.Simulation
         public List<HeroCard> newHeroes = new List<HeroCard>();
         public List<CostLine> granted = new List<CostLine>();
         public int ticketsGranted;
+        public List<LevelEntry> itemsGranted = new List<LevelEntry>();
+        public int secondsSaved;
         public ProgressView progress;
     }
 
@@ -67,6 +87,9 @@ namespace CastleWars.Simulation
         public ResourceBag Spent = new ResourceBag();
         public ResourceBag Granted = new ResourceBag();
         public List<UnitCount> TroopsHome = new List<UnitCount>();
+        /// <summary>Seconds a speed-up took off the running construction / the training queue; the host owns those timers.</summary>
+        public int BuildSecondsSaved;
+        public int TrainSecondsSaved;
     }
 
     /// <summary>
@@ -87,7 +110,7 @@ namespace CastleWars.Simulation
             return fx;
         }
 
-        public static DeskEffects Apply(Progress p, DeskRequest req, CityState city, DateTimeOffset now, int seed, out ProgressResult result)
+        public static DeskEffects Apply(Progress p, DeskRequest req, CityState city, DateTimeOffset now, int seed, out ProgressResult result, DeskTimers timers = null)
         {
             p.Normalise();
             var fx = Tick(p, now);
@@ -103,6 +126,10 @@ namespace CastleWars.Simulation
                 case "heal": result = Hospital.StartHeal(p, Level(city, BuildingId.Hospital), purse, now); break;
                 case "claim_quest": result = Quests.Claim(p, req.questId, now); break;
                 case "claim_campaign": result = Campaign.Claim(p, city); break;
+                case "use_item": result = SpeedUps.Use(p, req.itemId, req.target, req.count, timers, now, fx); break;
+                case "buy": result = Shop.Buy(p, req.offerId, req.count, purse); break;
+                case "claim_login": result = LoginRewards.Claim(p, now); break;
+                case "claim_event": result = DailyEvents.Claim(p, req.tier, now); break;
                 case "read_report": result = ReportInbox.MarkRead(p, req.reportId) ? ProgressResult.Done() : ProgressResult.Fail(RuleCodes.NotFound, "No such report."); break;
                 case "read_all": foreach (var r in p.reports) r.read = true; result = ProgressResult.Done(); break;
                 case "recall_garrison":
@@ -138,7 +165,7 @@ namespace CastleWars.Simulation
             return h == null ? null : HeroSummons.Effect(h);
         }
 
-        public static ProgressView View(Progress p, CityState city, DateTimeOffset now)
+        public static ProgressView View(Progress p, CityState city, DateTimeOffset now, DeskTimers timers = null)
         {
             p.Normalise();
             Quests.Roll(p, now);
@@ -201,14 +228,87 @@ namespace CastleWars.Simulation
             if (step != null)
             {
                 v.campaign.stepId = step.Id; v.campaign.title = step.Title; v.campaign.story = step.Story; v.campaign.goal = step.Goal;
-                v.campaign.done = step.Done(city, p); v.campaign.reward = Reward(step.Reward, step.Tickets);
+                v.campaign.done = step.Done(city, p); v.campaign.reward = Reward(step.Reward, step.Tickets) + (step.Items.Count > 0 ? ", " + Items.Describe(step.Items) : "");
+                v.campaign.value = Math.Min(step.Target, step.Value(city, p)); v.campaign.target = step.Target; v.campaign.band = step.Band;
+                for (int i = p.campaignStep + 1; i < Campaign.Steps.Count && i <= p.campaignStep + 3; i++)
+                    v.campaign.next.Add(new CampaignPeek { title = Campaign.Steps[i].Title, goal = Campaign.Steps[i].Goal, band = Campaign.Steps[i].Band });
             }
+            Economy(v, p, city, now, timers);
             v.unread = ReportInbox.Unread(p);
             v.reports.AddRange(p.reports);
             v.garrison.cap = Garrison.Cap(Level(city, BuildingId.RoyalCastle), p);
             v.garrison.count = Garrison.Count(p);
             v.garrison.entries.AddRange(p.garrison);
             return v;
+        }
+
+        private static void Economy(ProgressView v, Progress p, CityState city, DateTimeOffset now, DeskTimers timers)
+        {
+            var purse = city.Resources;
+            v.gold = (int)purse[ResourceId.Gold];
+            foreach (var def in Items.All)
+            {
+                int n = Items.Count(p, def.Id);
+                if (n > 0) v.items.Add(new ItemView { id = def.Id, name = def.Name, kind = def.Kind, seconds = def.Seconds, count = n });
+            }
+            foreach (var o in Shop.Offers)
+            {
+                string grants = o.Kind == "resource" ? Reward(o.Grant, 0) : o.Kind == "item" ? o.ItemCount + "× " + Items.Get(o.ItemId).Name : o.Kind == "ticket" ? "1 summon ticket" : "";
+                v.shop.Add(new OfferView { id = o.Id, name = o.Name, kind = o.Kind, gold = o.Gold, enabled = o.Enabled, affordable = o.Enabled && purse[ResourceId.Gold] >= o.Gold, note = o.Note ?? "", grants = grants });
+            }
+            bool today = LoginRewards.ClaimedToday(p, now);
+            int nextDay = LoginRewards.NextDay(p, now);
+            v.login = new LoginView { claimedToday = today, nextDay = nextDay, streak = p.loginStreak };
+            foreach (var d in LoginRewards.Days)
+                v.login.days.Add(new LoginDayView { day = d.Day, gold = d.Gold, item = d.ItemCount + "× " + Items.Get(d.ItemId).Name, today = d.Day == nextDay, claimed = d.Day < nextDay || (today && d.Day == nextDay) });
+            DailyEvents.Roll(p, now);
+            var e = DailyEvents.Today(now);
+            v.dailyEvent = new EventView { id = e.Id, title = e.Title, blurb = e.Blurb, progress = p.eventProgress, secondsLeft = DailyEvents.SecondsLeft(now) };
+            for (int i = 0; i < e.Tiers.Length; i++)
+                v.dailyEvent.tiers.Add(new EventTierView { tier = i + 1, target = e.Tiers[i], gold = e.Gold[i], done = p.eventProgress >= e.Tiers[i], claimed = (p.eventClaimed & (1 << i)) != 0 });
+            if (timers != null)
+            {
+                v.buildSecondsLeft = timers.BuildSecondsLeft; v.buildLabel = timers.BuildLabel ?? "";
+                v.trainSecondsLeft = timers.TrainSecondsLeft; v.trainLabel = timers.TrainLabel ?? "";
+            }
+            v.researchSecondsLeft = p.hasResearchJob ? (int)Math.Max(0, p.researchJob.finishesAt - now.ToUnixTimeSeconds()) : 0;
+        }
+
+        /// <summary>
+        /// Quest bookkeeping after a world action, in one place for both hosts: chat lines sent, alliance joined (or already
+        /// a member from before the counter existed) and every gather column that came home.
+        /// </summary>
+        public static void AfterWorld(Progress p, WorldRequest req, WorldResult result, WorldEffects fx, bool inAlliance, DateTimeOffset now)
+        {
+            p.Normalise();
+            if (req != null && result != null && result.Ok)
+            {
+                if (req.action == "chat") Quests.Record(p, QuestEvent.Chat, 1, now);
+                if (req.action == "chat" && (req.kind ?? "") == "kingdom") p.Bump("kingdom_chat", 1);
+            }
+            if (inAlliance && p.Counter("alliance_joined") == 0) Quests.Record(p, QuestEvent.Alliance, 1, now);
+            if (fx != null) foreach (var g in fx.Gathered) Quests.Record(p, QuestEvent.Gather, g.Amount, now);
+        }
+
+        /// <summary>The running construction and training as plain timers, for speed-ups and the tracker.</summary>
+        public static DeskTimers Timers(CityState city, IEnumerable<(DateTimeOffset finishesAt, string label)> training, DateTimeOffset now)
+        {
+            var t = new DeskTimers();
+            if (city != null && city.Buildings != null)
+                foreach (var b in city.Buildings)
+                {
+                    if (!b.FinishesAt.HasValue || b.FinishesAt.Value <= now) continue;
+                    int left = (int)Math.Ceiling((b.FinishesAt.Value - now).TotalSeconds);
+                    if (t.BuildSecondsLeft == 0 || left < t.BuildSecondsLeft) { t.BuildSecondsLeft = left; t.BuildLabel = BuildingCatalog.Get(b.Kind).Name + " to level " + (b.Level + 1); }
+                }
+            if (training != null)
+                foreach (var o in training)
+                {
+                    if (o.finishesAt <= now) continue;
+                    int left = (int)Math.Ceiling((o.finishesAt - now).TotalSeconds);
+                    if (left > t.TrainSecondsLeft) { t.TrainSecondsLeft = left; t.TrainLabel = o.label; }
+                }
+            return t;
         }
 
         private static QuestView Quest(QuestEntry e, QuestDef def)
