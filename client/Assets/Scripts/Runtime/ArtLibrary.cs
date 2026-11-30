@@ -13,6 +13,148 @@ namespace CastleWars.Client
     public static class ArtLibrary
     {
         private static readonly Dictionary<string, GameObject> Prefabs = new Dictionary<string, GameObject>();
+
+        /// <summary>t94u: one low-poly style (docs/ART.md). When on, every old kit model is swapped for its Blender remake.</summary>
+        public static bool Lowpoly = true;
+
+        public sealed class KitAlias
+        {
+            public readonly string Path; public readonly Vector3 KitSize; public readonly bool ByHeight;
+            public KitAlias(string path, Vector3 kitSize, bool byHeight) { Path = path; KitSize = kitSize; ByHeight = byHeight; }
+        }
+
+        /// <summary>Old kit path -> the low-poly remake (tools/lowpoly_kit.py) and the old model's size, so call sites keep their scales.</summary>
+        public static readonly Dictionary<string, KitAlias> Alias = new Dictionary<string, KitAlias>
+        {
+            ["Nature/cloud_big"] = new KitAlias("Estate/Low_CloudBig", new Vector3(3.607f, 1.946f, 2.242f), false),
+            ["Nature/cloud_small"] = new KitAlias("Estate/Low_CloudSmall", new Vector3(2.338f, 1.84f, 1.792f), false),
+            ["Nature/hill_single_A"] = new KitAlias("Estate/Low_HillA", new Vector3(1.11f, 0.307f, 0.809f), false),
+            ["Nature/hill_single_B"] = new KitAlias("Estate/Low_HillB", new Vector3(0.995f, 0.419f, 1.361f), false),
+            ["Nature/hill_single_C"] = new KitAlias("Estate/Low_HillC", new Vector3(1.024f, 0.589f, 1.325f), false),
+            ["Nature/hills_A"] = new KitAlias("Estate/Low_HillsA", new Vector3(1.755f, 0.794f, 1.737f), false),
+            ["Nature/hills_B"] = new KitAlias("Estate/Low_HillsB", new Vector3(1.474f, 0.366f, 1.624f), false),
+            ["Nature/hills_C"] = new KitAlias("Estate/Low_HillsC", new Vector3(1.527f, 0.555f, 1.474f), false),
+            ["Nature/mountain_A"] = new KitAlias("Estate/Low_MountainA", new Vector3(1.801f, 1.425f, 1.876f), false),
+            ["Nature/mountain_B"] = new KitAlias("Estate/Low_MountainB", new Vector3(1.801f, 1.77f, 1.876f), false),
+            ["Nature/mountain_C"] = new KitAlias("Estate/Low_MountainC", new Vector3(1.759f, 1.508f, 2.023f), false),
+            ["Nature/rock_single_A"] = new KitAlias("Estate/Low_RockA", new Vector3(0.298f, 0.069f, 0.284f), false),
+            ["Nature/rock_single_B"] = new KitAlias("Estate/Low_RockB", new Vector3(0.287f, 0.135f, 0.25f), false),
+            ["Nature/rock_single_C"] = new KitAlias("Estate/Low_RockC", new Vector3(0.344f, 0.195f, 0.344f), false),
+            ["Nature/rock_single_D"] = new KitAlias("Estate/Low_RockD", new Vector3(0.287f, 0.163f, 0.25f), false),
+            ["Nature/rock_single_E"] = new KitAlias("Estate/Low_RockE", new Vector3(0.488f, 0.195f, 0.348f), false),
+            ["Nature/tree_single_A"] = new KitAlias("Estate/Low_TreeSingleA", new Vector3(0.574f, 1.196f, 0.547f), true),
+            ["Nature/tree_single_B"] = new KitAlias("Estate/Low_TreeSingleB", new Vector3(0.685f, 1.213f, 0.72f), true),
+            ["Nature/trees_A_cut"] = new KitAlias("Estate/Low_Stumps", new Vector3(1.664f, 0.21f, 1.685f), false),
+            ["Nature/trees_A_large"] = new KitAlias("Estate/Low_TreesA_large", new Vector3(1.945f, 0.926f, 1.967f), true),
+            ["Nature/trees_A_medium"] = new KitAlias("Estate/Low_TreesA_medium", new Vector3(1.751f, 1.295f, 1.814f), true),
+            ["Nature/trees_A_small"] = new KitAlias("Estate/Low_TreesA_small", new Vector3(1.426f, 1.109f, 1.435f), true),
+            ["Nature/trees_B_large"] = new KitAlias("Estate/Low_TreesB_large", new Vector3(1.849f, 1.175f, 1.933f), true),
+            ["Nature/trees_B_medium"] = new KitAlias("Estate/Low_TreesB_medium", new Vector3(1.864f, 1.174f, 1.833f), true),
+            ["Nature/trees_B_small"] = new KitAlias("Estate/Low_TreesB_small", new Vector3(1.328f, 0.922f, 1.138f), true),
+            ["Nature/waterlily_A"] = new KitAlias("Estate/Low_LilyA", new Vector3(0.145f, 0.017f, 0.145f), false),
+            ["Nature/waterlily_B"] = new KitAlias("Estate/Low_LilyB", new Vector3(0.211f, 0.017f, 0.211f), false),
+            ["Nature/waterplant_A"] = new KitAlias("Estate/Low_ReedsA", new Vector3(0.198f, 0.132f, 0.216f), true),
+            ["Nature/waterplant_B"] = new KitAlias("Estate/Low_ReedsB", new Vector3(0.158f, 0.254f, 0.103f), true),
+            ["Nature/waterplant_C"] = new KitAlias("Estate/Low_ReedsC", new Vector3(0.198f, 0.247f, 0.216f), true),
+            ["Props/barrel"] = new KitAlias("Estate/Low_Barrel", new Vector3(0.201f, 0.212f, 0.201f), true),
+            ["Props/bucket_arrows"] = new KitAlias("Estate/Low_BucketArrows", new Vector3(0.14f, 0.231f, 0.142f), true),
+            ["Props/bucket_water"] = new KitAlias("Estate/Low_BucketWater", new Vector3(0.14f, 0.105f, 0.14f), true),
+            ["Props/crate_A_big"] = new KitAlias("Estate/Low_Crate", new Vector3(0.21f, 0.21f, 0.21f), true),
+            ["Props/crate_A_small"] = new KitAlias("Estate/Low_CrateSmall", new Vector3(0.14f, 0.14f, 0.14f), true),
+            ["Props/crate_B_big"] = new KitAlias("Estate/Low_Crate", new Vector3(0.21f, 0.21f, 0.21f), true),
+            ["Props/crate_B_small"] = new KitAlias("Estate/Low_CrateSmall", new Vector3(0.14f, 0.14f, 0.14f), true),
+            ["Props/crate_long_A"] = new KitAlias("Estate/Low_CrateLong", new Vector3(0.4f, 0.15f, 0.2f), false),
+            ["Props/crate_long_B"] = new KitAlias("Estate/Low_CrateLong", new Vector3(0.4f, 0.15f, 0.2f), false),
+            ["Props/crate_long_C"] = new KitAlias("Estate/Low_CrateLong", new Vector3(0.4f, 0.199f, 0.2f), false),
+            ["Props/crate_open"] = new KitAlias("Estate/Low_CrateOpen", new Vector3(0.332f, 0.206f, 0.2f), false),
+            ["Props/flag_blue"] = new KitAlias("Estate/Low_FlagBlue", new Vector3(0.055f, 0.277f, 0.264f), true),
+            ["Props/flag_green"] = new KitAlias("Estate/Low_FlagGreen", new Vector3(0.055f, 0.277f, 0.264f), true),
+            ["Props/flag_red"] = new KitAlias("Estate/Low_FlagRed", new Vector3(0.055f, 0.277f, 0.264f), true),
+            ["Props/flag_yellow"] = new KitAlias("Estate/Low_FlagYellow", new Vector3(0.055f, 0.277f, 0.264f), true),
+            ["Props/ladder"] = new KitAlias("Estate/Low_Ladder", new Vector3(0.253f, 0.77f, 0.051f), true),
+            ["Props/pallet"] = new KitAlias("Estate/Low_Pallet", new Vector3(0.3f, 0.08f, 0.3f), false),
+            ["Props/resource_lumber"] = new KitAlias("Estate/Low_Lumber", new Vector3(0.686f, 0.21f, 0.331f), false),
+            ["Props/resource_stone"] = new KitAlias("Estate/Low_Stones", new Vector3(0.421f, 0.28f, 0.358f), false),
+            ["Props/sack"] = new KitAlias("Estate/Low_Sack", new Vector3(0.107f, 0.065f, 0.16f), false),
+            ["Props/target"] = new KitAlias("Estate/Low_Target", new Vector3(0.239f, 0.302f, 0.142f), true),
+            ["Props/tent"] = new KitAlias("Estate/Low_Tent", new Vector3(0.516f, 0.516f, 0.516f), false),
+            ["Props/weaponrack"] = new KitAlias("Estate/Low_WeaponRack", new Vector3(0.2f, 0.24f, 0.13f), true),
+            ["Props/wheelbarrow"] = new KitAlias("Estate/Low_Wheelbarrow", new Vector3(0.238f, 0.188f, 0.506f), false),
+            ["Props2/HayCart"] = new KitAlias("Estate/Low_HayCart", new Vector3(1.572f, 3.201f, 1.382f), false),
+            ["Neutral/building_destroyed"] = new KitAlias("Estate/Low_Ruin", new Vector3(1.539f, 0.994f, 1.306f), false),
+            ["Neutral/building_grain"] = new KitAlias("Estate/Low_Field", new Vector3(1.874f, 0.394f, 2.094f), false),
+            ["Neutral/building_scaffolding"] = new KitAlias("Estate/Low_Scaffold", new Vector3(1.901f, 1.299f, 2.109f), false),
+            ["Neutral/building_stage_A"] = new KitAlias("Estate/Low_StageA", new Vector3(1.047f, 0.286f, 0.875f), false),
+            ["Neutral/building_stage_B"] = new KitAlias("Estate/Low_StageB", new Vector3(1.021f, 0.636f, 1.131f), false),
+            ["Neutral/building_stage_C"] = new KitAlias("Estate/Low_StageC", new Vector3(1.16f, 0.986f, 1.127f), false),
+            ["Neutral/fence_stone_straight"] = new KitAlias("Estate/Low_FenceStone", new Vector3(0.2f, 0.269f, 1.155f), false),
+            ["Neutral/fence_wood_straight"] = new KitAlias("Estate/Low_FenceWood", new Vector3(0.1f, 0.55f, 1.155f), false),
+            ["Neutral/projectile_catapult"] = new KitAlias("Estate/Low_Shot", new Vector3(0.24f, 0.283f, 0.253f), false),
+            ["Village/Cottage"] = new KitAlias("Estate/Low_Cottage", new Vector3(5.513f, 6.734f, 5.616f), false),
+            ["Village/Hall"] = new KitAlias("Estate/Low_Hall", new Vector3(9.953f, 12.002f, 11.86f), false),
+            ["Village/House"] = new KitAlias("Estate/Low_House", new Vector3(8.25f, 10.891f, 8.033f), false),
+            ["Village/LongHouse"] = new KitAlias("Estate/Low_LongHouse", new Vector3(8.25f, 7.89f, 13.658f), false),
+            ["Village/Townhouse"] = new KitAlias("Estate/Low_Townhouse", new Vector3(8.25f, 10.893f, 9.683f), false),
+            ["Buildings/building_archeryrange_blue"] = new KitAlias("Estate/Estate_Archery", new Vector3(1.671f, 1.792f, 1.551f), false),
+            ["BuildingsRed/building_archeryrange_red"] = new KitAlias("Estate/Estate_Archery", new Vector3(1.671f, 1.792f, 1.551f), false),
+            ["Buildings/building_barracks_blue"] = new KitAlias("Estate/Estate_Barracks", new Vector3(1.44f, 1.64f, 1.566f), false),
+            ["BuildingsRed/building_barracks_red"] = new KitAlias("Estate/Estate_Barracks", new Vector3(1.44f, 1.64f, 1.566f), false),
+            ["Buildings/building_blacksmith_blue"] = new KitAlias("Estate/Estate_Smithy", new Vector3(1.288f, 0.985f, 1.245f), false),
+            ["BuildingsRed/building_blacksmith_red"] = new KitAlias("Estate/Estate_Smithy", new Vector3(1.288f, 0.985f, 1.245f), false),
+            ["Buildings/building_castle_blue"] = new KitAlias("Castle/Castle_Keep", new Vector3(1.976f, 3.979f, 2.256f), false),
+            ["BuildingsRed/building_castle_red"] = new KitAlias("Castle/Castle_Keep", new Vector3(1.976f, 3.979f, 2.256f), false),
+            ["Buildings/building_church_blue"] = new KitAlias("Estate/Estate_Embassy", new Vector3(1.029f, 1.645f, 1.155f), false),
+            ["BuildingsRed/building_church_red"] = new KitAlias("Estate/Estate_Embassy", new Vector3(1.029f, 1.645f, 1.155f), false),
+            ["Buildings/building_home_A_blue"] = new KitAlias("Estate/Low_HomeA", new Vector3(0.792f, 0.93f, 0.854f), false),
+            ["BuildingsRed/building_home_A_red"] = new KitAlias("Estate/Low_HomeA", new Vector3(0.792f, 0.93f, 0.854f), false),
+            ["Buildings/building_home_B_blue"] = new KitAlias("Estate/Low_HomeB", new Vector3(0.875f, 1.28f, 1.099f), false),
+            ["BuildingsRed/building_home_B_red"] = new KitAlias("Estate/Low_HomeB", new Vector3(0.875f, 1.28f, 1.099f), false),
+            ["Buildings/building_lumbermill_blue"] = new KitAlias("Estate/Estate_Sawmill", new Vector3(1.367f, 1.708f, 1.189f), false),
+            ["BuildingsRed/building_lumbermill_red"] = new KitAlias("Estate/Estate_Sawmill", new Vector3(1.367f, 1.708f, 1.189f), false),
+            ["Buildings/building_market_blue"] = new KitAlias("Estate/Estate_Market", new Vector3(1.799f, 0.982f, 1.316f), false),
+            ["BuildingsRed/building_market_red"] = new KitAlias("Estate/Estate_Market", new Vector3(1.799f, 0.982f, 1.316f), false),
+            ["Buildings/building_mine_blue"] = new KitAlias("Estate/Estate_Mine", new Vector3(1.606f, 1.137f, 1.92f), false),
+            ["BuildingsRed/building_mine_red"] = new KitAlias("Estate/Estate_Mine", new Vector3(1.606f, 1.137f, 1.92f), false),
+            ["Buildings/building_tavern_blue"] = new KitAlias("Estate/Estate_Tavern", new Vector3(1.172f, 1.397f, 1.332f), false),
+            ["BuildingsRed/building_tavern_red"] = new KitAlias("Estate/Estate_Tavern", new Vector3(1.172f, 1.397f, 1.332f), false),
+            ["Buildings/building_tower_A_blue"] = new KitAlias("Estate/Low_Tower", new Vector3(0.993f, 2.192f, 1.154f), true),
+            ["BuildingsRed/building_tower_A_red"] = new KitAlias("Estate/Low_Tower", new Vector3(0.993f, 2.192f, 1.154f), true),
+            ["Buildings/building_tower_B_blue"] = new KitAlias("Estate/Estate_Watchtower", new Vector3(1.197f, 2.485f, 1.383f), true),
+            ["BuildingsRed/building_tower_B_red"] = new KitAlias("Estate/Estate_Watchtower", new Vector3(1.197f, 2.485f, 1.383f), true),
+            ["Buildings/building_tower_base_blue"] = new KitAlias("Estate/Low_Tower", new Vector3(0.93f, 1.5f, 1.111f), true),
+            ["BuildingsRed/building_tower_base_red"] = new KitAlias("Estate/Low_Tower", new Vector3(0.93f, 1.5f, 1.111f), true),
+            ["Buildings/building_tower_catapult_blue"] = new KitAlias("Estate/Estate_Battery", new Vector3(0.93f, 1.964f, 1.303f), true),
+            ["BuildingsRed/building_tower_catapult_red"] = new KitAlias("Estate/Estate_Battery", new Vector3(0.93f, 1.964f, 1.303f), true),
+            ["Buildings/building_watermill_blue"] = new KitAlias("Estate/Estate_Windmill", new Vector3(1.05f, 1.568f, 1.236f), false),
+            ["BuildingsRed/building_watermill_red"] = new KitAlias("Estate/Estate_Windmill", new Vector3(1.05f, 1.568f, 1.236f), false),
+            ["Buildings/building_well_blue"] = new KitAlias("Estate/Low_BucketWater", new Vector3(0.652f, 0.826f, 0.751f), false),
+            ["BuildingsRed/building_well_red"] = new KitAlias("Estate/Low_BucketWater", new Vector3(0.652f, 0.826f, 0.751f), false),
+            ["Buildings/building_windmill_blue"] = new KitAlias("Estate/Estate_Windmill", new Vector3(1.126f, 1.458f, 0.817f), false),
+            ["BuildingsRed/building_windmill_red"] = new KitAlias("Estate/Estate_Windmill", new Vector3(1.126f, 1.458f, 0.817f), false),
+        };
+
+        private static readonly Dictionary<string, Vector3> AliasSizes = new Dictionary<string, Vector3>();
+
+        public static bool IsAliased(string path) => Lowpoly && Alias.ContainsKey(path);
+
+        private static GameObject SpawnAlias(KitAlias a, Transform parent, Vector3 localPos, float scale, float yaw)
+        {
+            var prefab = Prefab(a.Path);
+            var go = prefab != null ? Object.Instantiate(prefab) : new GameObject("missing " + a.Path);
+            go.name = prefab != null ? prefab.name : go.name;
+            if (!AliasSizes.TryGetValue(a.Path, out var size)) { size = LocalBounds(go).size; AliasSizes[a.Path] = size; }
+            float factor = a.ByHeight
+                ? (size.y > 1e-4f ? a.KitSize.y / size.y : 1f)
+                : (Mathf.Max(size.x, size.z) > 1e-4f ? Mathf.Max(a.KitSize.x, a.KitSize.z) / Mathf.Max(size.x, size.z) : 1f);
+            go.AddComponent<LowPolyPiece>();
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            go.transform.localScale = Vector3.one * (scale * factor);
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true; }
+            Spinner.Attach(go);
+            return go;
+        }
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Dictionary<string, AnimationClip>> Clips = new Dictionary<string, Dictionary<string, AnimationClip>>();
 
@@ -53,6 +195,7 @@ namespace CastleWars.Client
         /// <summary>Instantiates a model, gives it the atlas material and casts shadows.</summary>
         public static GameObject Spawn(string path, Transform parent, Vector3 localPos, float scale = 1f, float yaw = 0f, string material = "KayKitAtlas")
         {
+            if (Lowpoly && Alias.TryGetValue(path, out var alias)) return SpawnAlias(alias, parent, localPos, scale, yaw);
             var prefab = Prefab(path);
             GameObject go;
             if (prefab == null)
@@ -75,6 +218,8 @@ namespace CastleWars.Client
 
         public static void Paint(GameObject go, Material material, bool shadows = true)
         {
+            // a low-poly remake keeps its own palette colours; old kit atlas paints would smear a texture over it
+            if (go != null && go.GetComponent<LowPolyPiece>() != null && material != null && (material.name == "KayKitAtlas" || material.name.StartsWith("KayKitAtlas#"))) return;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var mats = r.sharedMaterials;
@@ -151,6 +296,9 @@ namespace CastleWars.Client
     /// Who a rig is. The four troop types (swordsman, spearman, archer, cavalry) exist for both the
     /// player's kingdom (Knights and Rogues) and the human bandit camps (Barbarians). All are human.
     /// </summary>
+    /// <summary>Marks a spawned low-poly remake (see ArtLibrary.Alias).</summary>
+    public sealed class LowPolyPiece : MonoBehaviour { }
+
     public enum CharacterRole
     {
         Swordsman,
@@ -294,8 +442,8 @@ namespace CastleWars.Client
                         Hold(go, right, animator.GetBoneTransform(HumanBodyBones.RightLowerArm), "Weapons/Longsword", 0.95f, 0.1f, false);
                         break;
                     case CharacterRole.Spearman:
-                        // the man-at-arms carries his own skinned spear; the bandit spearman gets the Quaternius spear
-                        if (enemy) Hold(go, right, animator.GetBoneTransform(HumanBodyBones.RightLowerArm), "Weapons/Spear", 2.5f, 0.4f, false);
+                        // t94u: the low-poly spearmen all carry the same held spear
+                        Hold(go, right, animator.GetBoneTransform(HumanBodyBones.RightLowerArm), "Weapons/Spear", 2.5f, 0.4f, false);
                         break;
                     case CharacterRole.Archer:
                         Hold(go, left, animator.GetBoneTransform(HumanBodyBones.LeftLowerArm), "Weapons/Bow", 1.45f, 0.5f, true);

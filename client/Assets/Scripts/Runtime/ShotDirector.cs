@@ -122,6 +122,18 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grounds") { yield return GroundsShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "dumpkit")
+            {
+                foreach (var folder in new[] { "Nature", "Props", "Props2", "Neutral", "Buildings", "Village", "Tiles" })
+                    foreach (var p in Resources.LoadAll<GameObject>("Art/" + folder))
+                    {
+                        var go = ArtLibrary.Spawn(folder + "/" + p.name, null, Vector3.zero, 1f, 0f, null);
+                        var b = ArtLibrary.LocalBounds(go);
+                        Note("KIT " + folder + "/" + p.name + " size " + b.size.x.ToString("0.###") + " " + b.size.y.ToString("0.###") + " " + b.size.z.ToString("0.###") + " min " + b.min.y.ToString("0.###"));
+                        Destroy(go);
+                    }
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "troops") { yield return TroopCloseups(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
@@ -988,6 +1000,17 @@ namespace CastleWars.Client
         private IEnumerator TroopCloseups(GameBootstrap game)
         {
             CloseSplashes();
+            // t94u: list anything still drawn with a photo texture, so the low-poly pass can find it
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null || !m.HasProperty("_BaseMap")) continue;
+                    var t = m.GetTexture("_BaseMap");
+                    if (t == null || t == Texture2D.whiteTexture || t.name == "UnityWhite") continue;
+                    var root = r.transform; string path = root.name;
+                    for (int k = 0; k < 3 && root.parent != null; k++) { root = root.parent; path = root.name + "/" + path; }
+                    Note("TEXTURED " + path + " mat " + m.name + " tex " + t.name);
+                }
             game.Hud.CityRoot.SetActive(false);
             game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MinPitch = 2f; game.Cam.MinDistance = 2f;
             var roles = new[] { CharacterRole.Swordsman, CharacterRole.Spearman, CharacterRole.Archer, CharacterRole.Cavalry, CharacterRole.Commander };
