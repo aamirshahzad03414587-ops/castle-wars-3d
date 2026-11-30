@@ -158,27 +158,30 @@ namespace CastleWars.Client
         }
 
         /// <summary>Linear fog start/end; the region view pulls it in so the sea fades into haze, not a hard edge.</summary>
-        public static Vector2 FogRange = new Vector2(110f, 420f);
+        public static readonly Vector2 CityFog = new Vector2(95f, 340f);
+        public static Vector2 FogRange = CityFog;
 
         public void Apply()
         {
             if (Sun == null) return;
             var sample = DayNightMath.Evaluate(Phase);
             float day = Mathf.Clamp01(sample.SunIntensity);
-            float pitch = Mathf.Max(8f, sample.SunPitchDegrees);
+            // t87u golden hour: the sun never climbs past a late-afternoon angle, so shadows stay long and the light stays warm
+            float pitch = Mathf.Clamp(sample.SunPitchDegrees, 8f, 38f);
             float yaw = Mathf.Lerp(-70f, 250f, Phase);
             Sun.transform.rotation = Quaternion.Euler(sample.IsNight ? 40f : pitch, sample.IsNight ? 200f : yaw, 0f);
-            var warm = new Color(1f, 0.78f, 0.55f);
-            var noon = new Color(1f, 0.96f, 0.88f);
-            var sunColor = Color.Lerp(warm, noon, Mathf.Clamp01((pitch - 10f) / 40f));
+            var warm = new Color(1f, 0.74f, 0.48f);
+            var noon = new Color(1f, 0.88f, 0.70f);
+            var sunColor = Color.Lerp(warm, noon, Mathf.Clamp01((pitch - 10f) / 28f));
             Sun.color = sample.IsNight ? new Color(0.55f, 0.65f, 0.95f) : sunColor;
-            Sun.intensity = sample.IsNight ? 1.05f : Mathf.Lerp(0.9f, 2.1f, day); // t83u: a bright moon, the city stays readable at night
-            Sun.shadowStrength = sample.IsNight ? 0.5f : 0.85f;
-            float amb = sample.IsNight ? 0.85f : Mathf.Lerp(0.55f, 1f, day);
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.88f) * amb;
-            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.62f, 0.55f) * amb;
-            RenderSettings.ambientGroundColor = new Color(0.32f, 0.30f, 0.24f) * amb;
-            var fog = sample.IsNight ? new Color(0.22f, 0.27f, 0.40f) : Color.Lerp(new Color(0.86f, 0.74f, 0.62f), new Color(0.70f, 0.80f, 0.90f), day);
+            Sun.intensity = sample.IsNight ? 1.05f : Mathf.Lerp(1.0f, 2.0f, day); // t83u: a bright moon, the city stays readable at night
+            Sun.shadowStrength = sample.IsNight ? 0.5f : 0.72f; // soft, not ink-black
+            float amb = sample.IsNight ? 0.85f : Mathf.Lerp(0.6f, 1f, day);
+            RenderSettings.ambientSkyColor = (sample.IsNight ? new Color(0.62f, 0.72f, 0.88f) : new Color(0.66f, 0.72f, 0.86f)) * amb;
+            RenderSettings.ambientEquatorColor = (sample.IsNight ? new Color(0.62f, 0.62f, 0.55f) : new Color(0.80f, 0.68f, 0.52f)) * amb;
+            RenderSettings.ambientGroundColor = (sample.IsNight ? new Color(0.32f, 0.30f, 0.24f) : new Color(0.38f, 0.32f, 0.22f)) * amb;
+            // a warm haze that swallows the far edges of the land
+            var fog = sample.IsNight ? new Color(0.22f, 0.27f, 0.40f) : Color.Lerp(new Color(0.92f, 0.76f, 0.58f), new Color(0.88f, 0.82f, 0.74f), day);
             RenderSettings.fogColor = fog;
             RenderSettings.fogStartDistance = FogRange.x;
             RenderSettings.fogEndDistance = FogRange.y;

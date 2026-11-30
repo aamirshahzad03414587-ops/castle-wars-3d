@@ -109,7 +109,7 @@ namespace CastleWars.Client
             _camera.PanMax = _cityPanMax;
             _camera.Pitch = _cityPitch;
             _camera.MaxDistance = _cityMaxDistance; _camera.MinPitch = _cityMinPitch; _camera.Yaw = _cityYaw;
-            DayNightCycle.FogRange = new Vector2(110f, 420f);
+            DayNightCycle.FogRange = DayNightCycle.CityFog;
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
             _camera.Snap();
             Closed?.Invoke();

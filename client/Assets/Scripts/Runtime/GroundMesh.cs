@@ -38,7 +38,7 @@ namespace CastleWars.Client
             return m;
         }
 
-        public static Material Grass => Ground("aerial_grass_rock_diff_1k", new Color(0.92f, 0.98f, 0.86f));
+        public static Material Grass => Ground("aerial_grass_rock_diff_1k", new Color(0.74f, 1.0f, 0.52f));
         public static Material Dirt => Ground("rocky_trail_diff_1k", new Color(0.95f, 0.90f, 0.84f));
         public static Material Cobble => Ground("cobblestone_floor_08_diff_1k", new Color(0.95f, 0.94f, 0.92f));
 
