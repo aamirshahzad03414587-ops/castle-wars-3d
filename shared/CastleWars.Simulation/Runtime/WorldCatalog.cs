@@ -21,7 +21,7 @@ namespace CastleWars.Simulation
         {
             Id = "human",
             Name = "Human Kingdom",
-            Summary = "A medieval realm of stone keeps, knights, bowmen and townsfolk."
+            Summary = "A medieval realm of stone keeps, knights, archers, riders and townsfolk."
         };
 
         public static readonly Civilization[] All = new[] { Human };

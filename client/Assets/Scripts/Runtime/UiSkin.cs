@@ -266,8 +266,14 @@ namespace CastleWars.Client
             light.cullingMask = 1 << Layer;
             light.intensity = 1.4f;
             light.transform.rotation = Quaternion.Euler(40f, -30f, 0f);
+            // URP lights the icon with its main light, so the icon light has to be the only directional
+            // light during this render (otherwise the sun or moon wins and the icon comes out dark).
+            var others = new List<Light>();
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l != light && l.enabled) { others.Add(l); l.enabled = false; }
+            var oldSun = RenderSettings.sun;
+            RenderSettings.sun = light;
             var rt = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32);
-            rt.antiAliasing = 4;
+            rt.antiAliasing = 1;
             cam.targetTexture = rt;
             var oldAmbient = RenderSettings.ambientLight;
             var oldMode = RenderSettings.ambientMode;
@@ -287,6 +293,8 @@ namespace CastleWars.Client
             RenderTexture.ReleaseTemporary(rt);
             RenderSettings.ambientLight = oldAmbient;
             RenderSettings.ambientMode = oldMode;
+            RenderSettings.sun = oldSun;
+            foreach (var l in others) if (l != null) l.enabled = true;
             Object.Destroy(camGo);
             Object.Destroy(lightGo);
             Object.DestroyImmediate(stage);

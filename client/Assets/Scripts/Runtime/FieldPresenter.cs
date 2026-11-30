@@ -776,10 +776,10 @@ namespace CastleWars.Client
             _body.text = sb.ToString();
 
             for (int i = _actions.childCount - 1; i >= 0; i--) Destroy(_actions.GetChild(i).gameObject);
-            UiSkin.Button(_actions, "5 SWORDSMEN", new Vector2(0.125f, 1f), new Vector2(4f, -40f), new Vector2(150f, 70f), () => Train("swordsman", 5), false, 18f);
-            UiSkin.Button(_actions, "5 SPEARMEN", new Vector2(0.375f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("spearman", 5), false, 18f);
-            UiSkin.Button(_actions, "5 ARCHERS", new Vector2(0.625f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("archer", 5), false, 18f);
-            UiSkin.Button(_actions, "5 CAVALRY", new Vector2(0.875f, 1f), new Vector2(-4f, -40f), new Vector2(150f, 70f), () => Train("cavalry", 5), false, 18f);
+            UiSkin.Button(_actions, "5 SWORDS", new Vector2(0.125f, 1f), new Vector2(4f, -40f), new Vector2(150f, 70f), () => Train("swordsman", 5), false, 15f);
+            UiSkin.Button(_actions, "5 SPEARS", new Vector2(0.375f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("spearman", 5), false, 15f);
+            UiSkin.Button(_actions, "5 ARCHERS", new Vector2(0.625f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("archer", 5), false, 15f);
+            UiSkin.Button(_actions, "5 CAVALRY", new Vector2(0.875f, 1f), new Vector2(-4f, -40f), new Vector2(150f, 70f), () => Train("cavalry", 5), false, 15f);
             if (!_field.hasCommander) UiSkin.Button(_actions, "APPOINT COMMANDER", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => Appoint(), false, 24f);
             else if (_field.hasReport) UiSkin.Button(_actions, "WATCH BATTLE", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => WatchReport(), true, 28f);
             float y = -200f;

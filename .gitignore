@@ -21,3 +21,4 @@ client/.vs/
 
 # Unity generates these on first open. The committed scene references GameBootstrap by guid.
 client/Assets/**/*.csproj
+client/.utmp/

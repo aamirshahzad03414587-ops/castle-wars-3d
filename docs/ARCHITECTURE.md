@@ -33,7 +33,7 @@ One database, one process. Modules do not call each other's tables except throug
 | City | Active | The city document the client renders |
 | Economy | Active | Accrual, storage caps, protected stock, collect, ledger |
 | Construction | Active | Place and upgrade, server finish timestamps, mason queue |
-| Research | Named only | Thirteen branches, no effects |
+| Research | Named only | Eleven branches, no effects |
 | Military | Active | Infantry and archer training queues, one commander, troop rows |
 | Combat | Active | NPC battles, reports, ledger rewards. No player-versus-player |
 | WorldMap | Active | Three NPC camps per city. No other players' castles are loaded |
@@ -87,11 +87,10 @@ These match the published 2D code and are covered by tests.
 
 - Every building has 30 levels. The live cap of 25 is retired. Levels 26–30 are visual stage 6.
 - Troop tiers are six. They still unlock every five castle levels: tier 1 at 1, tier 2 at 5, tier 3 at 10, tier 4 at 15, tier 5 at 20, tier 6 at 25. Castle levels 26–30 do not add a seventh tier. The matching hall must be at least the tier number, so tier 6 needs the hall at 6. The live game stopped that gate at 5.
-- Naval has four ship types. Tier 6 strengthens a type. It does not invent a fifth ship.
-- Siege units belong to the Siege Workshop. The live game trained rams from the walls.
-- There is no blanket rule that a hall cannot rise above the keep. Each building has its own castle prerequisite. A harbor waits for castle 15. A farm does not.
+- Exactly four troop types: archer, swordsman, cavalry, spearman with shield. Each trains at tiers 1–6. There are no siege engines, ships, militia, crossbows or scouts, and no Siege Workshop or Harbor. Counters: spear beats cavalry, cavalry beats archers, archers beat spears; the swordsman is all-round (small edges, no big weakness).
+- There is no blanket rule that a hall cannot rise above the keep. Each building has its own castle prerequisite. Cavalry Stables wait for the castle. A farm does not.
 - Resources add iron, and the defined-but-not-produced stocks steel, horses, influence, rare crystals, and relics. Tickets, hero XP, and shards stay.
-- The settlement starts in ruins: only the Royal Castle stands. The live game started every hall at level 1, so its starter purse was larger. Here the purse covers one basic hall, not two. The castle collects a small gold tax so that choice cannot deadlock the city. That tax is new.
+- The settlement starts in ruins: only the Royal Castle stands. The live game started every hall at level 1, so its starter purse was larger. Here the purse covers one basic hall, not two. The castle collects a small gold tax plus a trickle of wood and stone, so a bad first build (for example a gold mine) cannot deadlock the city. Both are new. A test covers the gold-mine-first case.
 - Mason queues: 1, then 2 at castle 10, then 3 at castle 20. The live game had one mason.
 - One of each building. Decorations that stack can wait.
 
@@ -99,23 +98,21 @@ Numbers produced by the curves are marked `temporary` on `GET /api/catalog`. The
 
 ## Civilization, research, formations
 
-There is one civilization: a single human medieval kingdom (`Civilizations.Human`). Every city, soldier and townsperson is human: knights, bowmen, townsfolk and human bandits in the enemy camps. There are no skeletons, orcs or fantasy creatures. The civilization applies no modifiers. Thirteen research branches are named and do nothing. Six formations are named and do nothing.
+There is one civilization: a single human medieval kingdom (`Civilizations.Human`). Every city, soldier and townsperson is human: knights, archers, riders, townsfolk and human bandits in the enemy camps. There are no skeletons, orcs or fantasy creatures. The civilization applies no modifiers. Eleven research branches are named and do nothing. Six formations are named and do nothing.
 
 `BattleResolver` reads class counters, terrain attack and defense, morale, and one attacker's commander. The same stacks, terrain, commander, and seed always produce the same report. The winner is `attacker` or `defender`. The client is given the rounds so it can play them back. It is not given a way to file a different winner.
 
-Commanders are the eight roles: the live five (striker, warden, marshal, siege, mender) plus scout, admiral, and castellan. This build stores one per account, paid with one ticket through the rule-based forge. Skill trees and equipment are not implemented. `HeroForge.ModelCallWired` is false.
+Commanders are seven roles: striker, warden, marshal, breaker (wall-breaker, formerly siege), mender, scout and castellan. These are commander specialties, not troop types. This build stores one per account, paid with one ticket through the rule-based forge. Skill trees and equipment are not implemented. `HeroForge.ModelCallWired` is false.
 
 ## Client
 
-Unity 6, URP, the new Input System. `GameBootstrap` builds the scene in code from the server payload. Before sign-in the hill has terrain and a grid and no castle. After sign-in it places only the buildings in the response.
+Unity 6, URP, the new Input System. `GameBootstrap` builds the scene in code from the server payload. Before sign-in the title screen shows a ruined level-1 keep on the valley. After sign-in it places only the buildings in the response. With no hosted server, PLAY uses `OfflineRealm`, which answers the same routes on the device with the shared rules and saves to the app's private storage.
 
 The camera pans, zooms, rotates, and tilts, eases toward the target, shortens itself when a terrain ray hits, and focuses a building. Four distances come from `ZoomBands`. The farthest band does not load other players.
 
-The Field button opens a region at a fixed offset from the city. NPC pins use the coordinates the server stored. A four-capsule squad lerps from home to the camp across the server's depart and arrive timestamps. The battle stage shows the report's damage, morale, and note for each round and then the winner and rewards. Those numbers are copied from the report. The stage does not call `BattleResolver`.
+The Field button opens a region at a fixed offset from the city. NPC pins use the coordinates the server stored. A column of up to 12 animated soldiers of the marching troop types walks from home to the camp across the depart and arrive timestamps. The battle stage lines up both sides with their real troop types, plays strikes, hits and deaths in proportion to each round's damage, then the winner cheers and the rewards show. Those numbers are copied from the report. The stage does not call `BattleResolver`.
 
-Meshes for the Royal Castle, Farm, Lumber Mill, Stone Quarry, Iron Mine, Gold Mine, and Warehouse are the boxes in `MeshRecipes`. `BuildingVisuals` instantiates that list. Other halls are labeled crates from the same list. Every one of them carries a `TEMPORARY` label and a `TemporaryVisual` note. Citizens are pooled capsules on straight paths. There is no NavMesh. The day and night cycle samples `DayNightMath`. Graphics presets set frame rate, shadows, LOD bias, and texture limits from `GraphicsPresets`.
-
-`tools/MeshPreview` draws those same boxes to a PPM so a machine without Unity can show the silhouette. The captioned PNG is a preview of the recipes. It is not a frame from the game.
+Buildings are assembled by `BuildingVisuals` from CC0 KayKit models, with six visual stages per hall (see `docs/ASSETS.md`). Troops and townspeople are rigged, animated KayKit humans driven by Playables (`CharacterRig`); cavalry ride an animated Quaternius horse. Citizens walk straight paths between doors. There is no NavMesh. The day and night cycle samples `DayNightMath`. Graphics presets set frame rate, shadows, LOD bias, and texture limits from `GraphicsPresets`.
 
 Addressables are in the package manifest and have no groups.
 

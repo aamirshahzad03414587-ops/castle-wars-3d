@@ -22,20 +22,20 @@ public class MilitaryTests
     [Fact]
     public void All_four_types_train_and_the_queue_is_sequential()
     {
-        Assert.True(UnitCatalog.TryGet("swordsman", out var militia));
-        Assert.True(UnitCatalog.TryGet("archer", out var bowmen));
+        Assert.True(UnitCatalog.TryGet("swordsman", out var swordsman));
+        Assert.True(UnitCatalog.TryGet("archer", out var archer));
         Assert.True(UnitCatalog.TryGet("cavalry", out var horse));
         Assert.True(UnitCatalog.TryGet("spearman", out var spear));
         Assert.False(UnitCatalog.TryGet("militia", out _));
         Assert.False(UnitCatalog.TryGet("rams", out _));
-        Assert.True(TrainingRules.IsDrillClass(militia.Class));
-        Assert.True(TrainingRules.IsDrillClass(bowmen.Class));
+        Assert.True(TrainingRules.IsDrillClass(swordsman.Class));
+        Assert.True(TrainingRules.IsDrillClass(archer.Class));
         Assert.True(TrainingRules.IsDrillClass(horse.Class));
         Assert.True(TrainingRules.IsDrillClass(spear.Class));
-        Assert.True(UnitMath.CanTrain(1, 1, militia, 1));
-        Assert.False(UnitMath.CanTrain(1, 1, bowmen, 2));
+        Assert.True(UnitMath.CanTrain(1, 1, swordsman, 1));
+        Assert.False(UnitMath.CanTrain(1, 1, archer, 2));
         Assert.Equal(1, TrainingRules.QueueSlots(1));
-        Assert.Equal(10, TrainingRules.DurationSeconds(militia, 2, 1));
+        Assert.Equal(10, TrainingRules.DurationSeconds(swordsman, 2, 1));
 
         var first = new TrainingOrder { Id = Guid.NewGuid(), Hall = BuildingId.Barracks, FinishesAt = T0.AddSeconds(10) };
         var finish = TrainingRules.ScheduleFinish(new[] { first }, T0, 10);

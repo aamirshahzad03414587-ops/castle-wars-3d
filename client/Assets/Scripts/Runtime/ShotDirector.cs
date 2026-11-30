@@ -106,6 +106,7 @@ namespace CastleWars.Client
             game.Day.Phase = 0.34f;
             game.Day.Frozen = true;
             yield return Settle(120);
+            yield return IconShot(game);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_QUICK") == "1")
             {
                 yield return Lineup(game);
@@ -237,6 +238,36 @@ namespace CastleWars.Client
             yield return Settle(2);
             yield return Capture("06c_troop_types_action");
             Destroy(root.gameObject);
+        }
+
+        /// <summary>A square, label-free render of the keep for the app icon (Assets/Art/Icon/castle_icon.png).</summary>
+        private IEnumerator IconShot(GameBootstrap game)
+        {
+            var canvas = game.Hud.GetComponent<Canvas>();
+            var labels = new List<GameObject>();
+            foreach (var t in FindObjectsByType<TMPro.TextMeshPro>(FindObjectsSortMode.None)) if (t.gameObject.activeSelf) { labels.Add(t.gameObject); t.gameObject.SetActive(false); }
+            canvas.enabled = false;
+            var castle = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
+            View(game, castle + new Vector3(0f, 2.6f, 0f), 15f, 35f, 24f);
+            yield return Settle(20);
+            var rt = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
+            rt.Create();
+            _cam.targetTexture = rt;
+            yield return null;
+            _cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1024, 1024, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(Path.Combine(_dir, "app_icon.png"), tex.EncodeToPNG());
+            Destroy(tex);
+            _cam.targetTexture = _rt;
+            rt.Release();
+            canvas.enabled = true;
+            foreach (var g in labels) if (g != null) g.SetActive(true);
+            Note("saved app_icon.png");
         }
 
         private static void OpenBuildMenu(GameBootstrap game)
