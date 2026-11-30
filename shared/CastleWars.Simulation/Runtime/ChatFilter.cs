@@ -11,10 +11,10 @@ namespace CastleWars.Simulation
     /// </summary>
     public static class ChatFilter
     {
-        private static readonly string[] Roots = { "fuck", "shit", "cunt", "nigg", "motherf" };
+        private static readonly string[] Roots = { "fuck", "shit", "nigg", "motherf" };
         private static readonly HashSet<string> Words = new HashSet<string>
         {
-            "ass", "asshole", "bastard", "bitch", "bollocks", "cock", "crap", "damn", "dick", "fag", "faggot", "piss", "prick",
+            "ass", "asshole", "cunt", "bastard", "bitch", "bollocks", "cock", "crap", "damn", "dick", "fag", "faggot", "piss", "prick",
             "pussy", "retard", "slut", "twat", "wank", "wanker", "whore", "arse", "arsehole", "bellend", "dickhead", "douche"
         };
 
