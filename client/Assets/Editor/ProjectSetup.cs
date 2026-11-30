@@ -46,7 +46,6 @@ namespace CastleWars.Client.EditorTools
             Folder(Fonts);
             var pipeline = Pipeline();
             BuildMaterials();
-            TerrainLayers();
             VolumeProfileAsset();
             FontAssets();
             Player(pipeline);
@@ -330,7 +329,8 @@ namespace CastleWars.Client.EditorTools
         private static Texture2D Tex(string path)
         {
             var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (t == null) Debug.LogError("[Setup] Missing texture " + path);
+            // M10: the kit textures left the build; the materials fall back to plain white (docs/ART.md flat palette)
+            if (t == null) Debug.Log("[Setup] no texture " + path + " (flat material)");
             return t;
         }
 

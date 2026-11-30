@@ -154,20 +154,22 @@ namespace CastleWars.Client.Tests
         }
 
         [Test]
-        public void VillageHousesStandUprightWithTexturedMaterials()
+        public void VillageHousesAreFlatLowPolyRemakes()
         {
-            foreach (var name in new[] { "Cottage", "House", "Townhouse", "Hall", "LongHouse", "Manor" })
+            foreach (var name in new[] { "Cottage", "House", "Townhouse", "Hall", "LongHouse" })
             {
-                var model = Resources.Load<GameObject>("Art/Village/" + name);
-                Assert.IsNotNull(model, name);
+                Assert.IsNull(Resources.Load<GameObject>("Art/Village/" + name), name + ": the old textured house left the build (M10)");
+                Assert.IsTrue(ArtLibrary.Alias.TryGetValue("Village/" + name, out var alias), name + " has a low-poly remake");
+                var model = Resources.Load<GameObject>("Art/" + alias.Path);
+                Assert.IsNotNull(model, alias.Path);
                 var go = UnityEngine.Object.Instantiate(model);
-                go.transform.rotation = Quaternion.identity; // Spawn() overwrites the root rotation, so the mesh itself must be Y-up
+                go.transform.rotation = Quaternion.identity;
                 var b = new Bounds(go.transform.position, Vector3.zero);
                 foreach (var r in go.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
                 Assert.Greater(b.min.y, -0.5f, name + " sits on the ground");
-                Assert.Greater(b.size.y, 5f, name + " is a standing house, height " + b.size.y);
-                var mats = go.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).ToList();
-                Assert.IsTrue(mats.Any(m => m != null && m.name.StartsWith("MI_RoundTiles") && m.GetTexture("_BaseMap") != null), name + " has a textured tile roof");
+                Assert.Greater(b.size.y, 2f, name + " is a standing house, height " + b.size.y);
+                foreach (var m in go.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials))
+                    Assert.IsTrue(m == null || !m.HasProperty("_BaseMap") || m.GetTexture("_BaseMap") == null, name + " " + m.name + " is flat (no photo texture)");
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }

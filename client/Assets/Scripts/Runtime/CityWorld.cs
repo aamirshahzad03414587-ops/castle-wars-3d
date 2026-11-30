@@ -46,6 +46,7 @@ namespace CastleWars.Client
         public static CityTerrain Instance { get; private set; }
 
         private UnityEngine.Terrain _terrain;
+        private static TerrainLayer PlainLayer() => new TerrainLayer { diffuseTexture = Texture2D.whiteTexture, tileSize = new Vector2(8f, 8f) };
         private TerrainData _data;
         private float[,,] _baseAlpha;
         private int _alphaRes;
@@ -80,12 +81,9 @@ namespace CastleWars.Client
             _data.baseMapResolution = 512;
             _data.SetDetailResolution(32, 8);
             _data.size = new Vector3(Size, HeightRange, Size);
-            _data.terrainLayers = new[]
-            {
-                Resources.Load<TerrainLayer>("Art/Terrain/Grass"),
-                Resources.Load<TerrainLayer>("Art/Terrain/Dirt"),
-                Resources.Load<TerrainLayer>("Art/Terrain/Cobble")
-            };
+            // the terrain only carries heights (drawHeightmap is off; GroundMesh paints the flat palette), so its
+            // layers are plain untextured ones made here (M10: the old photo terrain textures left the build)
+            _data.terrainLayers = new[] { PlainLayer(), PlainLayer(), PlainLayer() };
             var heights = new float[res, res];
             float baseH = BaseDepth / HeightRange;
             var origin = new Vector3(Center.x - Size * 0.5f, -BaseDepth, Center.z - Size * 0.5f);
