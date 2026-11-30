@@ -303,6 +303,9 @@ namespace CastleWars.Client
             bodyRt.offsetMin = new Vector2(264f, 130f);
             bodyRt.offsetMax = new Vector2(-26f, -92f);
             Detail = UiSkin.Text(bodyRt, "", 29f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            // long cards (the keep: land, citizens, next level) shrink to fit instead of being cut off
+            Detail.enableAutoSizing = true; Detail.fontSizeMin = 18f; Detail.fontSizeMax = 29f;
+            Detail.overflowMode = TextOverflowModes.Overflow;
             var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 26f), new Vector2(520f, 90f));
             DetailCost = UiSkin.Text(costRt, "", 30f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
             DetailCost.richText = true;
