@@ -1,758 +1,251 @@
 {
  "items": [
   {
-   "name": "Skin_4",
+   "name": "Mail",
    "base": "",
    "normal": "",
    "tint": [
-    0.3325,
-    0.1274,
-    0.0578,
+    0.36,
+    0.37,
+    0.39,
     1.0
    ],
-   "metallic": 0.0,
-   "roughness": 0.62
+   "metallic": 0.5,
+   "roughness": 0.6
   },
   {
-   "name": "Hair_Black",
-   "base": "hair",
-   "normal": "hair_normal",
-   "tint": [
-    0.0232,
-    0.0185,
-    0.016,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Leather_Black",
-   "base": "leather",
-   "normal": "leather_normal",
-   "tint": [
-    0.0423,
-    0.0423,
-    0.0452,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.4
-  },
-  {
-   "name": "Leather_Brown",
-   "base": "leather",
-   "normal": "leather_normal",
-   "tint": [
-    0.2542,
-    0.1274,
-    0.0612,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Sole_Black",
+   "name": "Cloth_Team",
    "base": "",
    "normal": "",
    "tint": [
-    0.0123,
-    0.0123,
-    0.0137,
+    0.1,
+    0.2,
+    0.55,
     1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.85
-  },
-  {
-   "name": "Face_C",
-   "base": "face_c",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
+   "roughness": 0.9
   },
   {
    "name": "Plate",
    "base": "",
    "normal": "",
    "tint": [
-    0.5841,
-    0.6105,
-    0.6445,
+    0.55,
+    0.56,
+    0.58,
     1.0
    ],
-   "metallic": 1.0,
-   "roughness": 0.24
+   "metallic": 0.6,
+   "roughness": 0.45
   },
   {
-   "name": "Gilt",
+   "name": "Shield_Team",
    "base": "",
    "normal": "",
    "tint": [
-    0.6445,
-    0.3613,
-    0.0685,
+    0.12,
+    0.24,
+    0.6,
     1.0
-   ],
-   "metallic": 1.0,
-   "roughness": 0.3
-  },
-  {
-   "name": "Mail",
-   "base": "mail",
-   "normal": "mail_normal",
-   "tint": [
-    0.552,
-    0.5776,
-    0.6105,
-    1.0
-   ],
-   "metallic": 0.7,
-   "roughness": 0.48
-  },
-  {
-   "name": "Slit",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.0033,
-    0.0033,
-    0.004,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.9
-  },
-  {
-   "name": "Cloth_White",
-   "base": "weave",
-   "normal": "weave_normal",
-   "tint": [
-    0.8388,
-    0.8148,
-    0.7454,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.85
-  },
-  {
-   "name": "Shield_A",
-   "base": "sh_a",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Shield_Back",
-   "base": "woodh",
-   "normal": "woodh_normal",
-   "tint": [
-    1,
-    1,
-    1,
-    1
    ],
    "metallic": 0.0,
    "roughness": 0.7
   },
   {
-   "name": "Hair_Black.001",
-   "base": "hair",
-   "normal": "hair_normal",
-   "tint": [
-    0.0232,
-    0.0185,
-    0.016,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Leather_Black.001",
-   "base": "leather",
-   "normal": "leather_normal",
-   "tint": [
-    0.0423,
-    0.0423,
-    0.0452,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.4
-  },
-  {
-   "name": "Leather_Brown.001",
-   "base": "leather",
-   "normal": "leather_normal",
-   "tint": [
-    0.2542,
-    0.1274,
-    0.0612,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Sole_Black.001",
+   "name": "Hose_Grey",
    "base": "",
    "normal": "",
    "tint": [
-    0.0123,
-    0.0123,
-    0.0137,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.85
-  },
-  {
-   "name": "Plate.001",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.5841,
-    0.6105,
-    0.6445,
-    1.0
-   ],
-   "metallic": 1.0,
-   "roughness": 0.24
-  },
-  {
-   "name": "Mail.001",
-   "base": "mail",
-   "normal": "mail_normal",
-   "tint": [
-    0.552,
-    0.5776,
-    0.6105,
-    1.0
-   ],
-   "metallic": 0.7,
-   "roughness": 0.48
-  },
-  {
-   "name": "Skin_6",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.8148,
-    0.4793,
-    0.305,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Face_I",
-   "base": "face_i",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Gambeson_Brown",
-   "base": "quilt",
-   "normal": "quilt_normal",
-   "tint": [
-    0.3231,
-    0.1845,
-    0.0844,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.95
-  },
-  {
-   "name": "Hose_Brown",
-   "base": "wool",
-   "normal": "wool_normal",
-   "tint": [
-    0.1022,
-    0.0578,
-    0.0296,
+    0.24,
+    0.22,
+    0.2,
     1.0
    ],
    "metallic": 0.0,
    "roughness": 0.9
   },
   {
-   "name": "Brig_Red",
-   "base": "brigR",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.6
-  },
-  {
-   "name": "Wood_Shaft",
-   "base": "woodh",
-   "normal": "woodh_normal",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.6
-  },
-  {
-   "name": "Skin_2",
+   "name": "LP_Boot",
    "base": "",
    "normal": "",
    "tint": [
-    0.7454,
-    0.3968,
-    0.227,
+    0.1,
+    0.06,
+    0.04,
     1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.62
+   "roughness": 0.8
   },
   {
-   "name": "Hair_Dark_Brown",
-   "base": "hair",
-   "normal": "hair_normal",
-   "tint": [
-    0.0685,
-    0.0331,
-    0.0194,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Face_A",
-   "base": "face_a",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Plume_Red",
+   "name": "LP_Leather",
    "base": "",
    "normal": "",
    "tint": [
-    0.4793,
-    0.0194,
-    0.0252,
+    0.22,
+    0.12,
+    0.06,
     1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.85
+   "roughness": 0.8
   },
   {
-   "name": "Plume_White",
+   "name": "LP_Skin",
    "base": "",
    "normal": "",
    "tint": [
-    0.8879,
-    0.8714,
-    0.8228,
+    0.62,
+    0.4,
+    0.28,
     1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.85
+   "roughness": 0.8
   },
   {
-   "name": "Face_H",
-   "base": "face_h",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Cloth_Purple",
-   "base": "weave",
-   "normal": "weave_normal",
-   "tint": [
-    0.107,
-    0.0284,
-    0.1878,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.85
-  },
-  {
-   "name": "Skin_1",
+   "name": "LP_Rust",
    "base": "",
    "normal": "",
    "tint": [
-    0.8796,
-    0.5841,
-    0.3916,
+    0.26,
+    0.19,
+    0.15,
     1.0
    ],
-   "metallic": 0.0,
-   "roughness": 0.62
+   "metallic": 0.3,
+   "roughness": 0.7
   },
   {
-   "name": "Hair_Blonde",
-   "base": "hair",
-   "normal": "hair_normal",
-   "tint": [
-    0.5841,
-    0.3712,
-    0.1441,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Face_B",
-   "base": "face_b",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Shield_C",
-   "base": "sh_c",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Skin_3",
+   "name": "LP_Crimson",
    "base": "",
    "normal": "",
    "tint": [
-    0.5647,
-    0.2462,
-    0.1221,
+    0.42,
+    0.05,
+    0.05,
     1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Face_J",
-   "base": "face_j",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Wool_Brown",
-   "base": "wool",
-   "normal": "wool_normal",
-   "tint": [
-    0.1559,
-    0.0844,
-    0.0395,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.95
-  },
-  {
-   "name": "Wool_Grey",
-   "base": "wool",
-   "normal": "wool_normal",
-   "tint": [
-    0.1946,
-    0.1845,
-    0.159,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.95
-  },
-  {
-   "name": "Skin_5",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.1559,
-    0.0561,
-    0.0296,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Face_F",
-   "base": "face_f",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
-  },
-  {
-   "name": "Plate_Black",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.0242,
-    0.0262,
-    0.0307,
-    1.0
-   ],
-   "metallic": 0.85,
-   "roughness": 0.3
-  },
-  {
-   "name": "Mail_Dark",
-   "base": "mail",
-   "normal": "mail_normal",
-   "tint": [
-    0.1559,
-    0.1683,
-    0.1878,
-    1.0
-   ],
-   "metallic": 0.65,
-   "roughness": 0.5
-  },
-  {
-   "name": "Shield_E",
-   "base": "sh_e",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.45
-  },
-  {
-   "name": "Hair_Brown",
-   "base": "hair",
-   "normal": "hair_normal",
-   "tint": [
-    0.1946,
-    0.0844,
-    0.0369,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.55
-  },
-  {
-   "name": "Face_D",
-   "base": "face_d",
-   "normal": "",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.62
+   "roughness": 0.9
   },
   {
    "name": "Gambeson_Cream",
-   "base": "quilt",
-   "normal": "quilt_normal",
+   "base": "",
+   "normal": "",
    "tint": [
-    0.7605,
-    0.6724,
-    0.491,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.95
-  },
-  {
-   "name": "Hose_Green",
-   "base": "wool",
-   "normal": "wool_normal",
-   "tint": [
-    0.0497,
-    0.1022,
-    0.0369,
+    0.72,
+    0.64,
+    0.48,
     1.0
    ],
    "metallic": 0.0,
    "roughness": 0.9
   },
   {
-   "name": "MI_Hair_1",
-   "base": "T_Hair_1_BaseColor",
-   "normal": "T_Hair_1_Normal",
+   "name": "LP_TunicBrown",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.38,
+    0.24,
+    0.12,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.823
+   "roughness": 0.9
   },
   {
-   "name": "MI_Eyes",
-   "base": "T_Eye_Brown",
-   "normal": "T_Eye_Normal",
+   "name": "LP_TunicGreen",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.2,
+    0.32,
+    0.14,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.345
+   "roughness": 0.9
   },
   {
-   "name": "MI_Ranger",
-   "base": "T_Ranger_BaseColor",
-   "normal": "T_Ranger_Normal",
+   "name": "LP_Fletch",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.85,
+    0.82,
+    0.75,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.8
   },
   {
-   "name": "MI_Ranger.001",
-   "base": "T_Ranger_BaseColor",
-   "normal": "T_Ranger_Normal",
+   "name": "Plume_Team",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.1,
+    0.2,
+    0.55,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.9
   },
   {
-   "name": "MI_Regular_Male",
-   "base": "T_Regular_Male_Dark_BaseColor",
-   "normal": "T_Regular_Male_Normal",
+   "name": "LP_Royal",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.28,
+    0.1,
+    0.4,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.85
   },
   {
-   "name": "MI_Superhero_Male",
-   "base": "T_Superhero_Male_Dark",
-   "normal": "T_Superhero_Male_Normal",
+   "name": "LP_Gold",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.86,
+    0.66,
+    0.18,
+    1.0
    ],
-   "metallic": 0.0,
-   "roughness": 0.5
+   "metallic": 0.6,
+   "roughness": 0.35
   },
   {
-   "name": "MI_Hair_1.002",
-   "base": "T_Hair_1_BaseColor",
-   "normal": "T_Hair_1_Normal",
+   "name": "LP_Hair",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.14,
+    0.08,
+    0.04,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 1.0
+   "roughness": 0.9
   },
   {
-   "name": "MI_Hair_1.001",
-   "base": "T_Hair_1_BaseColor",
-   "normal": "T_Hair_1_Normal",
+   "name": "LP_Straw",
+   "base": "",
+   "normal": "",
    "tint": [
-    1,
-    1,
-    1,
-    1
+    0.7,
+    0.55,
+    0.25,
+    1.0
    ],
    "metallic": 0.0,
-   "roughness": 1.0
-  },
-  {
-   "name": "MI_Peasant",
-   "base": "T_Peasant_BaseColor",
-   "normal": "T_Peasant_Normal",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.5
+   "roughness": 0.95
   }
  ]
 }
