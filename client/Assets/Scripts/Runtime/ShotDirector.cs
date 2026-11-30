@@ -1074,11 +1074,10 @@ namespace CastleWars.Client
             var city = game.City;
             Note("grid: land " + (city.grid != null ? city.grid.size : 0) + " next " + (city.grid != null ? city.grid.nextSize + " at keep " + city.grid.nextKeepLevel : "-") + ", " + city.buildings.Length + " buildings");
             string kind = null;
-            foreach (var k in new[] { "Marketplace", "TrainingGrounds", "Tavern", "Academy", "Hospital", "Embassy", "Treasury", "Blacksmith" })
-            {
-                var o = Option(city, k);
-                if (o != null && o.available && Find(city, k) == null) { kind = k; break; }
-            }
+            // the biggest hall the lord may still raise (a second house or well when every unique hall stands)
+            int best = 0;
+            foreach (var o in city.buildOptions)
+                if (o.available && o.kind != "Road" && o.kind != "Decoration" && o.width * o.height > best) { best = o.width * o.height; kind = o.kind; }
             Note("placement kind " + (kind ?? "none"));
             if (kind != null && KingGuide.FreeCell(city, kind, out int fx, out int fy))
             {
@@ -1166,8 +1165,9 @@ namespace CastleWars.Client
             View(game, WorldMapPresenter.Origin + new Vector3(0f, 0f, 4f), 60f, 30f, 40f);
             yield return Settle(30);
             game.WorldMap.Select(v.you.id);
+            Note("map plates: " + game.WorldMap.PlateReport());
             yield return Capture("186_map_tiles_home");
-            game.WorldMap.TypeCoords((WorldGrid.StateTiles / 2) + ":" + (WorldGrid.StateTiles / 2 + 8));
+            game.WorldMap.TypeCoords((WorldGrid.StateTiles / 2) + ":" + (WorldGrid.StateTiles / 2));
             yield return Settle(60);
             v = game.WorldMap.View;
             Note("map jump: focus " + v.focusX + ":" + v.focusY + " chunks " + string.Join(" ", v.chunks) + " objects " + v.objects.Count + " markers built " + game.WorldMap.MarkersBuilt + " pooled " + game.WorldMap.PooledMarkers);
