@@ -34,6 +34,10 @@ namespace CastleWars.Client
             public string deviceId;
             public string displayName;
             public long lastResourceAt;
+            /// <summary>M10b: ticks when food and water both ran dry, 0 when not.</summary>
+            public long starvedSince;
+            /// <summary>M10b: phone saves from before water get 300 water once (mirrors the server migration).</summary>
+            public bool waterGranted;
             public SavedBuilding[] buildings;
             public SavedAmount[] resources;
             public SavedStack[] troops;
@@ -589,7 +593,8 @@ namespace CastleWars.Client
             int warehouse = CityEngine.WarehouseLevel(state);
             int heroHall = CityEngine.HeroHallLevel(state);
             var rates = CityEngine.ProductionPerHour(state);
-            decimal upkeep = CityEngine.FoodUpkeepPerHour(state.Troops);
+            decimal upkeep = Population.FoodPerHour(state);
+            decimal drink = Population.WaterPerHour(state);
             int queueSlots = BuildingCatalog.QueueSlotsForCastleLevel(castleLevel);
             int queueUsed = CityEngine.QueueUsed(state, now);
             bool queueFull = queueUsed >= queueSlots;
@@ -600,6 +605,7 @@ namespace CastleWars.Client
                 resources.Add(new ResourceDto { id = ResourceIds.Key(id), amount = F(state.Resources[id]) });
                 decimal perHour = rates[id];
                 if (id == ResourceId.Food) perHour -= upkeep;
+                if (id == ResourceId.Water) perHour -= drink;
                 storage.Add(new StorageDto { id = ResourceIds.Key(id), cap = F(BuildingCatalog.StorageCap(id, castleLevel, warehouse, heroHall)), protectedAmount = F(BuildingCatalog.ProtectedAmount(id, warehouse)), perHour = F(perHour) });
             }
             var buildings = new List<BuildingDto>();
@@ -637,14 +643,15 @@ namespace CastleWars.Client
                 serverNow = now.ToUniversalTime().ToString("o"), accountId = _save.accountId, displayName = _save.displayName, isGuest = true,
                 stateId = "state-1", stateName = KingdomRules.StateName(1) + " (this phone)", castleLevel = castleLevel, queueSlots = queueSlots, queueUsed = queueUsed,
                 power = CityEngine.CityPower(state), castleSkinId = "", legionSkinId = "", cosmeticsAffectStats = false,
-                resources = resources.ToArray(), storage = storage.ToArray(), buildings = buildings.ToArray(), buildOptions = options
+                resources = resources.ToArray(), storage = storage.ToArray(), buildings = buildings.ToArray(), buildOptions = options,
+                citizens = Population.Citizens(state), happiness = Population.Happiness(state), mood = Population.Mood(state)
             };
         }
 
         private static CostDto[] Costs(ResourceBag bag)
         {
             var list = new List<CostDto>();
-            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
+            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
             {
                 int amount = (int)bag[id];
                 if (amount > 0) list.Add(new CostDto { id = ResourceIds.Key(id), amount = amount });
@@ -661,6 +668,11 @@ namespace CastleWars.Client
             {
                 if (ResourceIds.TryParse(r.id, out var id)) bag = bag.Set(id, decimal.Parse(r.amount, CultureInfo.InvariantCulture));
             }
+            if (!_save.waterGranted)
+            {
+                if (!(_save.resources ?? new SavedAmount[0]).Any(r => r.id == "water")) bag = bag.Set(ResourceId.Water, 300m);
+                _save.waterGranted = true;
+            }
             return new CityState
             {
                 Buildings = (_save.buildings ?? new SavedBuilding[0]).Select(b => new PlacedBuilding
@@ -670,13 +682,22 @@ namespace CastleWars.Client
                 }).ToList(),
                 Resources = bag,
                 LastResourceAt = new DateTimeOffset(_save.lastResourceAt, TimeSpan.Zero),
-                Troops = new List<TroopStack>()
+                // M10b: the garrison at home eats and drinks (and deserts when both stores are empty too long)
+                Troops = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).Select(t => new TroopStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList(),
+                StarvedSince = _save.starvedSince > 0 ? new DateTimeOffset(_save.starvedSince, TimeSpan.Zero) : (DateTimeOffset?)null
             };
         }
 
         private void WriteState(CityState state)
         {
             _save.lastResourceAt = state.LastResourceAt.UtcTicks;
+            _save.starvedSince = state.StarvedSince.HasValue ? state.StarvedSince.Value.UtcTicks : 0;
+            if (state.Troops != null && _save.troops != null)
+                foreach (var row in _save.troops)
+                {
+                    var left = state.Troops.FirstOrDefault(t => t.UnitId == row.unitId && t.Tier == row.tier);
+                    if (left != null && left.Count < row.count) row.count = left.Count;
+                }
             _save.resources = state.Resources.Entries().Select(e => new SavedAmount { id = ResourceIds.Key(e.Id), amount = e.Amount.ToString(CultureInfo.InvariantCulture) }).ToArray();
             _save.buildings = state.Buildings.Select(b => new SavedBuilding { id = b.Id.ToString(), kind = b.Kind.ToString(), level = b.Level, x = b.X, y = b.Y, finishesAt = b.FinishesAt.HasValue ? b.FinishesAt.Value.UtcTicks : 0 }).ToArray();
         }
@@ -726,8 +747,21 @@ namespace CastleWars.Client
                 list.Add(new SavedAmount { id = id, amount = v.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             }
             Set("gold", gold);
-            if (materials >= 0) foreach (var id in new[] { "food", "lumber", "stone", "ore" }) Set(id, materials);
+            if (materials >= 0) foreach (var id in new[] { "food", "water", "lumber", "stone", "ore" }) Set(id, materials);
             _save.resources = list.ToArray();
+            Persist();
+        }
+
+        /// <summary>Shots hook (M10b): empties one store (e.g. "water") and stops its producers so the mood shows.</summary>
+        public void DrainForShots(string id)
+        {
+            Load();
+            if (_save == null) return;
+            var list = new List<SavedAmount>(_save.resources ?? new SavedAmount[0]);
+            list.RemoveAll(a => a.id == id);
+            list.Add(new SavedAmount { id = id, amount = "0" });
+            _save.resources = list.ToArray();
+            if (id == "water") _save.buildings = _save.buildings.Where(b => b.kind != "Well" && b.kind != "WaterTower").ToArray();
             Persist();
         }
 

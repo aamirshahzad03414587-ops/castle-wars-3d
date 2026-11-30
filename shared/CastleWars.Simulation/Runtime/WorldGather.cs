@@ -86,6 +86,7 @@ namespace CastleWars.Simulation
 
         public static string NodeLabel(string kind, int level)
         {
+            if (kind == "water") return "Spring Lv " + level;
             string site = kind == "food" ? "Farmland" : kind == "lumber" ? "Forest" : kind == "stone" ? "Quarry" : "Ore vein";
             return site + " Lv " + level;
         }
@@ -96,7 +97,56 @@ namespace CastleWars.Simulation
         public static void EnsureNodes(WorldData w)
         {
             w.Normalise();
-            if (w.nodes.Count > 0) return;
+            if (w.nodes.Count > 0) { EnsureWaterSites(w); return; }
+            EnsureNodesCore(w);
+            EnsureWaterSites(w);
+        }
+
+        /// <summary>M10b: springs (oases on the desert) where an army can draw water; one per this many other sites.</summary>
+        public const int WaterSiteCount = 110;
+
+        public static string WaterSiteLabel(ResourceNode n) => (Continents.At(n.x, n.y) == Continents.Desert ? "Oasis" : "Spring") + " Lv " + n.level;
+
+        /// <summary>
+        /// M10b (t101u): springs and oases join the gathering sites. States seeded before water get them added once,
+        /// in free gaps, without moving or touching any existing site or keep.
+        /// </summary>
+        public static void EnsureWaterSites(WorldData w)
+        {
+            foreach (var n in w.nodes) if (n.kind == "water") return;
+            int seed = unchecked((int)Rng.HashString(w.stateId + ":water"));
+            int slots = Math.Max(w.cap, KingdomRules.DefaultCastleCap);
+            var taken = new HashSet<long>();
+            for (int i = 0; i < slots; i++) { var p = Position(i); taken.Add((long)p.x * 100000 + p.y); }
+            foreach (var c in w.castles) taken.Add((long)c.x * 100000 + c.y);
+            foreach (var n in w.nodes) taken.Add((long)n.x * 100000 + n.y);
+            double outer = Continents.Pitch * Math.Sqrt(slots / 4.0 + 1.5) + 4;
+            int made = 0;
+            for (int attempt = 0; made < WaterSiteCount && attempt < WaterSiteCount * 60; attempt++)
+            {
+                int continent = attempt % 4;
+                var centre = Continents.Centre(continent);
+                double r = outer * Math.Sqrt(Rng.Unit(seed, attempt * 3 + 1));
+                double a = Rng.Unit(seed, attempt * 3 + 2) * Math.PI * 2;
+                int x = (int)Math.Round(centre.x + r * Math.Cos(a));
+                int y = (int)Math.Round(centre.y + r * Math.Sin(a));
+                if (x < 1 || y < 1 || x >= MapSize - 1 || y >= MapSize - 1) continue;
+                if (Continents.At(x, y) != Continents.All[continent]) continue;
+                bool clear = true;
+                for (int dx = -1; dx <= 1 && clear; dx++)
+                    for (int dy = -1; dy <= 1 && clear; dy++)
+                        if (taken.Contains((long)(x + dx) * 100000 + (y + dy))) clear = false;
+                if (!clear) continue;
+                int level = Math.Max(1, Math.Min(5, 1 + (int)((1.0 - r / outer) * 3.2 + Rng.Unit(seed, attempt * 3 + 3) * 1.8)));
+                int max = NodeAmount(level);
+                w.nodes.Add(new ResourceNode { id = w.stateId + "-water-" + made.ToString("000"), kind = "water", level = level, x = x, y = y, amount = max, max = max });
+                taken.Add((long)x * 100000 + y);
+                made++;
+            }
+        }
+
+        private static void EnsureNodesCore(WorldData w)
+        {
             int seed = unchecked((int)Rng.HashString(w.stateId + ":nodes"));
             int slots = Math.Max(w.cap, KingdomRules.DefaultCastleCap);
             var taken = new HashSet<long>();

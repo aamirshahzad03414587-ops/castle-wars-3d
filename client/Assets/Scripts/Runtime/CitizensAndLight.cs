@@ -36,6 +36,49 @@ namespace CastleWars.Client
 
         public void Retarget(IList<Vector3> doors) => Retarget(doors, null);
 
+        private readonly List<GameObject> _moods = new List<GameObject>();
+        /// <summary>The mood shown over the villagers: "" content, "water", "food" or "both" (M10b, t101u).</summary>
+        public string Mood { get; private set; } = "";
+
+        /// <summary>
+        /// M10b: unhappy villagers carry a small bubble over their heads (a water bucket when thirsty, a sack when hungry,
+        /// red when both are empty). Content villagers show nothing.
+        /// </summary>
+        public void SetMood(string mood)
+        {
+            mood = mood ?? "";
+            if (mood == Mood && _moods.Count == _walkers.Count) return;
+            Mood = mood;
+            foreach (var m in _moods) if (m != null) Destroy(m);
+            _moods.Clear();
+            for (int i = 0; i < _walkers.Count; i++)
+            {
+                if (mood.Length == 0) { _moods.Add(null); continue; }
+                string res = mood == "food" ? "food" : mood == "water" ? "water" : (i % 2 == 0 ? "water" : "food");
+                var go = new GameObject("Mood " + mood);
+                go.transform.SetParent(_walkers[i].transform, false);
+                go.transform.localPosition = new Vector3(0f, 2.6f / Mathf.Max(0.01f, _walkers[i].transform.localScale.y), 0f);
+                var back = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Destroy(back.GetComponent<Collider>());
+                back.name = "Bubble";
+                back.transform.SetParent(go.transform, false);
+                back.transform.localScale = Vector3.one * 1.1f / Mathf.Max(0.01f, _walkers[i].transform.localScale.y);
+                var mat = new Material(ArtLibrary.Material("LitBase"));
+                var col = mood == "both" ? new Color(0.85f, 0.2f, 0.16f) : new Color(0.95f, 0.72f, 0.25f);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col); else mat.color = col;
+                back.GetComponent<MeshRenderer>().sharedMaterial = mat;
+                var icon = new GameObject("Icon").AddComponent<SpriteRenderer>();
+                icon.transform.SetParent(go.transform, false);
+                icon.transform.localPosition = new Vector3(0f, 0f, -0.02f);
+                icon.sprite = IconFactory.Resource(res);
+                float k = 0.9f / Mathf.Max(0.01f, _walkers[i].transform.localScale.y);
+                if (icon.sprite != null) k /= Mathf.Max(0.01f, icon.sprite.bounds.size.x);
+                icon.transform.localScale = Vector3.one * k;
+                go.AddComponent<FaceCamera>();
+                _moods.Add(go);
+            }
+        }
+
         /// <summary>
         /// t92u: villagers walk the streets. With footprints, each walker loops between two halls along their side streets,
         /// the high or cross street and the lane round the keep plaza, all square to the grid; never across a plot.
@@ -144,6 +187,16 @@ namespace CastleWars.Client
     /// Sun, sky, fog and ambient light over a day. Mornings are warm, nights are moonlit blue,
     /// and the HDR skybox (CC0 Poly Haven) dims with the sun.
     /// </summary>
+    /// <summary>Turns a world-space marker to face the camera every frame.</summary>
+    public sealed class FaceCamera : MonoBehaviour
+    {
+        private void LateUpdate()
+        {
+            var cam = Camera.main;
+            if (cam != null) transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position);
+        }
+    }
+
     public sealed class DayNightCycle : MonoBehaviour
     {
         public Light Sun;

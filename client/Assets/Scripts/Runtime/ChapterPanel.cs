@@ -143,7 +143,7 @@ namespace CastleWars.Client
         private static string Describe(CampaignStep s)
         {
             var parts = new List<string>();
-            foreach (var id in new[] { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore, ResourceId.Gold })
+            foreach (var id in new[] { ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore, ResourceId.Gold })
                 if (s.Reward != null && s.Reward[id] > 0) parts.Add(s.Reward[id].ToString("N0", CultureInfo.InvariantCulture) + " " + CityHud.ResourceName(ResourceIds.Key(id)).ToLowerInvariant());
             return parts.Count > 0 ? string.Join(", ", parts) : "its reward";
         }

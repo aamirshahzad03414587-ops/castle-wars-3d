@@ -316,6 +316,7 @@ namespace CastleWars.Client
             switch (id)
             {
                 case "food": return Model("Props/sack", "KayKitAtlas", 30f, 35f, 128);
+                case "water": return Model("Props/bucket_water", "KayKitAtlas", 30f, 30f, 128);
                 case "lumber": case "wood": return Model("Props/resource_lumber", "KayKitAtlas", 30f, 30f, 128);
                 case "stone": return Model("Props/resource_stone", "KayKitAtlas", 30f, 30f, 128);
                 case "ore": case "iron": return Model("Weapons/sword_1handed", "Knight", 60f, 10f, 128);

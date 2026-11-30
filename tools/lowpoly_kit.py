@@ -337,3 +337,72 @@ BUILDS.update({
     'Low_AnnexBrewHouse': annex_brewhouse, 'Low_AnnexVault': annex_vault, 'Low_AnnexStalls': annex_stalls, 'Low_AnnexBunkhouse': annex_bunkhouse,
     'Low_AnnexCaravan': annex_caravan, 'Low_AnnexBannerHall': annex_bannerhall,
 })
+
+# ---- M10b: water and people (t101u) ----
+def low_well():
+    # round stone well with a timber windlass; the crank wheel turns (Spin_Disc_Wheel)
+    cyl(1.15, 0.9, 0, 0, 0, Blocks(), 10, 'well ring')
+    cyl(0.95, 0.06, 0, 0, 0.82, Water(), 10, 'well water')
+    for x in (-1.0, 1.0): beam((x, 0, 0.8), (x, 0, 2.6), 0.18, Wood(), 'well post')
+    gable(2.6, 1.6, 0.8, 0, 0, 2.6, Tiles(), 0.2, 'well roof')
+    hcyl(0.12, 2.1, (0, 0, 2.15), 'x', Wood(), 8, 'windlass')
+    c = Vector((1.18, 0, 2.15))
+    parts = [hcyl(0.42, 0.08, c, 'x', Wood(), 10, 'crank wheel')]
+    for k in range(4):
+        a = math.pi * k / 2
+        parts.append(beam(c + Vector((0, math.cos(a) * 0.1, math.sin(a) * 0.1)), c + Vector((0, math.cos(a) * 0.42, math.sin(a) * 0.42)), 0.06, Wood(), 'crank spoke'))
+    spin('Spin_Disc_Wheel_Well', c, parts)
+    beam((0, 0, 2.05), (0, 0, 1.2), 0.03, Iron(), 'rope')
+    cyl(0.18, 0.3, 0, 0, 0.95, Wood(), 8, 'bucket')
+    cyl(0.2, 0.35, 1.4, -0.8, 0, Wood(), 8, 'spare bucket')
+
+def low_watertower():
+    # stone tower carrying a timber tank; a pump wheel turns at its foot and a pennant swings on top
+    box(3.2, 3.2, 4.2, 0, 0, 0, Blocks(), 'tower')
+    for x in (-1.3, 1.3):
+        for y in (-1.3, 1.3): beam((x, y, 4.2), (x, y, 5.0), 0.25, Wood(), 'tank leg')
+    cyl(1.9, 2.0, 0, 0, 5.0, Wood(), 12, 'tank')
+    for z in (5.3, 6.5): cyl(1.95, 0.12, 0, 0, z, Iron(), 12, 'tank hoop')
+    cyl(2.1, 1.0, 0, 0, 7.0, Tiles(), 12, 'tank roof', r2=0.15)
+    box(0.9, 0.12, 1.8, 0, -1.62, 0, Wood(), 'tower door')
+    beam((1.7, 0, 0.4), (1.7, 0, 6.0), 0.18, Iron(), 'pipe')
+    c = Vector((2.25, 0.0, 1.5))
+    parts = [hcyl(0.22, 0.5, c, 'x', Wood(), 10, 'pump hub')]
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        r = Vector((0, math.cos(a), math.sin(a)))
+        parts.append(beam(c + r * 0.2, c + r * 1.3, 0.1, Wood(), 'pump spoke'))
+        o = box(0.45, 0.06, 0.4, 0, 0, -0.2, Wood(), 'pump paddle')
+        transform(o, Matrix.Translation(c + r * 1.3) @ Matrix.Rotation(a + math.pi / 2, 4, 'X')); parts.append(o)
+    spin('Spin_Disc_Wheel_Pump', c, parts)
+    box(1.4, 3.4, 0.5, 2.25, 0, 0, Blocks(), 'pump trough'); box(1.1, 3.1, 0.06, 2.25, 0, 0.45, Water(), 'trough water')
+    beam((0, 0, 7.9), (0, 0, 9.2), 0.06, Wood(), 'pennant pole')
+    flag = box(0.9, 0.04, 0.5, 0.45, 0, 8.6, ClothBlue(), 'pennant')
+    spin('Spin_Flag_Pennant', (0, 0, 8.6), [flag])
+
+def low_spring():
+    # a spring: a ring of boulders round a clear pool, reeds at the edge
+    cyl(2.4, 0.08, 0, 0, 0.02, Water(), 12, 'spring pool')
+    for k in range(9):
+        a = 2 * math.pi * k / 9
+        ico(0.5 + (k % 3) * 0.12, math.cos(a) * 2.5, math.sin(a) * 2.5, 0.2, RockM(), 1.2, 1.0, 0.7, 1, 'spring rock', 0.15, k)
+    for k in range(6):
+        a = 2 * math.pi * k / 6 + 0.3
+        beam((math.cos(a) * 2.0, math.sin(a) * 2.0, 0), (math.cos(a) * 2.1, math.sin(a) * 2.0, 1.1 + (k % 2) * 0.3), 0.06, ReedM(), 'reed')
+
+def low_oasis():
+    # an oasis: a sandy-rimmed pool under leaning palms
+    cyl(3.0, 0.12, 0, 0, 0, SandM(), 14, 'oasis rim')
+    cyl(2.5, 0.08, 0, 0, 0.08, Water(), 14, 'oasis pool')
+    for k, (px, py, lean) in enumerate(((2.6, 1.4, 0.35), (-2.4, 1.8, -0.3), (0.4, -3.0, 0.25))):
+        top = Vector((px + lean * 2.0, py, 4.2 + k * 0.4))
+        for s in range(4):
+            a = Vector((px, py, 0)).lerp(top, s / 4); b = Vector((px, py, 0)).lerp(top, (s + 1) / 4)
+            beam(a, b, 0.32 - s * 0.04, BarkM(), 'palm trunk')
+        for f in range(6):
+            ang = 2 * math.pi * f / 6
+            tip = top + Vector((math.cos(ang) * 1.8, math.sin(ang) * 1.8, -0.7))
+            beam(top, tip, 0.22, JungleLeafM(), 'palm frond')
+    for k in range(4): ico(0.35, -1.0 + k * 0.7, 2.7, 0.1, Greens(), 1, 1, 0.6, 1, 'oasis shrub', 0.1, k)
+
+BUILDS.update({'Low_Well': low_well, 'Low_WaterTower': low_watertower, 'Low_Spring': low_spring, 'Low_Oasis': low_oasis})

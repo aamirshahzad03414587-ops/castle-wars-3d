@@ -599,6 +599,10 @@ namespace CastleWars.Client
                     else ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_cut", root, Vector3.zero, s, yaw), pale);
                     ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_lumber", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.4f, 0f, -2f), TileScale, yaw), pale);
                     break;
+                case "water":
+                    // M10b: springs, and oases on the Sunscorch desert
+                    ArtLibrary.Spawn(Continents.At(n.x, n.y) == Continents.Desert ? "Estate/Low_Oasis" : "Estate/Low_Spring", root, Vector3.zero, s * 0.55f, yaw, null);
+                    break;
                 case "stone":
                     ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_C", root, Vector3.zero, s * 1.2f, yaw), pale);
                     ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2f), TileScale, yaw), pale);
@@ -615,8 +619,8 @@ namespace CastleWars.Client
             col.center = new Vector3(0f, 2.5f, 0f);
             col.size = new Vector3(9f, 5f, 9f);
             root.gameObject.AddComponent<MapCastle>().Id = n.id;
-            var color = dry ? new Color(0.7f, 0.66f, 0.6f) : n.kind == "food" ? new Color(0.95f, 0.85f, 0.45f) : n.kind == "lumber" ? new Color(0.6f, 0.9f, 0.5f) : n.kind == "stone" ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.95f, 0.65f, 0.5f);
-            Label(root, WorldDesk.NodeLabel(n.kind, n.level) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 8.5f);
+            var color = dry ? new Color(0.7f, 0.66f, 0.6f) : n.kind == "water" ? new Color(0.55f, 0.82f, 1f) : n.kind == "food" ? new Color(0.95f, 0.85f, 0.45f) : n.kind == "lumber" ? new Color(0.6f, 0.9f, 0.5f) : n.kind == "stone" ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.95f, 0.65f, 0.5f);
+            Label(root, (n.kind == "water" ? (Continents.At(n.x, n.y) == Continents.Desert ? "Oasis Lv " : "Spring Lv ") + n.level : WorldDesk.NodeLabel(n.kind, n.level)) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 8.5f);
         }
 
         /// <summary>A bandit camp of your field on the state map: tents, a red tower and idle bandits round it, a level badge.</summary>

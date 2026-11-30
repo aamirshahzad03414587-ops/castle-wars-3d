@@ -87,6 +87,9 @@ namespace CastleWars.Client
             { BuildingId.Prison, new Recipe("Estate/Estate_Prison", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
             { BuildingId.CityWalls, new Recipe("Estate/Estate_Gatehouse", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
             { BuildingId.DefensiveTowers, new Recipe("Estate/Estate_Battery", null, new[] { "projectile_catapult" }) },
+            { BuildingId.House, new Recipe("Estate/Low_Cottage", null, new[] { "barrel" }) },
+            { BuildingId.Well, new Recipe("Estate/Low_Well", null, new[] { "bucket_water" }) },
+            { BuildingId.WaterTower, new Recipe("Estate/Low_WaterTower", "Estate/Low_Well", new[] { "bucket_water", "barrel" }) },
             { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Estate/Low_AnnexVault", new[] { "crate_open", "crate_A_big", "barrel" }) }
         };
 

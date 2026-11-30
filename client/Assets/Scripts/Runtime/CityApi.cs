@@ -91,6 +91,10 @@ namespace CastleWars.Client
         public StorageDto[] storage;
         public BuildingDto[] buildings;
         public BuildOptionDto[] buildOptions;
+        /// <summary>M10b: citizens housed, happiness 0-100, mood line.</summary>
+        public int citizens;
+        public int happiness = 100;
+        public string mood;
     }
 
     [Serializable]

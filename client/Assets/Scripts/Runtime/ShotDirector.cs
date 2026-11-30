@@ -122,6 +122,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grounds") { yield return GroundsShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "water") { yield return WaterShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "dumpkit")
             {
                 foreach (var folder in new[] { "Nature", "Props", "Props2", "Neutral", "Buildings", "Village", "Tiles" })
@@ -459,11 +460,11 @@ namespace CastleWars.Client
 
         private static readonly (string kind, int x, int y)[] Plan =
         {
-            ("LumberMill", 9, 5), ("StoneQuarry", 13, 4), ("Farm", 6, 6), ("Barracks", 14, 11), ("ArcheryRange", 14, 8),
+            ("LumberMill", 9, 5), ("StoneQuarry", 13, 4), ("Farm", 6, 6), ("Well", 8, 9), ("House", 8, 12), ("Barracks", 14, 11), ("ArcheryRange", 14, 8),
             ("Warehouse", 6, 13), ("IronMine", 17, 5), ("CityWalls", 10, 14), ("HeroHall", 14, 15),
             ("Watchtower", 9, 8), ("TrainingGrounds", 17, 9), ("Tavern", 17, 13), ("Academy", 10, 17), ("Blacksmith", 6, 16),
             ("Treasury", 13, 18), ("Hospital", 3, 9), ("Marketplace", 17, 17), ("Prison", 3, 13), ("DefensiveTowers", 13, 14),
-            ("CavalryStables", 3, 5), ("Embassy", 20, 9)
+            ("CavalryStables", 3, 5), ("Embassy", 20, 9), ("WaterTower", 20, 5)
         };
 
         private void Progress(OfflineRealm realm, int targetCastle)
@@ -1054,6 +1055,53 @@ namespace CastleWars.Client
         }
 
         /// <summary>t88u: the dressed city (lamps, fences, gardens, goods) and the river through the grounds with its bridges.</summary>
+        /// <summary>M10b (t101u): wells, the water tower, the water chip on the HUD, population on the keep card, and thirsty villagers.</summary>
+        private IEnumerator WaterShots(GameBootstrap game, OfflineRealm realm)
+        {
+            Progress(realm, 6);
+            realm.FastForward(TimeSpan.FromHours(2));
+            Call(realm, "POST", "/api/city/collect", "{}");
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Note("water: keep " + city.castleLevel + " citizens " + city.citizens + " happiness " + city.happiness + " mood " + city.mood + " purse " + string.Join(" ", Array.ConvertAll(city.resources, r => r.id + "=" + (int)r.amount)));
+            foreach (var b in city.buildings) if (b.kind == "Well" || b.kind == "WaterTower" || b.kind == "House") Note("water hall " + b.kind + " L" + b.level + " @" + b.x + "," + b.y);
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            yield return Real(4f);
+            CloseSplashes();
+            var well = CityTerrain.CellCenter(8, 9, 1, 1);
+            View(game, well + new Vector3(0f, 0f, 1f), 16f, 30f, 32f);
+            yield return Real(1.5f);
+            yield return Capture("170_well_hud_water");
+            var tower = CityTerrain.CellCenter(20, 5, 2, 2);
+            View(game, tower, 22f, 210f, 26f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("171_water_tower");
+            game.Hud.CityRoot.SetActive(true);
+            game.Select("RoyalCastle");
+            yield return Settle(20);
+            yield return Capture("172_keep_card_population");
+            game.Deselect();
+            // dry wells: the villagers grow thirsty and show it
+            realm.Lift(city.castleLevel, 0, -1);
+            realm.DrainForShots("water");
+            reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(20);
+            var c2 = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Note("thirsty: happiness " + c2.happiness + " mood " + c2.mood + " bubbles " + game.Citizens.Mood);
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(0f, 0f, -12f), 24f, 20f, 30f);
+            yield return Real(2.5f);
+            yield return Capture("173_thirsty_villagers");
+        }
+
         private IEnumerator GroundsShots(GameBootstrap game, OfflineRealm realm)
         {
             Progress(realm, 6);

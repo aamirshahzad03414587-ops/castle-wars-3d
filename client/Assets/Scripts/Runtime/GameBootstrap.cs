@@ -427,6 +427,7 @@ namespace CastleWars.Client
                 _receivedAt = DateTime.UtcNow;
             }
             Hud.ShowCity(city);
+            if (Citizens != null) Citizens.SetMood(MoodOf(city));
             Hud.Band.text = BandName(ZoomBands.FromDistance(Cam.Distance));
             Rebuild(city);
             if (!string.IsNullOrEmpty(_selectedId)) ShowBuilding(FindBuilding(_selectedId));
@@ -521,7 +522,7 @@ namespace CastleWars.Client
             {
                 float gain = _harvest.TryGetValue(r.id, out var g) ? g : 0f;
                 if (gain < 1f) continue;
-                string kind = r.id == "food" ? "Farm" : r.id == "lumber" ? "LumberMill" : r.id == "stone" ? "StoneQuarry" : r.id == "ore" ? "IronMine" : r.id == "gold" ? "GoldMine" : null;
+                string kind = r.id == "food" ? "Farm" : r.id == "water" ? "Well" : r.id == "lumber" ? "LumberMill" : r.id == "stone" ? "StoneQuarry" : r.id == "ore" ? "IronMine" : r.id == "gold" ? "GoldMine" : null;
                 var chip = FindChip(r.id);
                 int shown = 0;
                 foreach (var b in after.buildings)
@@ -590,6 +591,7 @@ namespace CastleWars.Client
             var halls = new List<RectInt>();
             foreach (var f in footprints) if (!f.Equals(castle)) halls.Add(f);
             Citizens.Retarget(doors, halls);
+            Citizens.SetMood(MoodOf(city));
             var gate = CityTerrain.CellCenter(castle.x, castle.y, castle.width, castle.height);
             var facing = Quaternion.Euler(0f, BuildingVisuals.FacingYaw, 0f) * Vector3.forward;
             Citizens.PlaceGuards(gate + facing * (castle.width * CityTerrain.Cell * 0.5f + 2.2f), BuildingVisuals.FacingYaw);
@@ -657,6 +659,15 @@ namespace CastleWars.Client
             if (!string.IsNullOrEmpty(previewKind)) Hud.SelectBuild(previewKind);
         }
 
+        /// <summary>M10b: which store is empty, for the bubbles over the villagers.</summary>
+        public static string MoodOf(CityPayloadDto city)
+        {
+            if (city == null || city.happiness >= 100 || city.resources == null) return "";
+            float food = 1f, water = 1f;
+            foreach (var r in city.resources) { if (r.id == "food") food = r.amount; if (r.id == "water") water = r.amount; }
+            return food <= 0f && water <= 0f ? "both" : water <= 0f ? "water" : food <= 0f ? "food" : "";
+        }
+
         private void ShowBuilding(BuildingDto building)
         {
             Hud.SetBuildChoices(null, null, null);
@@ -676,6 +687,12 @@ namespace CastleWars.Client
                 var next = building.nextPerHour != null && building.nextPerHour.Length > 0 && building.level < BuildingCatalog.MaxLevel
                     ? "  →  " + string.Join(", ", System.Array.ConvertAll(building.nextPerHour, p => p.amount.ToString("N0") + "/h")) : "";
                 body = "<color=#8CDB73>Makes " + now + next + "</color>\n" + body;
+            }
+            // M10b: the keep and houses show the people: citizens, happiness and what is wrong
+            if ((building.kind == "RoyalCastle" || building.kind == "House") && _city != null)
+            {
+                string col = _city.happiness >= 100 ? "#8CDB73" : _city.happiness >= 50 ? "#E8B04A" : "#F26B59";
+                body = "<color=" + col + ">Citizens " + _city.citizens + " · Happiness " + _city.happiness + "% · " + (_city.mood ?? "") + "</color>\n" + body;
             }
             string button = building.busy ? "SPEED UP" : building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,

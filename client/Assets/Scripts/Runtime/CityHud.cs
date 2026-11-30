@@ -227,7 +227,7 @@ namespace CastleWars.Client
             // Resource bar
             var bar = UiSkin.Rect(CityRoot.transform, "Resources", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(1660f, 104f));
             UiSkin.Image(bar, UiSkin.Panel);
-            var ids = new[] { "food", "lumber", "stone", "ore", "gold", "tickets" };
+            var ids = new[] { "food", "water", "lumber", "stone", "ore", "gold", "tickets" };
             float w = 1660f / ids.Length;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -422,7 +422,11 @@ namespace CastleWars.Client
             LoginRoot.SetActive(false);
             CityRoot.SetActive(true);
             _lordName.text = city.displayName;
-            _lordInfo.text = city.stateName + "\nPower " + Format(city.power) + "   Masons " + city.queueUsed + "/" + city.queueSlots;
+            // M10b: population and happiness next to power (the mood line shows on the keep card)
+            string mood = city.happiness >= 100 ? "<color=#8FD16A>Content</color>" : city.happiness >= 50 ? "<color=#E8B04A>Unhappy</color>" : "<color=#E0574A>Miserable</color>";
+            _lordInfo.text = city.stateName + "\nPower " + Format(city.power) + "   Masons " + city.queueUsed + "/" + city.queueSlots + "\nPop " + city.citizens + "  " + mood;
+            _lordInfo.richText = true;
+            _lordInfo.enableAutoSizing = true; _lordInfo.fontSizeMin = 18f; _lordInfo.fontSizeMax = 28f;
             _castleLevel.text = city.castleLevel.ToString();
             foreach (var pair in _amounts)
             {
@@ -640,7 +644,7 @@ namespace CastleWars.Client
         {
             switch (id)
             {
-                case "food": return "Food"; case "lumber": return "Lumber"; case "stone": return "Stone"; case "ore": return "Iron ore";
+                case "food": return "Food"; case "water": return "Water"; case "lumber": return "Lumber"; case "stone": return "Stone"; case "ore": return "Iron ore";
                 case "gold": return "Gold"; case "tickets": return "Tickets"; default: return id;
             }
         }
