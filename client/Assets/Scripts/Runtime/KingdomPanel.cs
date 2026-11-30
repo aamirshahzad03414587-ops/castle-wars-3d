@@ -353,7 +353,7 @@ namespace CastleWars.Client
             Note("Allied soldiers stationed in your keep: " + g.count + " / " + g.cap + ". They defend your city alongside your own troops.", 28f, UiSkin.Parchment);
             if (g.entries.Count == 0)
                 Note(Api != null && Api.IsOffline
-                    ? "Reinforcements come from alliance members. Alliances need the online server; on this phone the garrison stays empty."
+                    ? "Reinforcements come from alliance members. On this phone your alliance is made of bot lords, and they send soldiers on their own."
                     : "No allies stationed yet. Alliance members can send reinforcements up to the cap.", 28f, UiSkin.Muted);
             foreach (var e in g.entries)
             {

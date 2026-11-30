@@ -356,6 +356,25 @@ namespace CastleWars.Client
             StartCoroutine(Post("/api/progress", JsonUtility.ToJson(request), key, text => FinishDesk(text, ok, fail), fail));
         }
 
+        /// <summary>Alliances, the state map and the weekly war: one route, decided by the shared WorldDesk (bot lords offline).</summary>
+        public void World(Action<WorldReply> ok, Action<string> fail)
+        {
+            StartCoroutine(Send("GET", "/api/world", null, null, text => FinishWorld(text, ok, fail), fail));
+        }
+
+        public void WorldAct(WorldRequest request, string key, Action<WorldReply> ok, Action<string> fail)
+        {
+            StartCoroutine(Post("/api/world", JsonUtility.ToJson(request), key, text => FinishWorld(text, ok, fail), fail));
+        }
+
+        private static void FinishWorld(string text, Action<WorldReply> ok, Action<string> fail)
+        {
+            WorldReply reply = null;
+            try { reply = JsonUtility.FromJson<WorldReply>(text); } catch (Exception) { reply = null; }
+            if (reply == null || (reply.world == null && string.IsNullOrEmpty(reply.error))) { fail("The state map could not be read."); return; }
+            ok(reply);
+        }
+
         private static void FinishDesk(string text, Action<DeskReply> ok, Action<string> fail)
         {
             DeskReply reply = null;

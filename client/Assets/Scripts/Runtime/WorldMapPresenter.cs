@@ -1,0 +1,358 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CastleWars.Simulation;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace CastleWars.Client
+{
+    /// <summary>
+    /// The state map in 3D: the 72 castles nearest to the player (real stone keep and tower models from the castle kit,
+    /// sized by keep level, flags for you / allies / others) on a hex meadow, and across the border river the paired
+    /// state's war targets under red flags. Data comes from the /api/world view; tapping a castle selects it and the
+    /// bottom card offers REINFORCE (ally) or ATTACK (war target, only while the weekly window is open).
+    /// </summary>
+    public sealed class WorldMapPresenter : MonoBehaviour
+    {
+        public static readonly Vector3 Origin = new Vector3(1300f, 0f, 60f);
+        public const float Spacing = 3.4f;
+        private const float TileScale = 5f;
+        private const int BoardRadius = 15;
+        private static float HexW => 2f * TileScale;
+        private static float HexDz => 1.7320508f * TileScale;
+
+        public bool IsOpen { get; private set; }
+        public event Action Closed;
+        public AlliancePanel Panel;
+        public WorldView View { get; private set; }
+        public string SelectedId = "";
+
+        private CityApi _api;
+        private StrategyCamera _camera;
+        private CityHud _hud;
+        private Transform _board, _sites;
+        private RectTransform _ui;
+        private TextMeshProUGUI _head, _info;
+        private Button _act;
+        private TextMeshProUGUI _actLabel;
+        private Action _action;
+        private Vector2 _panMin, _panMax;
+        private float _pitch;
+        private string _signature = "";
+        private readonly Dictionary<string, Vector3> _spots = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, CastleView> _castles = new Dictionary<string, CastleView>();
+        private Vector3 _outward = Vector3.forward;
+        private float _riverAt = 60f;
+        private GameObject _ring;
+        private Vector2 _pressAt;
+
+        public void Bind(CityApi api, StrategyCamera camera, CityHud hud, AlliancePanel panel)
+        {
+            _api = api; _camera = camera; _hud = hud; Panel = panel;
+            BuildUi();
+        }
+
+        // ---------------- open / close ----------------
+
+        public void Open(WorldView view)
+        {
+            if (!IsOpen)
+            {
+                _panMin = _camera.PanMin; _panMax = _camera.PanMax; _pitch = _camera.Pitch;
+                _camera.PanMin = new Vector2(Origin.x - 170f, Origin.z - 170f);
+                _camera.PanMax = new Vector2(Origin.x + 170f, Origin.z + 170f);
+                _camera.Pitch = 48f;
+            }
+            IsOpen = true;
+            if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(false);
+            _ui.gameObject.SetActive(true);
+            _ui.SetAsLastSibling();
+            Show(view);
+            _camera.FocusOn(Origin + _outward * 18f, 150f);
+            _camera.Snap();
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            _ui.gameObject.SetActive(false);
+            _camera.PanMin = _panMin; _camera.PanMax = _panMax; _camera.Pitch = _pitch;
+            if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
+            _camera.Snap();
+            Closed?.Invoke();
+        }
+
+        public void Refresh()
+        {
+            if (Panel == null) return;
+            Panel.Refresh(() => { if (IsOpen && Panel.View != null) Show(Panel.View); });
+        }
+
+        public void Show(WorldView view)
+        {
+            View = view;
+            if (view == null) return;
+            Rebuild();
+            _head.text = "<color=#EEC261>" + view.stateName + "</color>   " + view.castleCount.ToString("N0", CultureInfo.InvariantCulture) + " / " + view.cap.ToString("N0", CultureInfo.InvariantCulture) + " castles"
+                + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR OPEN " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war opens Friday 18:00 UTC") + "</size>";
+            Select(string.IsNullOrEmpty(SelectedId) || !_castles.ContainsKey(SelectedId) ? view.you.id : SelectedId);
+        }
+
+        public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : Origin;
+
+        public void FocusCastle(string id, float distance = 70f)
+        {
+            _camera.FocusOn(Spot(id), distance);
+            _camera.Snap();
+        }
+
+        // ---------------- board ----------------
+
+        private void Rebuild()
+        {
+            var v = View;
+            var you = v.you;
+            var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")));
+            if (sig == _signature) return;
+            _signature = sig;
+            if (_board != null) Destroy(_board.gameObject);
+            if (_sites != null) Destroy(_sites.gameObject);
+            _spots.Clear(); _castles.Clear();
+            _board = new GameObject("State map board").transform;
+            _sites = new GameObject("State map castles").transform;
+
+            // the player sits near the rim of the sunflower state; the border river runs beyond them, away from the centre
+            var centre = new Vector2(WorldDesk.MapSize / 2f, WorldDesk.MapSize / 2f);
+            var away = new Vector2(you.x, you.y) - centre;
+            _outward = away.sqrMagnitude < 1f ? Vector3.forward : new Vector3(away.x, 0f, away.y).normalized;
+            float far = 0f;
+            foreach (var c in v.nearby)
+            {
+                var p = Origin + new Vector3(c.x - you.x, 0f, c.y - you.y) * Spacing;
+                _spots[c.id] = p; _castles[c.id] = c;
+                far = Mathf.Max(far, Vector3.Dot(p - Origin, _outward));
+            }
+            _riverAt = far + 16f;
+
+            // war targets in rows beyond the river, nearest power first in the middle
+            var side = Vector3.Cross(Vector3.up, _outward);
+            for (int i = 0; i < v.war.targets.Count; i++)
+            {
+                var t = v.war.targets[i];
+                int row = i / 8, col = i % 8;
+                float lateral = (col - 3.5f) * 19f + (row % 2 == 1 ? 9.5f : 0f);
+                var p = Origin + _outward * (_riverAt + 30f + row * 20f) + side * lateral;
+                _spots[t.id] = p; _castles[t.id] = t;
+            }
+
+            for (int q = -BoardRadius; q <= BoardRadius; q++)
+            {
+                for (int r = -BoardRadius; r <= BoardRadius; r++)
+                {
+                    int d = (Mathf.Abs(q) + Mathf.Abs(r) + Mathf.Abs(q + r)) / 2;
+                    if (d > BoardRadius) continue;
+                    var pos = Origin + _outward * 30f + new Vector3(HexW * (q + r * 0.5f), 0f, HexDz * r);
+                    float along = Vector3.Dot(pos - Origin, _outward);
+                    if (along > _riverAt - 2f && along < _riverAt + 12f) continue; // the border river
+                    if (d == BoardRadius) continue;
+                    bool enemyBank = along >= _riverAt + 12f;
+                    float n = Noise(q, r, 2);
+                    var tint = enemyBank ? new Color(0.62f, 0.60f, 0.44f) : (n < 0.5f ? new Color(0.50f, 0.62f, 0.42f) : new Color(0.56f, 0.64f, 0.44f));
+                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", tint));
+                    if (Clear(pos)) 
+                    {
+                        string deco = null;
+                        if (d >= BoardRadius - 2 && n < 0.5f) deco = n < 0.25f ? "Nature/mountain_A_grass_trees" : "Nature/hills_B_trees";
+                        else if (n < 0.16f) deco = "Nature/trees_A_medium";
+                        else if (n < 0.24f) deco = "Nature/trees_B_small";
+                        else if (n < 0.27f) deco = "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f));
+                        if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, Mathf.Floor(Noise(q, r, 3) * 6f) * 60f), ArtLibrary.Tinted("KayKitAtlas", new Color(0.80f, 0.86f, 0.78f)));
+                    }
+                }
+            }
+            var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            sea.name = "State map river";
+            Destroy(sea.GetComponent<Collider>());
+            sea.transform.SetParent(_board, false);
+            sea.transform.position = Origin + _outward * 30f + new Vector3(0f, -0.35f * TileScale, 0f);
+            sea.transform.localScale = new Vector3(40f, 1f, 40f);
+            var rr = sea.GetComponent<Renderer>();
+            rr.sharedMaterial = ArtLibrary.Material("Water");
+            rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            foreach (var pair in _castles) Castle(pair.Value, _spots[pair.Key]);
+            _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            _ring.name = "Selection";
+            Destroy(_ring.GetComponent<Collider>());
+            _ring.transform.SetParent(_sites, false);
+            _ring.transform.localScale = new Vector3(14f, 0.08f, 14f);
+            _ring.GetComponent<Renderer>().sharedMaterial = ArtLibrary.Material("PlotGold");
+        }
+
+        private bool Clear(Vector3 pos)
+        {
+            foreach (var p in _spots.Values) if ((p - pos).sqrMagnitude < 11f * 11f) return false;
+            return true;
+        }
+
+        private void Castle(CastleView c, Vector3 at)
+        {
+            var root = new GameObject("Castle " + c.lord).transform;
+            root.SetParent(_sites, false);
+            root.position = at;
+            float yaw = Noise(c.x, c.y, 7) * 360f;
+            string model = c.keepLevel >= 15 ? "Castle/Castle_GreatKeep" : "Castle/Castle_Keep";
+            var keep = ArtLibrary.Spawn(model, root, Vector3.zero, 1f, yaw, null);
+            var b = ArtLibrary.LocalBounds(keep);
+            float width = Mathf.Max(b.size.x, b.size.z);
+            float target = 7f + Mathf.Clamp(c.keepLevel, 1, 30) * 0.22f;
+            if (width > 0.01f) keep.transform.localScale = Vector3.one * (target / width);
+            if (c.keepLevel >= 8)
+            {
+                int towers = c.keepLevel >= 20 ? 4 : 2;
+                for (int i = 0; i < towers; i++)
+                {
+                    var off = Quaternion.Euler(0f, yaw + 45f + i * (360f / towers), 0f) * new Vector3(0f, 0f, target * 0.62f);
+                    var tower = ArtLibrary.Spawn("Castle/Castle_Tower", root, off, 1f, yaw, null);
+                    var tb = ArtLibrary.LocalBounds(tower);
+                    float tw = Mathf.Max(tb.size.x, tb.size.z);
+                    if (tw > 0.01f) tower.transform.localScale = Vector3.one * (target * 0.3f / tw);
+                }
+            }
+            string flag = c.you ? "Props/flag_blue" : c.ally ? "Props/flag_blue" : c.enemy ? "Props/flag_red" : (string.IsNullOrEmpty(c.allianceTag) ? "Props/flag_yellow" : "Props/flag_green");
+            ArtLibrary.Spawn(flag, root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(target * 0.55f, 0f, -target * 0.45f), TileScale * 0.8f, yaw);
+            var col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, target * 0.5f, 0f);
+            col.size = new Vector3(target * 1.3f, target, target * 1.3f);
+            var marker = root.gameObject.AddComponent<MapCastle>();
+            marker.Id = c.id;
+            if (c.you || c.ally || c.enemy || c.keepLevel >= 12)
+            {
+                string tag = string.IsNullOrEmpty(c.allianceTag) ? "" : "[" + c.allianceTag + "] ";
+                var color = c.you ? new Color(0.55f, 0.75f, 1f) : c.ally ? new Color(0.6f, 0.8f, 1f) : c.enemy ? new Color(1f, 0.5f, 0.42f) : new Color(0.96f, 0.91f, 0.8f);
+                Label(root, (c.you ? "YOU · " : "") + tag + c.lord + "  " + c.keepLevel, color, target + 4f);
+            }
+        }
+
+        private static void Label(Transform root, string text, Color color, float y)
+        {
+            var go = new GameObject("Label");
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = new Vector3(0f, y, 0f);
+            var t = go.AddComponent<TextMeshPro>();
+            t.font = UiSkin.TitleFont;
+            t.text = text;
+            t.fontSize = 6f;
+            t.alignment = TextAlignmentOptions.Center;
+            t.color = color;
+            t.outlineWidth = 0.25f;
+            t.outlineColor = new Color32(20, 14, 8, 255);
+            t.fontStyle = FontStyles.Bold;
+            t.rectTransform.sizeDelta = new Vector2(40f, 3f);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            go.AddComponent<Billboard>();
+        }
+
+        private static float Noise(int q, int r, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)(q * 73856093) ^ (uint)(r * 19349663) ^ (uint)(salt * 83492791);
+                h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                return (h & 0xFFFF) / 65535f;
+            }
+        }
+
+        // ---------------- selection ----------------
+
+        public void Select(string id)
+        {
+            if (View == null || !_castles.TryGetValue(id ?? "", out var c)) return;
+            SelectedId = id;
+            if (_ring != null) _ring.transform.position = Spot(id) + Vector3.up * 0.15f;
+            var w = View.war;
+            string relation = c.you ? "Your keep" : c.ally ? "Ally" + (string.IsNullOrEmpty(c.allianceTag) ? "" : " [" + c.allianceTag + "]") : c.enemy ? "Enemy — " + w.enemyStateName : string.IsNullOrEmpty(c.allianceTag) ? "Unaligned lord" : "[" + c.allianceTag + "]";
+            _info.text = "<color=#EEC261>" + c.lord + "</color> — " + c.name + "   <size=80%>" + relation + (c.bot ? " · bot" : "") + "</size>\nKeep " + c.keepLevel + " · power " + c.power.ToString("N0", CultureInfo.InvariantCulture)
+                + (c.enemy ? " · " + c.defenders + " defenders" + (c.shielded ? " · shielded" : "") : c.you ? "" : " · " + c.distance + " leagues away");
+            _action = null;
+            int home = View.home.Sum(t => t.count);
+            if (c.ally && !c.you)
+            {
+                var member = View.members.FirstOrDefault(m => m.id == c.id);
+                var pick = AlliancePanel.Pick(View.home, Math.Min(member != null ? member.room : 0, 20));
+                _actLabel.text = pick.Count > 0 ? "REINFORCE " + pick.Sum(t => t.count) : "REINFORCE";
+                _act.interactable = pick.Count > 0;
+                _action = () => Panel.Act(new WorldRequest { action = "reinforce", targetId = c.id, troops = pick }, "The column sets out.", Refresh);
+            }
+            else if (c.enemy)
+            {
+                _actLabel.text = w.open ? "ATTACK (" + home + ")" : "WAR CLOSED";
+                _act.interactable = w.open && !c.shielded && home > 0;
+                var troops = WorldDesk.Copy(View.home);
+                _action = () => Panel.Act(new WorldRequest { action = "attack", targetId = c.id, troops = troops }, "The raid is fought.", Refresh);
+            }
+            else
+            {
+                _actLabel.text = "ALLIANCE";
+                _act.interactable = true;
+                _action = () => { Close(); Panel.Open("ALLIANCE"); };
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsOpen) return;
+            var pointer = Pointer.current;
+            if (pointer == null) return;
+            if (pointer.press.wasPressedThisFrame) _pressAt = pointer.position.ReadValue();
+            if (!pointer.press.wasReleasedThisFrame) return;
+            var at = pointer.position.ReadValue();
+            if ((at - _pressAt).sqrMagnitude > 30f * 30f) return; // a drag pans the camera
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            if (Physics.Raycast(cam.ScreenPointToRay(at), out var hit, 2000f))
+            {
+                var m = hit.collider.GetComponentInParent<MapCastle>();
+                if (m != null) Select(m.Id);
+            }
+        }
+
+        // ---------------- ui ----------------
+
+        private void BuildUi()
+        {
+            _ui = UiSkin.Rect(_hud.SafeRoot, "State map", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            var top = UiSkin.Rect(_ui, "Head", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(-80f, 96f));
+            UiSkin.Image(top, UiSkin.Panel, new Color(1f, 1f, 1f, 0.92f));
+            var ht = UiSkin.Rect(top, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-460f, -10f));
+            _head = UiSkin.Text(ht, "", 36f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft, true);
+            _head.richText = true; _head.textWrappingMode = TextWrappingModes.NoWrap;
+            UiSkin.Button(top, "BACK", new Vector2(1f, 0.5f), new Vector2(-130f, 0f), new Vector2(220f, 80f), Close, false, 30f);
+            var card = UiSkin.Rect(_ui, "Castle card", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1700f, 170f));
+            UiSkin.Image(card, UiSkin.Panel, new Color(1f, 1f, 1f, 0.95f));
+            var it = UiSkin.Rect(card, "Info", Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            it.offsetMin = new Vector2(36f, 16f); it.offsetMax = new Vector2(-460f, -16f);
+            _info = UiSkin.Text(it, "", 32f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
+            _info.richText = true;
+            _act = UiSkin.Button(card, "ALLIANCE", new Vector2(1f, 0.5f), new Vector2(-220f, 0f), new Vector2(380f, 110f), () => _action?.Invoke(), true, 34f);
+            _actLabel = _act.GetComponentInChildren<TextMeshProUGUI>();
+            var legend = UiSkin.Rect(_ui, "Legend", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 220f), new Vector2(430f, 190f));
+            UiSkin.Image(legend, UiSkin.Panel, new Color(1f, 1f, 1f, 0.85f));
+            var lt = UiSkin.Rect(legend, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -20f));
+            var l = UiSkin.Text(lt, "<color=#8DB8FF>Blue flag</color>  you & allies\n<color=#7CC46A>Green flag</color>  other alliances\n<color=#E8D36A>Yellow flag</color>  unaligned\n<color=#FF6B57>Red flag</color>  enemy state", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            l.richText = true;
+            _ui.gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary>Marks a castle on the state map so a tap can find it.</summary>
+    public sealed class MapCastle : MonoBehaviour { public string Id; }
+}

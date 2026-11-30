@@ -24,6 +24,8 @@ namespace CastleWars.Client
         public FieldPresenter Field { get; private set; }
         public CitizenPool Citizens { get; private set; }
         public KingdomPanel Kingdom { get; private set; }
+        public AlliancePanel Alliance { get; private set; }
+        public WorldMapPresenter WorldMap { get; private set; }
         public CityPayloadDto City => _city;
         public bool Busy => _refreshing || _pending > 0;
 
@@ -90,6 +92,19 @@ namespace CastleWars.Client
             Kingdom.Status = message => Hud.ShowStatus(message);
             Kingdom.Changed = Refresh;
             Hud.OnKingdom += () => Kingdom.Open();
+            Alliance = AlliancePanel.Create(Hud.SafeRoot, Api);
+            Alliance.Status = message => Hud.ShowStatus(message);
+            Alliance.Changed = Refresh;
+            Hud.OnAlliance += () => Alliance.Open();
+            WorldMap = gameObject.AddComponent<WorldMapPresenter>();
+            WorldMap.Bind(Api, Cam, Hud, Alliance);
+            Alliance.OpenMap = view => WorldMap.Open(view);
+            Hud.OnWorld += () => Alliance.Refresh(() => { if (Alliance.View != null) WorldMap.Open(Alliance.View); });
+            WorldMap.Closed += () =>
+            {
+                Cam.FocusOn(CastleFocus(), ZoomBands.CityDefault);
+                Refresh();
+            };
 
             Field = gameObject.AddComponent<FieldPresenter>();
             Field.Bind(Api, Cam, Hud);
