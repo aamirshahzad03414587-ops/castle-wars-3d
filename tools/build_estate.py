@@ -917,6 +917,152 @@ def treasury():
     for k in range(6): cyl(0.12, 0.04 * (k + 1), -1.2 + k * 0.3, -4.6, 0, Gold(), 10, 'coin stack')
     box(1.2, 0.6, 0.8, -0.2, -4.0, 0, Wood(), 'counting desk')
 
+# ---------------- t88u: city decor and the river crossing ----------------
+def lamp_post():
+    """A timber lamp post with an iron lantern (about 3.4 m), lantern glass glowing."""
+    box(0.5, 0.5, 0.3, 0, 0, 0, Blocks(), 'lamp foot')
+    beam((0, 0, 0.3), (0, 0, 3.0), 0.16, Wood(), 'lamp post')
+    beam((0, 0, 2.9), (0.6, 0, 2.9), 0.08, Iron(), 'lamp arm'); beam((0, 0, 2.5), (0.45, 0, 2.9), 0.05, Iron(), 'lamp strut')
+    lan = [box(0.32, 0.32, 0.42, 0.6, 0, 2.3, Ember(), 'lantern glass'), pyramid(0.36, 0.22, 0.6, 0, 2.72, Iron(), 0.04),
+           box(0.38, 0.38, 0.05, 0.6, 0, 2.28, Iron(), 'lantern base'), beam((0.6, 0, 2.94), (0.6, 0, 2.72), 0.03, Iron(), 'lantern hook')]
+    spin('Spin_Sway_Lantern', (0.6, 0, 2.9), lan)
+
+def flower_bed(seed=1):
+    """A timber-edged bed of flowers (2.4 x 1.2 m)."""
+    rnd = random.Random(seed)
+    box(2.4, 1.2, 0.22, 0, 0, 0, Soil(), 'bed soil')
+    for sx in (-1, 1): box(2.5, 0.12, 0.3, 0, sx * 0.62, 0, Wood(), 'bed edge')
+    for sx in (-1, 1): box(0.12, 1.3, 0.3, sx * 1.22, 0, 0, Wood(), 'bed edge')
+    cols = [Bloom(), Herb(), ClothRed(), ClothCream()]
+    for k in range(14):
+        x = rnd.uniform(-1.0, 1.0); y = rnd.uniform(-0.42, 0.42)
+        ico(0.16, x, y, 0.32, Leaf(), 1, 1, 0.8, 1, 'leaves', 0.2, seed * 50 + k)
+        ico(0.09, x + 0.03, y, 0.46, cols[(k + seed) % 4], 1, 1, 0.8, 1, 'bloom', 0.1, seed * 70 + k)
+
+def Leaf(): return flat_mat('MI_Leaf', (0.07, 0.20, 0.05), 0.9)
+
+def bush(seed=1):
+    ico(0.8, 0, 0, 0.55, Leaf(), 1.15, 1.0, 0.8, 2, 'bush', 0.12, seed)
+    ico(0.55, 0.55, 0.25, 0.5, Leaf(), 1, 1, 0.85, 2, 'bush', 0.12, seed + 1)
+    for k in range(5): ico(0.08, math.cos(k) * 0.7, math.sin(k) * 0.6, 0.9, Bloom() if seed % 2 else ClothRed(), 1, 1, 1, 1, 'berry')
+
+def fence_run():
+    """A 3 m timber rail fence segment along x, centred."""
+    fence([(-1.5, 0), (1.5, 0)], 1.0)
+
+def bench():
+    box(1.6, 0.45, 0.08, 0, 0, 0.45, Wood(), 'seat'); box(1.6, 0.08, 0.45, 0, 0.2, 0.55, Wood(), 'back')
+    for x in (-0.65, 0.65): box(0.1, 0.4, 0.45, x, 0, 0, Wood(), 'bench leg')
+
+def yard_goods(seed=1):
+    """A small cluster of crates, a barrel and sacks, for the corners of the halls."""
+    crates(-0.9, 0, 3 + seed % 3, seed, 0.7)
+    barrel(1.3, 0.3, 0, 0.36, 0.85)
+    sacks(-0.6, 0.85, 2, seed + 3)
+
+def stone_bridge():
+    """A stone arch bridge (deck 4.4 m wide) spanning 18 m along y; the deck meets the banks at z=0."""
+    L, W = 18.0, 4.4
+    bm = bmesh.new()
+    n = 16
+    top = []
+    for i in range(n + 1):
+        y = -L / 2 + L * i / n
+        t = y / (L / 2)
+        top.append((y, 0.25 + 1.2 * (1 - t * t)))
+    # the deck: a thick slab following the hump
+    for (y0, z0), (y1, z1) in zip(top, top[1:]):
+        o = box(W, (y1 - y0) + 0.02, 0.5, 0, (y0 + y1) / 2, (z0 + z1) / 2 - 0.5, Blocks(), 'deck')
+        for sx in (-1, 1):
+            box(0.4, (y1 - y0) + 0.02, 0.85, sx * (W / 2 - 0.2), (y0 + y1) / 2, (z0 + z1) / 2, Slate(), 'parapet')
+    # the arch spandrels: walls down to the water with a round opening
+    for sx in (-1, 1):
+        bm = bmesh.new()
+        R = 5.2; zc = -3.6
+        segs = 18
+        for i in range(segs):
+            a0 = math.pi * i / segs; a1 = math.pi * (i + 1) / segs
+            y0, y1 = -math.cos(a0) * R, -math.cos(a1) * R
+            za, zb = zc + math.sin(a0) * R, zc + math.sin(a1) * R
+            ta = 0.25 + 1.2 * (1 - (y0 / (L / 2)) ** 2) - 0.5; tb = 0.25 + 1.2 * (1 - (y1 / (L / 2)) ** 2) - 0.5
+            x = sx * W / 2
+            v = [bm.verts.new((x, y0, za)), bm.verts.new((x, y1, zb)), bm.verts.new((x, y1, tb)), bm.verts.new((x, y0, ta))]
+            bm.faces.new(v if sx > 0 else list(reversed(v)))
+        obj_from_bm(bm, 'spandrel', Slate())
+    # the barrel vault under the arch
+    bm = bmesh.new()
+    R = 5.2; zc = -3.6
+    for i in range(18):
+        a0 = math.pi * i / 18; a1 = math.pi * (i + 1) / 18
+        p = [(-W / 2, -math.cos(a0) * R, zc + math.sin(a0) * R), (W / 2, -math.cos(a0) * R, zc + math.sin(a0) * R),
+             (W / 2, -math.cos(a1) * R, zc + math.sin(a1) * R), (-W / 2, -math.cos(a1) * R, zc + math.sin(a1) * R)]
+        bm.faces.new([bm.verts.new(q) for q in p])
+    obj_from_bm(bm, 'vault', Blocks())
+    # abutments on the banks and the voussoir ring
+    for sy in (-1, 1):
+        box(W + 0.8, 3.4, 4.2, 0, sy * (L / 2 - 1.2), -4.0, Blocks(), 'abutment')
+        for sx in (-1, 1): box(0.6, 0.6, 1.4, sx * (W / 2 - 0.1), sy * (L / 2 - 0.3), 0.2, Blocks(), 'newel')
+    for sx in (-1, 1):
+        for i in range(9):
+            a = math.pi * (i + 0.5) / 9
+            box(0.12, 0.6, 0.6, sx * (W / 2 + 0.05), -math.cos(a) * 5.4, -3.6 + math.sin(a) * 5.4 - 0.3, Blocks(), 'voussoir')
+
+def foot_bridge():
+    """A timber footbridge (1.8 m wide) spanning 12 m along y on two trestles."""
+    L, W = 12.0, 1.8
+    for i in range(24):
+        y = -L / 2 + (i + 0.5) * L / 24
+        t = y / (L / 2)
+        z = 0.2 + 0.7 * (1 - t * t)
+        box(W, L / 24 - 0.04, 0.12, 0, y, z, Wood(), 'plank')
+    for sy in (-0.28, 0.28):
+        y = sy * L
+        for sx in (-1, 1): beam((sx * 0.8, y, -2.8), (sx * 0.8, y, 0.85), 0.22, Wood(), 'trestle')
+        beam((-1.0, y, 0.6), (1.0, y, 0.6), 0.18, Wood(), 'cap')
+    for sx in (-1, 1):
+        pts = [(sx * 0.85, -L / 2 + i * L / 6, 0.2 + 0.7 * (1 - ((-L / 2 + i * L / 6) / (L / 2)) ** 2)) for i in range(7)]
+        for p in pts: beam(p, (p[0], p[1], p[2] + 1.0), 0.1, Wood(), 'baluster')
+        for a, b in zip(pts, pts[1:]): beam((a[0], a[1], a[2] + 0.95), (b[0], b[1], b[2] + 0.95), 0.09, Wood(), 'handrail')
+
+def water_gate():
+    """A 6 m curtain-wall piece (same as Castle_Wall) with an arch over the river and an iron grille; base well below ground."""
+    length, h, thick = 6.0, 5.5, 1.8
+    top = 0.9 + h
+    for sx in (-1, 1):
+        box(1.0, thick + 0.6, top + 6.0, sx * (length / 2 - 0.5), 0, -6.0, Slate(), 'gate pier')
+    box(length - 2.0, thick, top - 2.6, 0, 0, 2.6, Slate(), 'over arch')
+    bm = bmesh.new()
+    for i in range(12):
+        a0 = math.pi * i / 12; a1 = math.pi * (i + 1) / 12
+        p = [(-math.cos(a0) * 2.0, -thick / 2, 0.6 + math.sin(a0) * 2.0), (-math.cos(a1) * 2.0, -thick / 2, 0.6 + math.sin(a1) * 2.0),
+             (-math.cos(a1) * 2.0, thick / 2, 0.6 + math.sin(a1) * 2.0), (-math.cos(a0) * 2.0, thick / 2, 0.6 + math.sin(a0) * 2.0)]
+        bm.faces.new([bm.verts.new(q) for q in p])
+    obj_from_bm(bm, 'arch soffit', Blocks())
+    for i in range(7):
+        a = math.pi * (i + 0.5) / 7
+        box(0.5, 0.2, 0.5, -math.cos(a) * 2.2, -thick / 2 - 0.05, 0.6 + math.sin(a) * 2.2 - 0.25, Blocks(), 'voussoir')
+    for i in range(7): box(0.08, 0.1, 6.0, -1.5 + i * 0.5, -thick / 2 + 0.25, -3.8, Iron(), 'grille bar')
+    for z in (-1.0, 0.4, 1.6): box(3.6, 0.1, 0.08, 0, -thick / 2 + 0.25, z, Iron(), 'grille rail')
+    box(length, 0.45, 0.5, 0, -thick / 2 + 0.22, top, Slate(), 'parapet')
+    box(length, 0.35, 0.6, 0, thick / 2 - 0.17, top, Slate(), 'inner parapet')
+    for i in range(4): box(0.8, 0.45, 0.9, -length / 2 + 0.75 + i * length / 4, -thick / 2 + 0.22, top + 0.5, Slate(), 'merlon')
+
+def jetty():
+    """A small timber jetty (6 m long, along y) with a moored rowing boat that rocks."""
+    for i in range(10): box(1.8, 0.55, 0.1, 0, -i * 0.6, 0.15, Wood(), 'jetty plank')
+    for i in range(3):
+        for sx in (-1, 1): beam((sx * 0.85, -i * 2.6, -2.8), (sx * 0.85, -i * 2.6, 0.6), 0.2, Wood(), 'jetty pile')
+    bx, by = 1.9, -3.6
+    hull = [box(1.0, 3.0, 0.5, bx, by, -1.5, Wood(), 'hull')]
+    for sy in (-1, 1):
+        o = box(1.0, 0.8, 0.5, 0, 0, 0, Wood(), 'bow'); transform(o, Matrix.Translation((bx, by + sy * 1.7, -1.5)) @ Matrix.Scale(0.6, 4, (1, 0, 0)))
+        hull.append(o)
+    hull += [box(0.9, 0.2, 0.06, bx, by + k * 0.8, -1.07, Wood(), 'thwart') for k in (-1, 0, 1)]
+    hull.append(beam((bx - 0.3, by - 0.4, -1.0), (bx + 0.9, by + 1.4, -0.85), 0.06, Wood(), 'oar'))
+    spin('Spin_Sway_Boat', (bx, by, -1.6), hull)
+    beam((0.85, -3.6, 0.6), (bx, by + 1.6, -1.05), 0.03, Cloth(), 'mooring rope')
+    barrel(0.2, -0.4, 0.25, 0.32, 0.7)
+
 BUILDS = {
     'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Chest': chest, 'Estate_ChestOpen': lambda: chest(True), 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
@@ -924,6 +1070,9 @@ BUILDS = {
     'Estate_Market': marketplace, 'Estate_Embassy': embassy, 'Estate_Watchtower': watchtower, 'Estate_Gatehouse': gatehouse,
     'Estate_Archery': archery, 'Estate_Stables': stables, 'Estate_DrillGround': drill_ground, 'Estate_HeroHall': hero_hall,
     'Estate_AllianceHall': alliance_hall, 'Estate_TradePost': trade_post, 'Estate_Prison': prison, 'Estate_Battery': tower_battery, 'Estate_Treasury': treasury,
+    'Estate_LampPost': lamp_post, 'Estate_FlowerBed': lambda: flower_bed(1), 'Estate_FlowerBed2': lambda: flower_bed(2), 'Estate_Bush': lambda: bush(1), 'Estate_Bush2': lambda: bush(2),
+    'Estate_Fence': fence_run, 'Estate_Bench': bench, 'Estate_Goods': lambda: yard_goods(1), 'Estate_Goods2': lambda: yard_goods(2),
+    'Estate_Bridge': stone_bridge, 'Estate_FootBridge': foot_bridge, 'Estate_WaterGate': water_gate, 'Estate_Jetty': jetty,
 }
 
 def finish_estate(name):

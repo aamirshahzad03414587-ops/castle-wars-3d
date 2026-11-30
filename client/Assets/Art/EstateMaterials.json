@@ -454,6 +454,19 @@
    ],
    "metallic": 0.0,
    "roughness": 0.4
+  },
+  {
+   "name": "MI_Leaf",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.07,
+    0.2,
+    0.05,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
   }
  ]
 }
