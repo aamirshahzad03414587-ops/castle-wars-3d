@@ -40,11 +40,12 @@ public class ProgressionTests
     public void Summon_spends_tickets_and_refuses_without_them()
     {
         var p = Progress.CreateNew();
-        Assert.Equal(3, p.tickets);
+        Assert.Equal(1, p.tickets); // the guaranteed first commander, nothing more
         Assert.False(HeroSummons.Summon(p, 10, 1, T0).Ok);
         var r = HeroSummons.Summon(p, 1, 1, T0);
         Assert.True(r.Ok);
-        Assert.Equal(2, p.tickets);
+        Assert.Equal(0, p.tickets);
+        Assert.False(HeroSummons.Summon(p, 1, 1, T0).Ok);
         Assert.Single(p.heroes);
         Assert.Equal(p.heroes[0].id, p.activeHeroId);
         Assert.InRange(p.heroes[0].power, 1, 100000);
@@ -99,7 +100,7 @@ public class ProgressionTests
     public void Research_needs_academy_level_prerequisite_and_time()
     {
         var p = new Progress();
-        var rich = ResourceBag.Of((ResourceId.Food, 100000), (ResourceId.Wood, 100000), (ResourceId.Stone, 100000), (ResourceId.Iron, 100000), (ResourceId.Gold, 100000));
+        var rich = ResourceBag.Of((ResourceId.Food, 100000), (ResourceId.Lumber, 100000), (ResourceId.Stone, 100000), (ResourceId.Ore, 100000), (ResourceId.Gold, 100000));
         Assert.False(Research.Start(p, "agriculture", 0, rich, T0).Ok);
         Assert.Equal(RuleCodes.Prerequisites, Research.Start(p, "masonry", 3, rich, T0).Code);
         var r = Research.Start(p, "agriculture", 3, rich, T0);
@@ -135,7 +136,7 @@ public class ProgressionTests
         Assert.Equal(150, admitted); // 60 swordsmen, then 90 archers fill the 150 beds of a level-1 hospital
         Assert.Equal(150, Hospital.WoundedCount(p));
         Assert.Equal(0, Hospital.Admit(p, losses, 1));
-        var rich = ResourceBag.Of((ResourceId.Food, 1e6m), (ResourceId.Wood, 1e6m), (ResourceId.Stone, 1e6m), (ResourceId.Iron, 1e6m), (ResourceId.Gold, 1e6m));
+        var rich = ResourceBag.Of((ResourceId.Food, 1e6m), (ResourceId.Lumber, 1e6m), (ResourceId.Stone, 1e6m), (ResourceId.Ore, 1e6m), (ResourceId.Gold, 1e6m));
         var start = Hospital.StartHeal(p, 1, rich, T0);
         Assert.True(start.Ok, start.Message);
         Assert.True(start.Spent.AnyNonZero());
@@ -176,10 +177,14 @@ public class ProgressionTests
         var p = Progress.CreateNew();
         var city = CityEngine.CreateNew(T0, Guid.NewGuid());
         Assert.Contains("Empire", Campaign.Intro);
-        var first = Campaign.Claim(p, city);
-        Assert.True(first.Ok);
-        Assert.Equal(4, p.tickets);
-        var second = Campaign.Claim(p, city);
+        var early = Campaign.Claim(p, city);
+        Assert.False(early.Ok); // a level-0 ruin: the oath step is the repair
+        var repaired = CityEngine.Settle(CityEngine.Upgrade(city, city.Buildings[0].Id, T0).State, T0.AddHours(1)).State;
+        var first = Campaign.Claim(p, repaired);
+        Assert.True(first.Ok, first.Message);
+        Assert.Equal(1, p.tickets);
+        Assert.Equal(0m, first.Granted[ResourceId.Gold]);
+        var second = Campaign.Claim(p, repaired);
         Assert.False(second.Ok); // the keep is still level 1
         Assert.Equal("c2_keep", Campaign.Current(p).Id);
     }

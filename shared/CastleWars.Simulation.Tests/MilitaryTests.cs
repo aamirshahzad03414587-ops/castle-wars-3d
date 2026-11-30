@@ -10,7 +10,7 @@ public class MilitaryTests
     [Fact]
     public void A_ruined_purse_can_raise_one_drill_hall()
     {
-        var city = CityEngine.CreateNew(T0);
+        var city = TestStarts.Repaired(T0);
         var barracks = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Barracks, 0, 0, T0);
         Assert.True(barracks.Ok, barracks.Message);
         var range = CityEngine.Place(city, Guid.NewGuid(), BuildingId.ArcheryRange, 4, 0, T0);
@@ -35,7 +35,7 @@ public class MilitaryTests
         Assert.True(UnitMath.CanTrain(1, 1, swordsman, 1));
         Assert.False(UnitMath.CanTrain(1, 1, archer, 2));
         Assert.Equal(1, TrainingRules.QueueSlots(1));
-        Assert.Equal(10, TrainingRules.DurationSeconds(swordsman, 2, 1));
+        Assert.Equal(40, TrainingRules.DurationSeconds(swordsman, 2, 1)); // 20 s a swordsman (t70u)
 
         var first = new TrainingOrder { Id = Guid.NewGuid(), Hall = BuildingId.Barracks, FinishesAt = T0.AddSeconds(10) };
         var finish = TrainingRules.ScheduleFinish(new[] { first }, T0, 10);

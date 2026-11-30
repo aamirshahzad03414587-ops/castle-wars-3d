@@ -181,16 +181,18 @@ namespace CastleWars.Simulation
                 Speed = speed,
                 Range = range,
                 Load = load,
-                TrainSeconds = seconds,
+                // a soldier takes 4x the old drill time (t70u: an army has to be trained, not handed out)
+                TrainSeconds = seconds * 4,
                 UpkeepPerHour = upkeep,
                 Morale = morale,
                 Armor = armor,
+                // four materials only (t68u): the old gold price goes half to food and half to the arm's material
+                // (lumber for bows, ore for blades, points and horse tack)
                 Cost = ResourceBag.Of(
-                    (ResourceId.Gold, gold),
-                    (ResourceId.Food, food),
-                    (ResourceId.Wood, wood),
+                    (ResourceId.Food, food + (gold + 1) / 2),
+                    (ResourceId.Lumber, wood + (cls == UnitClass.Ranged ? gold / 2 : 0)),
                     (ResourceId.Stone, stone),
-                    (ResourceId.Iron, iron))
+                    (ResourceId.Ore, iron + (cls == UnitClass.Ranged ? 0 : gold / 2)))
             };
         }
     }

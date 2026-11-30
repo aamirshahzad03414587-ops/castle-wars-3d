@@ -4,18 +4,19 @@ using System.Collections.Generic;
 namespace CastleWars.Simulation
 {
     /// <summary>
-    /// City resources. The first five are the stocks a city produces in this build.
-    /// Steel, horses, influence, rare crystals and relics are defined so later
-    /// buildings can grant them; nothing produces them yet.
-    /// Tickets, hero XP and shards are carried over from the live 2D game.
-    /// Tickets are the only summon currency. They are not sold for real money.
+    /// City resources. Upgrades and training cost only the four materials: food, lumber, stone and ore
+    /// (owner request t68u, 30 Nov 2026). Gold is a currency only (alliance founding, summon tickets).
+    /// Steel, horses, influence, rare crystals and relics are retired ids kept so old saves still parse;
+    /// nothing produces or spends them and the HUD does not show them.
+    /// Tickets, hero XP and shards are carried over from the live 2D game. Nothing is sold for real money.
+    /// Wire keys were "wood"/"iron" before v3d-0.6; TryParse still accepts them (migration FourResources).
     /// </summary>
     public enum ResourceId
     {
         Food = 0,
-        Wood = 1,
+        Lumber = 1,
         Stone = 2,
-        Iron = 3,
+        Ore = 3,
         Gold = 4,
         Steel = 5,
         Horses = 6,
@@ -38,9 +39,9 @@ namespace CastleWars.Simulation
             switch (id)
             {
                 case ResourceId.Food: return "food";
-                case ResourceId.Wood: return "wood";
+                case ResourceId.Lumber: return "lumber";
                 case ResourceId.Stone: return "stone";
-                case ResourceId.Iron: return "iron";
+                case ResourceId.Ore: return "ore";
                 case ResourceId.Gold: return "gold";
                 case ResourceId.Steel: return "steel";
                 case ResourceId.Horses: return "horses";
@@ -58,6 +59,9 @@ namespace CastleWars.Simulation
         {
             if (key != null)
             {
+                // keys used before the four-resource change (old phone saves, ledger history)
+                if (string.Equals(key, "wood", StringComparison.OrdinalIgnoreCase)) { id = ResourceId.Lumber; return true; }
+                if (string.Equals(key, "iron", StringComparison.OrdinalIgnoreCase)) { id = ResourceId.Ore; return true; }
                 for (int i = 0; i < All.Length; i++)
                 {
                     if (string.Equals(Key(All[i]), key, StringComparison.OrdinalIgnoreCase)
@@ -72,13 +76,18 @@ namespace CastleWars.Simulation
             return false;
         }
 
+        /// <summary>The four upgrade materials, in HUD order.</summary>
+        public static readonly ResourceId[] Materials = { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore };
+
+        public static bool IsMaterial(ResourceId id) => id == ResourceId.Food || id == ResourceId.Lumber || id == ResourceId.Stone || id == ResourceId.Ore;
+
         /// <summary>Stocks a raid will eventually be able to steal. Not a raid implementation.</summary>
         public static bool IsProtectable(ResourceId id)
         {
             return id == ResourceId.Food
-                || id == ResourceId.Wood
+                || id == ResourceId.Lumber
                 || id == ResourceId.Stone
-                || id == ResourceId.Iron
+                || id == ResourceId.Ore
                 || id == ResourceId.Gold
                 || id == ResourceId.Steel
                 || id == ResourceId.Horses;

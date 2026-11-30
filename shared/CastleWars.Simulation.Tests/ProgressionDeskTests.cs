@@ -13,7 +13,7 @@ public class ProgressionDeskTests
     private static CityState RichCity()
     {
         var city = CityEngine.CreateNew(T0, Guid.NewGuid());
-        city.Resources = ResourceBag.Of((ResourceId.Food, 50000), (ResourceId.Wood, 50000), (ResourceId.Stone, 50000), (ResourceId.Iron, 50000), (ResourceId.Gold, 50000));
+        city.Resources = ResourceBag.Of((ResourceId.Food, 50000), (ResourceId.Lumber, 50000), (ResourceId.Stone, 50000), (ResourceId.Ore, 50000), (ResourceId.Gold, 50000));
         city.Buildings.Add(new PlacedBuilding { Id = Guid.NewGuid(), Kind = BuildingId.Academy, Level = 3, X = 1, Y = 1 });
         city.Buildings.Add(new PlacedBuilding { Id = Guid.NewGuid(), Kind = BuildingId.Hospital, Level = 2, X = 4, Y = 1 });
         return city;
@@ -28,7 +28,7 @@ public class ProgressionDeskTests
         Assert.True(r.Ok, r.Message);
         Assert.Single(r.Heroes);
         var view = ProgressionDesk.View(p, city, T0);
-        Assert.Equal(2, view.tickets);
+        Assert.Equal(0, view.tickets);
         Assert.Equal(r.Heroes[0].id, view.activeHeroId);
         var back = JsonSerializer.Deserialize<ProgressView>(JsonSerializer.Serialize(view, Json), Json);
         Assert.Equal(view.heroes[0].name, back.heroes[0].name);

@@ -136,7 +136,8 @@ namespace CastleWars.Simulation
                     {
                         Id = Guid.NewGuid(),
                         Kind = BuildingId.RoyalCastle,
-                        Level = 1,
+                        // a ruin: level 0 produces nothing and unlocks nothing until it is repaired to level 1
+                        Level = 0,
                         X = CityGrid.CastleX,
                         Y = CityGrid.CastleY,
                         FinishesAt = null
@@ -153,20 +154,17 @@ namespace CastleWars.Simulation
         }
 
         /// <summary>
-        /// A ruined settlement, not the live game's fully built level-1 castle.
-        /// The purse covers one basic hall, not two. The keep's tax is what lets the second hall be paid for later.
+        /// Starter-only purse for a level-0 ruin (t68u/t70u): enough to repair the keep (level 1 costs
+        /// 24 food, 110 lumber, 105 stone) with a little slack; the oath reward then pays for the first farm and mill.
+        /// No gold, no troops, no heroes, no tickets: the first commander comes from Progress (one ticket).
         /// </summary>
         public static ResourceBag StarterResources()
         {
             return ResourceBag.Of(
-                (ResourceId.Gold, 120m),
-                (ResourceId.Food, 80m),
-                (ResourceId.Wood, 70m),
-                (ResourceId.Stone, 50m),
-                (ResourceId.Iron, 40m),
-                (ResourceId.Tickets, 8m),
-                (ResourceId.HeroXp, 80m),
-                (ResourceId.Shards, 10m));
+                (ResourceId.Food, 120m),
+                (ResourceId.Lumber, 150m),
+                (ResourceId.Stone, 120m),
+                (ResourceId.Ore, 60m));
         }
 
         public static SettleResult Settle(CityState city, DateTimeOffset now)
@@ -243,8 +241,9 @@ namespace CastleWars.Simulation
             int castleLevel = CastleLevel(settled.State);
             if (castleLevel < def.MinCastleLevel)
             {
-                return Fail(settled, RuleCodes.Prerequisites,
-                    def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ". Yours is " + castleLevel + ".");
+                return Fail(settled, RuleCodes.Prerequisites, castleLevel == 0
+                    ? "The keep is still a ruin. Repair the Royal Castle to level 1 first."
+                    : def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ". Yours is " + castleLevel + ".");
             }
             if (QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
             {
@@ -343,7 +342,7 @@ namespace CastleWars.Simulation
                 {
                     available = false;
                     code = RuleCodes.Prerequisites;
-                    message = def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ".";
+                    message = castleLevel == 0 ? "Repair the ruined keep (Royal Castle level 1) first." : def.Name + " needs the Royal Castle at level " + def.MinCastleLevel + ".";
                 }
                 else if (queueFull)
                 {

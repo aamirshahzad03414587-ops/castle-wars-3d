@@ -188,9 +188,9 @@ namespace CastleWars.Simulation
             switch (resource)
             {
                 case ResourceId.Food: goldPerUnit = 0.25m; return true;
-                case ResourceId.Wood: goldPerUnit = 0.40m; return true;
+                case ResourceId.Lumber: goldPerUnit = 0.40m; return true;
                 case ResourceId.Stone: goldPerUnit = 0.55m; return true;
-                case ResourceId.Iron: goldPerUnit = 0.90m; return true;
+                case ResourceId.Ore: goldPerUnit = 0.90m; return true;
                 case ResourceId.Steel: goldPerUnit = 1.40m; return true;
                 case ResourceId.Horses: goldPerUnit = 2.00m; return true;
                 default:

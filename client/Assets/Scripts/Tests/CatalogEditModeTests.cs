@@ -42,17 +42,20 @@ namespace CastleWars.Client.Tests
             {
                 realm.Handle("POST", "/api/auth/guest", "{\"deviceId\":\"t\",\"displayName\":\"Test\"}", null);
                 var start = JsonUtility.FromJson<DeskReply>(realm.Handle("GET", "/api/progress", null, null)).progress;
-                Assert.AreEqual(3, start.tickets);
+                Assert.AreEqual(1, start.tickets, "the guaranteed first commander only");
                 Assert.AreEqual(15, start.research.Count);
                 Assert.AreEqual("c1_oath", start.campaign.stepId);
                 var summon = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"summon\",\"pulls\":1}", "s1-key-1"));
                 Assert.IsTrue(string.IsNullOrEmpty(summon.error), summon.message);
                 Assert.AreEqual(1, summon.newHeroes.Count);
-                Assert.AreEqual(2, summon.progress.tickets);
+                Assert.AreEqual(0, summon.progress.tickets);
                 var replay = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"summon\",\"pulls\":1}", "s1-key-1"));
-                Assert.AreEqual(2, replay.progress.tickets, "an idempotent replay must not pull twice");
+                Assert.AreEqual(0, replay.progress.tickets, "an idempotent replay must not pull twice");
+                Assert.IsFalse(string.IsNullOrEmpty(JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null)).error), "the oath is the repair of the ruined keep");
+                RepairKeep(realm, false);
                 var oath = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null));
-                Assert.AreEqual(3, oath.progress.tickets);
+                Assert.IsTrue(string.IsNullOrEmpty(oath.error), oath.message);
+                Assert.AreEqual(0, oath.progress.tickets);
                 Assert.IsFalse(string.IsNullOrEmpty(JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"free_gold\"}", null)).error));
 
                 realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", null);
@@ -73,7 +76,7 @@ namespace CastleWars.Client.Tests
                 Assert.AreEqual(1, after.daily.First(q => q.id == "d_battle").progress);
                 var claimed = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_quest\",\"questId\":\"d_battle\"}", null));
                 Assert.IsTrue(string.IsNullOrEmpty(claimed.error), claimed.message);
-                Assert.AreEqual(4, claimed.progress.tickets);
+                Assert.AreEqual(1, claimed.progress.tickets);
             }
             finally
             {
@@ -105,6 +108,7 @@ namespace CastleWars.Client.Tests
                 Assert.Greater(joined.world.members.Count, 1);
                 var said = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"chat\",\"text\":\"Hold the gate\"}", "chat-key-1")).world;
                 Assert.IsTrue(said.chat.Any(c => c.text == "Hold the gate"));
+                RepairKeep(realm, true);
 
                 realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", null);
                 var asked = JsonUtility.FromJson<WorldReply>(realm.Handle("POST", "/api/world", "{\"action\":\"request_help\",\"kind\":\"build\"}", "help-key-1"));
@@ -203,6 +207,10 @@ namespace CastleWars.Client.Tests
                 var city = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null));
                 Assert.AreEqual(1, city.buildings.Length);
                 Assert.AreEqual("RoyalCastle", city.buildings[0].kind);
+                Assert.AreEqual(0, city.castleLevel);
+                var onRuin = JsonUtility.FromJson<MutationDto>(realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", "k0"));
+                Assert.IsFalse(string.IsNullOrEmpty(onRuin.error), "nothing is built on a ruin");
+                RepairKeep(realm, true);
 
                 var placed = JsonUtility.FromJson<MutationDto>(realm.Handle("POST", "/api/city/buildings", "{\"buildingId\":\"Barracks\",\"x\":14,\"y\":11}", "k1"));
                 Assert.IsTrue(string.IsNullOrEmpty(placed.error), placed.message);
@@ -235,6 +243,21 @@ namespace CastleWars.Client.Tests
             {
                 realm.Reset();
             }
+        }
+
+        /// <summary>The real opening: repair the level-0 keep through the upgrade route, let the masons finish, optionally swear the oath.</summary>
+        private static void RepairKeep(OfflineRealm realm, bool oath)
+        {
+            var city = JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null));
+            var keep = city.buildings.First(b => b.kind == "RoyalCastle");
+            Assert.AreEqual(0, keep.level, "a new lord starts on a ruin");
+            var repair = JsonUtility.FromJson<MutationDto>(realm.Handle("POST", "/api/city/buildings/" + keep.id + "/upgrade", "{}", "repair-" + Guid.NewGuid().ToString("N")));
+            Assert.IsTrue(string.IsNullOrEmpty(repair.error), repair.message);
+            realm.FastForward(TimeSpan.FromMinutes(1));
+            Assert.AreEqual(1, JsonUtility.FromJson<CityPayloadDto>(realm.Handle("GET", "/api/city", null, null)).castleLevel);
+            if (!oath) return;
+            var sworn = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null));
+            Assert.IsTrue(string.IsNullOrEmpty(sworn.error), sworn.message);
         }
     }
 }

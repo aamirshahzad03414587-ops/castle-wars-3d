@@ -95,8 +95,8 @@ namespace CastleWars.Simulation
 
         public static Progress CreateNew()
         {
-            // a new lord starts with three summon tickets so the hero hall is not an empty promise
-            return new Progress { tickets = 3 };
+            // one ticket: the guaranteed first commander (spec §2 chapter 4). Everything else is earned (t70u).
+            return new Progress { tickets = 1 };
         }
 
         public void Normalise()
@@ -388,7 +388,7 @@ namespace CastleWars.Simulation
             return new ResearchNode
             {
                 Id = id, Name = name, Tree = tree, Effect = effect, PerLevel = perLevel, Requires = requires, BaseSeconds = seconds,
-                BaseCost = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Wood, wood), (ResourceId.Stone, stone), (ResourceId.Iron, iron), (ResourceId.Gold, food / 2))
+                BaseCost = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, wood), (ResourceId.Stone, stone), (ResourceId.Ore, iron + food / 2))
             };
         }
 
@@ -432,9 +432,9 @@ namespace CastleWars.Simulation
             switch (id)
             {
                 case ResourceId.Food: return "food_production";
-                case ResourceId.Wood: return "wood_production";
+                case ResourceId.Lumber: return "wood_production";
                 case ResourceId.Stone: return "stone_production";
-                case ResourceId.Iron: return "iron_production";
+                case ResourceId.Ore: return "iron_production";
                 case ResourceId.Gold: return "gold_production";
                 default: return null;
             }
@@ -494,7 +494,7 @@ namespace CastleWars.Simulation
             var bonus = new ResourceBag();
             if (p == null || accrued == null || city == null) return bonus;
             int castle = CityEngine.CastleLevel(city), warehouse = CityEngine.WarehouseLevel(city), heroHall = CityEngine.HeroHallLevel(city);
-            foreach (var id in new[] { ResourceId.Food, ResourceId.Wood, ResourceId.Stone, ResourceId.Iron, ResourceId.Gold })
+            foreach (var id in new[] { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore, ResourceId.Gold })
             {
                 float pct = Percent(p, ProductionEffect(id));
                 if (pct <= 0f || accrued[id] <= 0) continue;
@@ -672,7 +672,7 @@ namespace CastleWars.Simulation
             return new QuestDef
             {
                 Id = id, Title = title, Event = ev, Target = target, Tickets = tickets,
-                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Wood, wood), (ResourceId.Stone, stone), (ResourceId.Gold, gold))
+                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, wood), (ResourceId.Stone, stone), (ResourceId.Gold, gold))
             };
         }
 
@@ -781,8 +781,9 @@ namespace CastleWars.Simulation
 
         public static readonly IReadOnlyList<CampaignStep> Steps = new List<CampaignStep>
         {
-            S("c1_oath", "The oath at the ruin", "The survivors gather at the broken gate and kneel.", "Swear to rebuild (claim)",
-                (c, p) => true, 1000, 1000, 600, 0, 1),
+            // the id stays c1_oath so saved progress keeps its index; the goal is now the real first task
+            S("c1_oath", "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble and make the keep stand again.", "Repair the keep (Royal Castle level 1)",
+                (c, p) => CityEngine.CastleLevel(c) >= 1, 120, 160, 120, 0, 0),
             S("c2_keep", "Raise the keep", "Masons clear the rubble from the great hall.", "Royal Castle level 2",
                 (c, p) => CityEngine.CastleLevel(c) >= 2, 1500, 1500, 1000, 500, 0),
             S("c3_bread", "Bread for the March", "Hungry people do not stay. Plough the old fields.", "Build a Farm",
@@ -804,7 +805,7 @@ namespace CastleWars.Simulation
             return new CampaignStep
             {
                 Id = id, Title = title, Story = story, Goal = goal, Done = done, Tickets = tickets,
-                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Wood, wood), (ResourceId.Stone, stone), (ResourceId.Gold, gold))
+                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, wood), (ResourceId.Stone, stone), (ResourceId.Ore, gold))
             };
         }
 

@@ -205,7 +205,7 @@ public static class CityMapper
     public static CostRow[] Costs(ResourceBag bag)
     {
         var list = new List<CostRow>();
-        foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Wood, ResourceId.Stone, ResourceId.Iron })
+        foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
         {
             int amount = (int)bag[id];
             if (amount > 0) list.Add(new CostRow { Id = ResourceIds.Key(id), Amount = amount });

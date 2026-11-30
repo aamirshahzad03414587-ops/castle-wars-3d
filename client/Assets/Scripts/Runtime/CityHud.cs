@@ -222,7 +222,7 @@ namespace CastleWars.Client
             // Resource bar
             var bar = UiSkin.Rect(CityRoot.transform, "Resources", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(1660f, 104f));
             UiSkin.Image(bar, UiSkin.Panel);
-            var ids = new[] { "food", "wood", "stone", "iron", "gold", "tickets" };
+            var ids = new[] { "food", "lumber", "stone", "ore", "gold", "tickets" };
             float w = 1660f / ids.Length;
             for (int i = 0; i < ids.Length; i++)
             {

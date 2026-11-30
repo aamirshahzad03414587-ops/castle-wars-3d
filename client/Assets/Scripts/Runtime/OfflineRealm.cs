@@ -608,7 +608,7 @@ namespace CastleWars.Client
         private static CostDto[] Costs(ResourceBag bag)
         {
             var list = new List<CostDto>();
-            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Wood, ResourceId.Stone, ResourceId.Iron })
+            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
             {
                 int amount = (int)bag[id];
                 if (amount > 0) list.Add(new CostDto { id = ResourceIds.Key(id), amount = amount });

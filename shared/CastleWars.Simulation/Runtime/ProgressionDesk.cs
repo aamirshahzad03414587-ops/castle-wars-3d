@@ -229,7 +229,7 @@ namespace CastleWars.Simulation
         {
             var list = new List<CostLine>();
             if (bag == null) return list;
-            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Wood, ResourceId.Stone, ResourceId.Iron })
+            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
             {
                 int amount = (int)bag[id];
                 if (amount > 0) list.Add(new CostLine { id = ResourceIds.Key(id), amount = amount });
