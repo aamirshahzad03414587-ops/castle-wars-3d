@@ -606,6 +606,48 @@ namespace CastleWars.Client
             yield return Capture("53_quest_strip_open");
             game.Tracker.SetExpanded(false);
             yield return Settle(10);
+            // the King's advisor: the arrow over the keep, then the ring on UPGRADE once the keep card is open
+            game.EnterCityCamera(); game.Cam.Snap();
+            yield return Settle(20);
+            yield return Capture("54_guide_tap_the_keep");
+            game.Select("RoyalCastle");
+            yield return Settle(20);
+            Note("guide: " + game.Guide.Hint);
+            yield return Capture("55_guide_press_upgrade");
+            game.Deselect();
+            // the intro: cart arrival at the ruin
+            var intro = IntroCinematic.Play(game, null);
+            foreach (var (t, name) in new[] { (2.5f, "56_intro_cart_road"), (7.5f, "57_intro_alongside"), (13.5f, "58_intro_keep_crane") })
+            {
+                intro.Seek(t);
+                yield return Settle(6);
+                intro.Seek(t);
+                yield return Capture(name);
+            }
+            intro.Finish();
+            PlayerPrefs.DeleteKey(IntroCinematic.SeenKey);
+            yield return Settle(20);
+            // the region (t86u): framed island, haze over the sea, no troops -> greyed marches + GO TO BARRACKS, one toast
+            game.Field.Open();
+            yield return Settle(90);
+            Note("field camera: distance " + game.Cam.Distance + ", max " + game.Cam.MaxDistance + ", pitch " + game.Cam.Pitch);
+            yield return Capture("60_region_opening_view");
+            for (int i = 0; i < 5; i++) game.Field.March("npc_0");
+            yield return Settle(10);
+            Note("toast: " + game.Field.ToastText);
+            yield return Capture("61_region_no_troops");
+            game.Cam.Distance = 999f; game.Cam.Pitch = 5f; game.Cam.Focus = new Vector3(-5000f, 0f, -5000f);
+            yield return Settle(90);
+            Note("field after a full pinch-out and pan: distance " + game.Cam.Distance + ", pitch " + game.Cam.Pitch);
+            yield return Capture("62_region_max_zoom_corner");
+            bool trained = false;
+            game.Field.Train("swordsman", 5, () => trained = true);
+            yield return Wait(() => trained, 20f);
+            game.Field.Refresh();
+            yield return Settle(30);
+            yield return Capture("63_region_with_troops");
+            game.Field.Close();
+            yield return Settle(10);
         }
 
         private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)

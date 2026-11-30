@@ -17,12 +17,16 @@ namespace CastleWars.Client
         public const float GrassTile = 7f, DirtTile = 5f, CobbleTile = 3.2f;
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
 
-        public static Material Ground(string texture, Color tint)
+        public static Material Ground(string texture, Color tint) => Textured("Art/Terrain/" + texture, tint);
+
+        /// <summary>A device-safe Lit copy with a base texture from Resources (any folder) and a tint.</summary>
+        public static Material Textured(string resource, Color tint)
         {
-            string key = texture + "#" + ColorUtility.ToHtmlStringRGB(tint);
+            string texture = System.IO.Path.GetFileName(resource);
+            string key = resource + "#" + ColorUtility.ToHtmlStringRGB(tint);
             if (Mats.TryGetValue(key, out var m) && m != null) return m;
             m = new Material(ArtLibrary.Material("KayKitAtlas")) { name = "Ground " + texture };
-            var tex = Resources.Load<Texture2D>("Art/Terrain/" + texture);
+            var tex = Resources.Load<Texture2D>(resource);
             if (tex != null)
             {
                 if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);

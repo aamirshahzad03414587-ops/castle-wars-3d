@@ -146,6 +146,14 @@ namespace CastleWars.Client
                 EnterCityCamera();
                 Refresh();
             };
+            // t86u: nobody to march with -> back to the city, on the barracks (or a free plot to build one)
+            Field.GoToBarracks += () =>
+            {
+                bool has = false;
+                if (_city != null && _city.buildings != null) foreach (var b in _city.buildings) if (b.kind == "Barracks") has = true;
+                if (has) { Select("Barracks"); Hud.ShowStatus("Train soldiers here, or with the +5 buttons in the region."); }
+                else Hud.ShowStatus("Build a Barracks first: tap an empty plot in the city.");
+            };
 
             GraphicsPresetApplier.Apply(PlayerPrefs.HasKey("castlewars.preset") ? (GraphicsPreset)PlayerPrefs.GetInt("castlewars.preset") : GraphicsPresetApplier.DefaultForDevice());
             Hud.ShowLogin();

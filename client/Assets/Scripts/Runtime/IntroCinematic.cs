@@ -71,6 +71,7 @@ namespace CastleWars.Client
             _actors = new GameObject("Intro actors").transform;
             _actors.SetParent(transform, false);
             _cart = ArtLibrary.Spawn("Props2/HayCart", _actors, RoadPoint(0f), 1.6f, 0f, null).transform;
+            PaintCart(_cart.gameObject);
             _escort = CharacterRig.Create(CharacterRole.Cavalry, _actors, RoadPoint(0f), 1.05f, 0);
             for (int i = 0; i < 4; i++)
             {
@@ -102,6 +103,7 @@ namespace CastleWars.Client
 
         private void Update()
         {
+            if (Playing && _game.Hud.CityRoot.activeSelf) _game.Hud.CityRoot.SetActive(false); // a refresh must not bring the HUD back mid-scene
             if (!Playing) return;
             Clock += Time.deltaTime;
             Place(Clock);
@@ -147,6 +149,25 @@ namespace CastleWars.Client
             else if (t < 10.5f) { float k = (t - 5f) / 5.5f; cam.Focus = cart + Vector3.up; cam.Distance = 16f + k * 4f; cam.Pitch = 16f + k * 6f; cam.Yaw = 270f - k * 40f; }
             else { float k = Mathf.SmoothStep(0f, 1f, (t - 10.5f) / 5.5f); cam.Focus = Vector3.Lerp(cart, keep, k); cam.Distance = Mathf.Lerp(20f, 30f, k); cam.Pitch = Mathf.Lerp(22f, 50f, k); cam.Yaw = Mathf.Lerp(230f, 395f, k); }
             if (snap) cam.Snap();
+        }
+
+        /// <summary>The cart's FBX points at textures that were not shipped with it, so give it the castle's wood and plain straw/iron.</summary>
+        public static void PaintCart(GameObject cart)
+        {
+            var wood = GroundMesh.Textured("Art/Castle/Textures/T_WoodTrim_BaseColor", new Color(0.95f, 0.88f, 0.80f));
+            var dark = GroundMesh.Textured("Art/Castle/Textures/T_WoodTrim_BaseColor", new Color(0.58f, 0.50f, 0.44f));
+            var hay = ArtLibrary.Tinted("LitBase", new Color(0.80f, 0.66f, 0.36f));
+            var iron = ArtLibrary.Tinted("LitBase", new Color(0.24f, 0.24f, 0.26f));
+            foreach (var r in cart.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string n = mats[i] != null ? mats[i].name : "";
+                    mats[i] = n.Contains("Hay") || n.Contains("Straw") ? hay : n.Contains("Iron") ? iron : n.Contains("Dark") ? dark : wood;
+                }
+                r.sharedMaterials = mats;
+            }
         }
 
         public void Finish()

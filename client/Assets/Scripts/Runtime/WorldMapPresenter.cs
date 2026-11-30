@@ -272,6 +272,11 @@ namespace CastleWars.Client
                 _spots[t.id] = p; _castles[t.id] = t;
             }
 
+            // t86u: textured hex prisms (Poly Haven grass / trail photos, plain snow) instead of KayKit hex_grass, whose
+            // lime atlas tops read as flat yellow on phones
+            var hexes = new HexBoardMesh(HexW);
+            var hexSide = GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.58f, 0.50f, 0.42f));
+            var hexRock = GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.80f, 0.78f, 0.74f));
             for (int q = -BoardRadius; q <= BoardRadius; q++)
             {
                 for (int r = -BoardRadius; r <= BoardRadius; r++)
@@ -290,7 +295,7 @@ namespace CastleWars.Client
                     string land = enemyBank ? "" : Continents.At(sx, sy);
                     if (land == Continents.Water)
                     {
-                        if (Continents.Bridge(sx, sy)) ArtLibrary.Paint(ArtLibrary.Spawn("Tiles/hex_road_A", _board, pos, TileScale, 0f), ArtLibrary.Tinted("KayKitAtlas", new Color(0.78f, 0.70f, 0.60f)));
+                        if (Continents.Bridge(sx, sy)) hexes.Prism(pos, -5f, GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.92f, 0.84f, 0.72f)), hexSide, GroundMesh.DirtTile);
                         continue;
                     }
                     // the Mirelands are half water: open pools between the grass, lilies on them
@@ -299,15 +304,21 @@ namespace CastleWars.Client
                         if (Noise(q, r, 5) < 0.6f) ArtLibrary.Spawn("Nature/waterlily_" + (Noise(q, r, 6) < 0.5f ? "A" : "B"), _board, pos + Vector3.down * 0.28f * TileScale, TileScale, Noise(q, r, 3) * 360f);
                         continue;
                     }
+                    string kind = enemyBank ? "" : land;
                     Material ground;
-                    if (enemyBank) ground = ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.60f, 0.44f));
-                    else if (BiomeProps.Plain(land)) ground = ArtLibrary.Tinted("LitBase", BiomeProps.Ground(land, n));
-                    else ground = ArtLibrary.Tinted("KayKitAtlas", BiomeProps.Ground(land, Mathf.Round(n * 2f) / 2f));
-                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
-                    ArtLibrary.Paint(tile, ground);
-                    if (Clear(pos)) Deco(enemyBank ? "" : land, q, r, d, pos, n);
+                    float tile = GroundMesh.GrassTile;
+                    if (kind == Continents.Snow) ground = ArtLibrary.Tinted("LitBase", BiomeProps.Ground(land, n));
+                    else if (kind == Continents.Desert) { ground = GroundMesh.Ground("rocky_trail_diff_1k", Color.Lerp(new Color(1f, 0.86f, 0.62f), new Color(1f, 0.92f, 0.72f), n)); tile = GroundMesh.DirtTile; }
+                    else ground = GroundMesh.Ground("aerial_grass_rock_diff_1k", HexGrass(kind, Mathf.Round(n * 2f) / 2f));
+                    // green lands get raised crags at the rim instead of the KayKit grass mountains
+                    bool clear = Clear(pos);
+                    bool crag = clear && d >= BoardRadius - 2 && n < 0.5f && kind != Continents.Snow && kind != Continents.Desert;
+                    if (crag) { pos.y += TileScale * (n < 0.25f ? 1.6f : 1.0f); if (n < 0.25f) { ground = hexRock; tile = GroundMesh.DirtTile; } }
+                    hexes.Prism(pos, -5f, ground, hexSide, tile);
+                    if (clear) Deco(kind, q, r, d, pos, n);
                 }
             }
+            hexes.Build(_board, "State hexes");
             _landHere = Continents.At(you.x, you.y);
             BiomeProps.Weather(_landHere, _board, Origin + _outward * 18f, 110f);
             MiniMap();
@@ -354,23 +365,35 @@ namespace CastleWars.Client
                     else if (n < 0.21f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.78f, 0.58f, 0.40f)));
                     break;
                 case Continents.Marsh:
-                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/hills_C_trees", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.70f, 0.60f)));
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_medium", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.70f, 0.60f)));
                     else if (n < 0.2f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Reeds, _board, pos + Scatter(q, r, i, 3f), 1.6f + n2, yaw + i * 50f);
                     else if (n < 0.28f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_small", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.55f, 0.62f, 0.52f)));
                     else if (n < 0.32f) ArtLibrary.Spawn("Nature/waterplant_A", _board, pos, TileScale, yaw);
                     break;
                 case Continents.Jungle:
-                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/mountain_C_grass_trees", _board, pos, TileScale, yaw), leaf);
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.70f, 0.92f, 0.66f)));
                     else if (n < 0.24f) ArtLibrary.Paint(ArtLibrary.Spawn(n2 < 0.5f ? "Nature/trees_B_large" : "Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.70f, 0.92f, 0.66f)));
                     else if (n < 0.36f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.6f), 1.4f + n2 * 0.5f, yaw + i * 140f);
                     break;
                 default:
                     string deco = null;
-                    if (rim) deco = n < 0.25f ? "Nature/mountain_A_grass_trees" : "Nature/hills_B_trees";
+                    if (rim) deco = n < 0.25f ? "Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)) : "Nature/trees_B_large";
                     else if (n < 0.16f) deco = "Nature/trees_A_medium";
                     else if (n < 0.24f) deco = "Nature/trees_B_small";
                     if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw), leaf);
                     break;
+            }
+        }
+
+        /// <summary>Tints for the grass photo per continent (multiplied, so close to white).</summary>
+        private static Color HexGrass(string land, float n)
+        {
+            switch (land)
+            {
+                case Continents.Marsh: return Color.Lerp(new Color(0.66f, 0.76f, 0.62f), new Color(0.72f, 0.80f, 0.64f), n);
+                case Continents.Jungle: return Color.Lerp(new Color(0.74f, 1.00f, 0.66f), new Color(0.82f, 1.00f, 0.70f), n);
+                case "": return new Color(1.00f, 0.90f, 0.70f); // the far bank: dry heath
+                default: return Color.Lerp(new Color(0.86f, 1.00f, 0.80f), new Color(0.94f, 1.00f, 0.84f), n);
             }
         }
 

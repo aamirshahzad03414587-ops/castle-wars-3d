@@ -19,10 +19,11 @@ namespace CastleWars.Client
     public sealed class FieldPresenter : MonoBehaviour
     {
         // calmer, less saturated ground colours for the region board (multiplied onto the kit atlas)
-        private static readonly Color MeadowTint = new Color(0.50f, 0.62f, 0.42f);
-        private static readonly Color GrassTint = new Color(0.56f, 0.64f, 0.44f);
-        private static readonly Color HeathTint = new Color(0.68f, 0.63f, 0.46f);
-        private static readonly Color ForestTint = new Color(0.42f, 0.52f, 0.36f);
+        // multiplied onto the Poly Haven grass photo, so they stay close to white
+        private static readonly Color MeadowTint = new Color(0.86f, 1.00f, 0.80f);
+        private static readonly Color GrassTint = new Color(0.94f, 1.00f, 0.84f);
+        private static readonly Color HeathTint = new Color(1.00f, 0.90f, 0.70f);
+        private static readonly Color ForestTint = new Color(0.70f, 0.84f, 0.64f);
         private static readonly Color RoadTint = new Color(0.70f, 0.56f, 0.40f);
         private static readonly Color WaterTint = new Color(0.62f, 0.74f, 0.80f);
         private static readonly Color DecoTint = new Color(0.80f, 0.86f, 0.78f);
@@ -32,7 +33,10 @@ namespace CastleWars.Client
         public const float SoldierHeight = 1.55f;
         private const int BoardRadius = 9;
 
-        private float _cityMaxDistance = 85f, _cityMinPitch = 42f;
+        private float _cityMaxDistance = 85f, _cityMinPitch = 42f, _cityYaw;
+        public const float FieldStartDistance = 88f, FieldMaxDistance = 100f;
+        /// <summary>Raised by GO TO BARRACKS when there is nobody to march with.</summary>
+        public event Action GoToBarracks;
         public bool IsOpen { get; private set; }
         public bool Playing => _playing;
         public FieldDto Data => _field;
@@ -80,11 +84,16 @@ namespace CastleWars.Client
             _cityPanMax = _camera.PanMax;
             _cityPitch = _camera.Pitch;
             _cityMaxDistance = _camera.MaxDistance; _cityMinPitch = _camera.MinPitch;
-            _camera.MaxDistance = 160f; _camera.MinPitch = 30f;
-            _camera.PanMin = new Vector2(RegionOrigin.x - 50f, RegionOrigin.z - 40f);
-            _camera.PanMax = new Vector2(RegionOrigin.x + 70f, RegionOrigin.z + 80f);
-            _camera.Pitch = 50f;
-            _camera.FocusOn(BoardCenter(), 92f);
+            _cityYaw = _camera.Yaw;
+            // t86u: open framed on the island (the panel covers the right third, so the island sits left of centre),
+            // zoom and pan clamped to the island, and the sea fades into haze instead of ending at a hard edge
+            var c = BoardCenter();
+            _camera.MaxDistance = FieldMaxDistance; _camera.MinPitch = 38f;
+            _camera.PanMin = new Vector2(c.x - 8f, c.z - 22f);
+            _camera.PanMax = new Vector2(c.x + 30f, c.z + 18f);
+            _camera.Pitch = 52f; _camera.Yaw = 0f;
+            _camera.FocusOn(c + new Vector3(13f, 0f, -6f), FieldStartDistance);
+            DayNightCycle.FogRange = new Vector2(120f, 320f);
             _camera.Snap();
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(false);
             _panel.gameObject.SetActive(true);
@@ -99,7 +108,8 @@ namespace CastleWars.Client
             _camera.PanMin = _cityPanMin;
             _camera.PanMax = _cityPanMax;
             _camera.Pitch = _cityPitch;
-            _camera.MaxDistance = _cityMaxDistance; _camera.MinPitch = _cityMinPitch;
+            _camera.MaxDistance = _cityMaxDistance; _camera.MinPitch = _cityMinPitch; _camera.Yaw = _cityYaw;
+            DayNightCycle.FogRange = new Vector2(110f, 420f);
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
             _camera.Snap();
             Closed?.Invoke();
@@ -137,7 +147,7 @@ namespace CastleWars.Client
         {
             if (_field == null || _field.troops == null || _field.troops.Length == 0)
             {
-                Log("Train soldiers first: nobody is in the barracks.");
+                Toast("Train soldiers first: nobody is in the barracks.");
                 done?.Invoke();
                 return;
             }
@@ -289,6 +299,13 @@ namespace CastleWars.Client
             var flavours = new List<Terrain>();
             foreach (var c in NpcCamps.ForNewCity()) flavours.Add(c.Terrain);
 
+            // t86u: textured hex prisms (grass, trail, rock, sand) instead of the KayKit hex_grass tiles whose lime tops read as yellow
+            var hexes = new HexBoardMesh(HexW);
+            var side = GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.58f, 0.50f, 0.42f));
+            var rock = GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.80f, 0.78f, 0.74f));
+            var sand = GroundMesh.Ground("rocky_trail_diff_1k", new Color(1.00f, 0.90f, 0.70f));
+            var road = GroundMesh.Ground("rocky_trail_diff_1k", new Color(0.92f, 0.84f, 0.72f));
+            System.Func<int, int, bool> isWater = (q, r) => { int dd = HexDistance(q, r); return dd >= BoardRadius || (dd == BoardRadius - 1 && Noise(q, r, 1) < 0.45f); };
             for (int q = -BoardRadius; q <= BoardRadius; q++)
             {
                 for (int r = -BoardRadius; r <= BoardRadius; r++)
@@ -296,16 +313,18 @@ namespace CastleWars.Client
                     int d = HexDistance(q, r);
                     if (d > BoardRadius) continue;
                     var pos = HexToWorld(center, q, r);
-                    bool water = d == BoardRadius || (d == BoardRadius - 1 && Noise(q, r, 1) < 0.45f);
-                    if (water)
+                    if (isWater(q, r))
                     {
+                        // a sandy shelf under the shallows
+                        hexes.Prism(pos + Vector3.down * 1.9f, -5f, sand, side, GroundMesh.DirtTile, 0.1f);
                         if (Noise(q, r, 9) < 0.18f) ArtLibrary.Spawn(Noise(q, r, 10) < 0.5f ? "Nature/waterlily_A" : "Nature/waterplant_B", _board, pos + new Vector3(0f, -0.9f, 0f), TileScale, Noise(q, r, 11) * 360f);
                         continue;
                     }
+                    bool shore = isWater(q + 1, r) || isWater(q - 1, r) || isWater(q, r + 1) || isWater(q, r - 1) || isWater(q + 1, r - 1) || isWater(q - 1, r + 1);
                     // keep the home, the camps, the roads and the battle grounds clear
                     float clear = Vector3.Distance(Flat(pos), Flat(home));
                     bool reserved = clear < HexW * 1.6f;
-                    bool road = false;
+                    bool isRoad = false;
                     float nearest = float.MaxValue;
                     int nearestCamp = -1;
                     for (int i = 0; i < camps.Count; i++)
@@ -313,51 +332,53 @@ namespace CastleWars.Client
                         float dc = Vector3.Distance(Flat(pos), Flat(camps[i]));
                         if (dc < nearest) { nearest = dc; nearestCamp = i; }
                         if (dc < HexW * 1.3f) reserved = true;
-                        if (DistanceToSegment(pos, home, camps[i]) < HexW * 0.75f) { reserved = true; road = true; }
+                        if (DistanceToSegment(pos, home, camps[i]) < HexW * 0.75f) { reserved = true; isRoad = true; }
                     }
                     var flavour = nearestCamp >= 0 && nearest < HexW * 3.2f ? flavours[nearestCamp] : Terrain.Plains;
-                    // ground colour: meadow, grass and dry heath patches, darker under forests, trodden earth on the roads
+                    // ground: meadow, grass and dry heath patches, darker under forests, a trodden trail on the roads, sand on the shore
                     float patch = Mathf.PerlinNoise(q * 0.33f + 4.1f, r * 0.33f + 9.7f);
-                    Color ground = patch < 0.4f ? MeadowTint : patch < 0.6f ? GrassTint : HeathTint;
-                    if (flavour == Terrain.Forest) ground = ForestTint;
-                    else if (flavour == Terrain.Hills) ground = HeathTint;
-                    if (road && clear > HexW * 1.6f) ground = RoadTint;
-                    // terraces: raised highland clusters away from the roads and sites
-                    bool highland = !reserved && d >= 2 && Mathf.PerlinNoise(q * 0.28f + 1.3f, r * 0.28f + 6.2f) > 0.6f;
-                    if (highland) pos.y += TileScale * 0.5f;
-                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
-                    ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", ground));
-                    if (reserved) continue;
+                    Color tint = patch < 0.4f ? MeadowTint : patch < 0.6f ? GrassTint : HeathTint;
+                    if (flavour == Terrain.Forest) tint = ForestTint;
+                    else if (flavour == Terrain.Hills) tint = HeathTint;
+                    Material top = GroundMesh.Ground("aerial_grass_rock_diff_1k", tint);
+                    if (isRoad && clear > HexW * 1.6f) top = road;
                     float n = Noise(q, r, 2);
-                    float yaw = Mathf.Floor(Noise(q, r, 3) * 6f) * 60f;
+                    // relief: raised grassy highlands, rocky crags towards the coast, low beaches at the water
+                    bool highland = !reserved && d >= 2 && Mathf.PerlinNoise(q * 0.28f + 1.3f, r * 0.28f + 6.2f) > 0.6f;
+                    bool crag = !reserved && !shore && d >= BoardRadius - 3 && n < 0.45f;
+                    if (shore && !reserved) { top = sand; pos.y -= 0.45f; }
+                    else if (crag) { pos.y += TileScale * (n < 0.2f ? 1.6f : 1.0f); top = n < 0.3f ? rock : GroundMesh.Ground("aerial_grass_rock_diff_1k", HeathTint); }
+                    else if (highland) pos.y += TileScale * 0.5f;
+                    hexes.Prism(pos, -5f, top, side, top == sand || top == road || top == rock ? GroundMesh.DirtTile : GroundMesh.GrassTile);
+                    if (reserved || shore && n > 0.25f) continue;
+                    float yaw = Noise(q, r, 3) * 360f;
                     string deco = null;
                     if (flavour == Terrain.Forest) deco = n < 0.75f ? (n < 0.4f ? "Nature/trees_A_large" : "Nature/trees_B_medium") : null;
-                    else if (flavour == Terrain.Hills) deco = n < 0.6f ? (n < 0.3f ? "Nature/hills_A_trees" : "Nature/hill_single_B") : null;
-                    else if (d >= BoardRadius - 2 && n < 0.45f) deco = n < 0.2f ? "Nature/mountain_A_grass_trees" : (n < 0.32f ? "Nature/mountain_B_grass" : "Nature/hills_B_trees");
-                    else if (highland && n < 0.35f) deco = n < 0.15f ? "Nature/hill_single_A" : "Nature/trees_B_large";
+                    else if (flavour == Terrain.Hills) deco = n < 0.6f ? (n < 0.3f ? "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f)) : "Nature/trees_B_small") : null;
+                    else if (crag) deco = n < 0.12f ? "Nature/trees_A_medium" : n < 0.3f ? "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f)) : "Nature/trees_B_large";
+                    else if (highland && n < 0.35f) deco = n < 0.15f ? "Nature/trees_A_large" : "Nature/trees_B_large";
                     else if (n < 0.22f) deco = "Nature/trees_A_medium";
                     else if (n < 0.32f) deco = "Nature/trees_B_small";
                     else if (n < 0.37f) deco = "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f));
                     else if (n < 0.43f) deco = "Nature/tree_single_A";
                     if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", DecoTint));
-                    deco = null;
-                    if (deco != null) ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw);
                 }
             }
+            hexes.Build(_board, "Region hexes");
             // a calm sea under the board so the island edge never shows the sky
             var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
             sea.name = "Region sea";
             Destroy(sea.GetComponent<Collider>());
             sea.transform.SetParent(_board, false);
             sea.transform.position = center + new Vector3(0f, -0.35f * TileScale, 0f);
-            sea.transform.localScale = new Vector3(60f, 1f, 60f);
+            sea.transform.localScale = new Vector3(400f, 1f, 400f); // 4 km: the far sea melts into the haze (see FogRange)
             var seaRenderer = sea.GetComponent<Renderer>();
             seaRenderer.sharedMaterial = ArtLibrary.Material("Water");
             seaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             seaRenderer.receiveShadows = false;
             for (int i = 0; i < 6; i++)
             {
-                var cloud = ArtLibrary.Spawn(i % 2 == 0 ? "Nature/cloud_big" : "Nature/cloud_small", _board, center + new Vector3(Mathf.Sin(i * 1.7f) * 60f, 26f + i * 2.5f, Mathf.Cos(i * 2.3f) * 55f), TileScale * 2.2f, i * 47f);
+                var cloud = ArtLibrary.Spawn(i % 2 == 0 ? "Nature/cloud_big" : "Nature/cloud_small", _board, center + new Vector3(Mathf.Sin(i * 1.7f) * 130f, 30f + i * 3f, 60f + Mathf.Abs(Mathf.Cos(i * 2.3f)) * 90f), TileScale * 2.6f, i * 47f); // far off over the sea, never between the camera and the island
                 foreach (var rr in cloud.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 cloud.AddComponent<Drift>().Speed = 0.6f + i * 0.15f;
             }
@@ -811,34 +832,67 @@ namespace CastleWars.Client
 
         // ---------------- panel ----------------
 
+        private RectTransform _toastRt;
+        private TextMeshProUGUI _toast;
+        private float _toastUntil;
+
         private void BuildPanel()
         {
             var parent = _hud != null ? (Transform)_hud.SafeRoot : null;
             _panel = UiSkin.Rect(parent, "Region panel", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(720f, -48f));
             UiSkin.Image(_panel, UiSkin.Panel);
-            var head = UiSkin.Rect(_panel, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(-60f, 70f));
-            _title = UiSkin.Text(head, "THE REGION", 46f, UiSkin.Gold, TextAlignmentOptions.Center, true);
-            var body = UiSkin.Rect(_panel, "Body", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(-70f, 300f));
-            _body = UiSkin.Text(body, "", 28f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            var head = UiSkin.Rect(_panel, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(-60f, 64f));
+            _title = UiSkin.Text(head, "THE REGION", 44f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            var body = UiSkin.Rect(_panel, "Body", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(-64f, 128f));
+            _body = UiSkin.Text(body, "", 27f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             _body.richText = true;
+            _body.enableAutoSizing = true; _body.fontSizeMin = 20f; _body.fontSizeMax = 27f;
             _body.overflowMode = TextOverflowModes.Truncate;
-            _actions = UiSkin.Rect(_panel, "Actions", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -410f), new Vector2(-60f, 330f));
-            var logRt = UiSkin.Rect(_panel, "Log", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(-70f, 230f));
+            // t86u: one tight column: troops to train, the commander, the marches; the log sits below them, never over them
+            _actions = UiSkin.Rect(_panel, "Actions", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -224f), new Vector2(-48f, 560f));
+            var logRt = UiSkin.Rect(_panel, "Log", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(-64f, 96f));
             UiSkin.Image(logRt, UiSkin.PanelSoft, new Color(1f, 1f, 1f, 0.75f));
-            _log = UiSkin.Text(logRt, "", 25f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft);
-            _log.margin = new Vector4(18, 10, 18, 10);
+            _log = UiSkin.Text(logRt, "", 22f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft);
+            _log.margin = new Vector4(16, 8, 16, 8);
             _log.overflowMode = TextOverflowModes.Truncate;
-            UiSkin.Button(_panel, "BACK TO CITY", new Vector2(0.5f, 0f), new Vector2(0f, 58f), new Vector2(420f, 84f), Close, false, 30f);
+            UiSkin.Button(_panel, "BACK TO CITY", new Vector2(0.5f, 0f), new Vector2(0f, 56f), new Vector2(420f, 80f), Close, false, 30f);
             _panel.gameObject.SetActive(false);
+
+            // a single toast over the board (left of the panel), so warnings never stack or cover a button
+            _toastRt = UiSkin.Rect(parent, "Region toast", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(-372f, -40f), new Vector2(-900f, 84f));
+            UiSkin.Image(_toastRt, UiSkin.Panel, new Color(1f, 1f, 1f, 0.95f)).raycastTarget = false;
+            _toast = UiSkin.Text(_toastRt, "", 30f, UiSkin.Parchment, TextAlignmentOptions.Center);
+            _toast.margin = new Vector4(24, 6, 24, 6);
+            _toast.enableAutoSizing = true; _toast.fontSizeMin = 20f; _toast.fontSizeMax = 30f;
+            _toastRt.gameObject.SetActive(false);
         }
 
         private readonly List<string> _lines = new List<string>();
 
+        /// <summary>The battle/march log: three lines, and a line that is already there moves to the bottom instead of repeating.</summary>
         private void Log(string line)
         {
+            _lines.Remove(line);
             _lines.Add(line);
-            while (_lines.Count > 5) _lines.RemoveAt(0);
+            while (_lines.Count > 3) _lines.RemoveAt(0);
             if (_log != null) _log.text = string.Join("\n", _lines);
+        }
+
+        /// <summary>A short warning over the board; a new one replaces the old one.</summary>
+        public void Toast(string message, float seconds = 3.5f)
+        {
+            if (_toast == null) return;
+            _toast.text = message;
+            _toastUntil = Time.unscaledTime + seconds;
+            _toastRt.gameObject.SetActive(true);
+            _toastRt.SetAsLastSibling();
+        }
+
+        public string ToastText => _toastRt != null && _toastRt.gameObject.activeSelf ? _toast.text : "";
+
+        private void LateUpdate()
+        {
+            if (_toastRt != null && _toastRt.gameObject.activeSelf && (Time.unscaledTime > _toastUntil || !IsOpen)) _toastRt.gameObject.SetActive(false);
         }
 
         private void UpdatePanel()
@@ -868,24 +922,76 @@ namespace CastleWars.Client
             _body.text = sb.ToString();
 
             for (int i = _actions.childCount - 1; i >= 0; i--) Destroy(_actions.GetChild(i).gameObject);
-            UiSkin.Button(_actions, "5 SWORDS", new Vector2(0.125f, 1f), new Vector2(4f, -40f), new Vector2(150f, 70f), () => Train("swordsman", 5), false, 15f);
-            UiSkin.Button(_actions, "5 SPEARS", new Vector2(0.375f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("spearman", 5), false, 15f);
-            UiSkin.Button(_actions, "5 ARCHERS", new Vector2(0.625f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("archer", 5), false, 15f);
-            UiSkin.Button(_actions, "5 CAVALRY", new Vector2(0.875f, 1f), new Vector2(-4f, -40f), new Vector2(150f, 70f), () => Train("cavalry", 5), false, 15f);
-            if (!_field.hasCommander) UiSkin.Button(_actions, "APPOINT COMMANDER", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => Appoint(), false, 24f);
-            else if (_field.hasReport) UiSkin.Button(_actions, "WATCH BATTLE", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => WatchReport(), true, 28f);
-            float y = -200f;
-            if (_field.npcs != null && !_field.hasMarch)
+            var top = new Vector2(0.5f, 1f);
+            Section("TRAIN AT THE BARRACKS", -14f);
+            // big 2x2 troop buttons with the unit's portrait
+            var units = new[] { ("swordsman", "SWORDSMEN"), ("spearman", "SPEARMEN"), ("archer", "ARCHERS"), ("cavalry", "CAVALRY") };
+            for (int i = 0; i < 4; i++)
             {
+                var (id, label) = units[i];
+                float x = i % 2 == 0 ? -161f : 161f, y = i < 2 ? -78f : -170f;
+                var b = UiSkin.Button(_actions, "+5 " + label, top, new Vector2(x, y), new Vector2(312f, 84f), () => Train(id, 5), false, 26f);
+                var label0 = b.GetComponentInChildren<TextMeshProUGUI>();
+                label0.margin = new Vector4(80, 0, 10, 0);
+                label0.enableAutoSizing = true; label0.fontSizeMin = 16f; label0.fontSizeMax = 26f;
+                var icon = UiSkin.Rect(b.transform, "Icon", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(68f, 68f));
+                var img = UiSkin.Image(icon, null); img.preserveAspect = true; img.raycastTarget = false;
+                img.sprite = UnitIcon(id);
+                if (img.sprite == null) img.enabled = false;
+            }
+            float row = -262f;
+            if (!_field.hasCommander) { UiSkin.Button(_actions, "APPOINT COMMANDER  (1 TICKET)", top, new Vector2(0f, row), new Vector2(640f, 70f), () => Appoint(), false, 24f); row -= 82f; }
+            else if (_field.hasReport) { UiSkin.Button(_actions, "WATCH BATTLE", top, new Vector2(0f, row), new Vector2(640f, 70f), () => WatchReport(), true, 28f); row -= 82f; }
+            if (_field.hasMarch) return;
+            Section("MARCH", row + 20f);
+            row -= 26f;
+            bool none = _field.troops == null || _field.troops.Length == 0;
+            if (none)
+            {
+                // nobody to send: the marches are greyed out, with the reason and a way to fix it
+                var hint = UiSkin.Rect(_actions, "No troops", top, top, new Vector2(0.5f, 1f), new Vector2(-140f, row + 8f), new Vector2(360f, 70f));
+                var ht = UiSkin.Text(hint, "Nobody is in the barracks yet. Train soldiers, then march.", 22f, new Color(0.85f, 0.80f, 0.70f), TextAlignmentOptions.Left);
+                ht.textWrappingMode = TextWrappingModes.Normal;
+                var go = UiSkin.Button(_actions, "GO TO BARRACKS", top, new Vector2(186f, row - 27f), new Vector2(272f, 62f), () => { Close(); GoToBarracks?.Invoke(); }, true, 21f);
+                var gt = go.GetComponentInChildren<TextMeshProUGUI>(); gt.enableAutoSizing = true; gt.fontSizeMin = 15f; gt.fontSizeMax = 21f;
+                row -= 76f;
+            }
+            if (_field.npcs != null)
+            {
+                int shown = 0;
                 foreach (var npc in _field.npcs)
                 {
                     if (npc.defeated) continue;
                     var id = npc.id;
-                    UiSkin.Button(_actions, "MARCH ON " + npc.name.ToUpperInvariant(), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(560f, 62f), () => March(id), true, 22f);
-                    y -= 70f;
-                    if (y < -340f) break;
+                    var b = UiSkin.Button(_actions, "MARCH ON " + npc.name.ToUpperInvariant(), top, new Vector2(0f, row - 30f), new Vector2(640f, 60f), () => March(id), !none, 22f);
+                    if (none)
+                    {
+                        b.interactable = false;
+                        b.GetComponent<Image>().sprite = UiSkin.ButtonDisabled;
+                        b.GetComponentInChildren<TextMeshProUGUI>().color = new Color(0.62f, 0.60f, 0.56f);
+                    }
+                    row -= 68f;
+                    if (++shown >= (none ? 2 : 3)) break;
                 }
             }
+        }
+
+        private void Section(string label, float y)
+        {
+            var rt = UiSkin.Rect(_actions, label, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y + 14f), new Vector2(-20f, 30f));
+            var t = UiSkin.Text(rt, label, 20f, UiSkin.Gold, TextAlignmentOptions.Left, true);
+            t.characterSpacing = 4f;
+        }
+
+        private static readonly Dictionary<string, Sprite> UnitIcons = new Dictionary<string, Sprite>();
+
+        private static Sprite UnitIcon(string id)
+        {
+            if (UnitIcons.TryGetValue(id, out var s)) return s;
+            var role = id == "spearman" ? CharacterRole.Spearman : id == "archer" ? CharacterRole.Archer : id == "cavalry" ? CharacterRole.Cavalry : CharacterRole.Swordsman;
+            s = role == CharacterRole.Cavalry ? IconFactory.Model("Animals/Horse", null, 250f, 8f, 128) : IconFactory.Model(CharacterRig.ModelPath(role), null, 200f, 8f, 128);
+            UnitIcons[id] = s;
+            return s;
         }
 
         // ---------------- helpers ----------------

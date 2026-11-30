@@ -157,6 +157,9 @@ namespace CastleWars.Client
             Apply();
         }
 
+        /// <summary>Linear fog start/end; the region view pulls it in so the sea fades into haze, not a hard edge.</summary>
+        public static Vector2 FogRange = new Vector2(110f, 420f);
+
         public void Apply()
         {
             if (Sun == null) return;
@@ -177,8 +180,8 @@ namespace CastleWars.Client
             RenderSettings.ambientGroundColor = new Color(0.32f, 0.30f, 0.24f) * amb;
             var fog = sample.IsNight ? new Color(0.22f, 0.27f, 0.40f) : Color.Lerp(new Color(0.86f, 0.74f, 0.62f), new Color(0.70f, 0.80f, 0.90f), day);
             RenderSettings.fogColor = fog;
-            RenderSettings.fogStartDistance = 110f;
-            RenderSettings.fogEndDistance = 420f;
+            RenderSettings.fogStartDistance = FogRange.x;
+            RenderSettings.fogEndDistance = FogRange.y;
             if (_sky != null)
             {
                 _sky.SetFloat("_Exposure", sample.IsNight ? 0.38f : Mathf.Lerp(0.55f, 1.05f, day));

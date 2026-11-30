@@ -70,7 +70,7 @@ namespace CastleWars.Client
             _arrow.gameObject.SetActive(false);
 
             _ring = UiSkin.Rect(_game.Hud.SafeRoot, "Guide ring", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100f, 100f));
-            var ri = UiSkin.Image(_ring, UiSkin.Circle, new Color(1f, 0.82f, 0.3f, 0.5f)); ri.raycastTarget = false;
+            var ri = UiSkin.Image(_ring, UiSkin.Circle, new Color(1f, 0.85f, 0.35f, 0.38f)); ri.raycastTarget = false;
             var tap = UiSkin.Rect(_ring, "Tap", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(120f, 44f));
             UiSkin.Image(tap, UiSkin.Panel);
             UiSkin.Text(tap, "TAP", 26f, UiSkin.Gold, TextAlignmentOptions.Center, true);
@@ -100,9 +100,10 @@ namespace CastleWars.Client
                 var corners = new Vector3[4]; _ringTarget.GetWorldCorners(corners);
                 var centre = (corners[0] + corners[2]) * 0.5f;
                 _ring.position = centre;
-                float w = Mathf.Max(_ringTarget.rect.width, _ringTarget.rect.height) * _ringTarget.lossyScale.x / Mathf.Max(0.0001f, _ring.lossyScale.x);
-                float pulse = 1.15f + Mathf.Sin(Time.unscaledTime * 5f) * 0.08f;
-                _ring.sizeDelta = new Vector2(w, w) * pulse;
+                // a soft halo hugging the button (an ellipse for wide buttons), pulsing a little
+                float k = _ringTarget.lossyScale.x / Mathf.Max(0.0001f, _ring.lossyScale.x);
+                float pulse = Mathf.Sin(Time.unscaledTime * 5f) * 8f;
+                _ring.sizeDelta = new Vector2(_ringTarget.rect.width * k + 26f + pulse, _ringTarget.rect.height * k + 26f + pulse);
             }
         }
 
