@@ -119,10 +119,11 @@ namespace CastleWars.Client
             UiSkin.Image(shade, UiSkin.Shade, new Color(1f, 1f, 1f, 0.9f));
             var titleRt = UiSkin.Rect(rt, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -120f), new Vector2(1800f, 200f));
             var title = UiSkin.Text(titleRt, "CASTLE WARS", 150f, UiSkin.Gold, TextAlignmentOptions.Center, true);
-            title.outlineWidth = 0.18f;
-            title.outlineColor = new Color32(40, 24, 8, 255);
-            title.enableVertexGradient = true;
-            title.colorGradient = new VertexGradient(new Color(1f, 0.93f, 0.66f), new Color(1f, 0.93f, 0.66f), new Color(0.85f, 0.58f, 0.2f), new Color(0.85f, 0.58f, 0.2f));
+            title.overflowMode = TextOverflowModes.Overflow; // a 150 pt line is taller than the box; Ellipsis hid it entirely
+            // drop shadow under the gold title
+            var shadowRt = UiSkin.Rect(rt, "Title shadow", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(6f, -128f), new Vector2(1800f, 200f));
+            UiSkin.Text(shadowRt, "CASTLE WARS", 150f, new Color(0.16f, 0.09f, 0.03f, 0.85f), TextAlignmentOptions.Center, true).overflowMode = TextOverflowModes.Overflow;
+            shadowRt.SetSiblingIndex(titleRt.GetSiblingIndex());
             var subRt = UiSkin.Rect(rt, "Subtitle", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -320f), new Vector2(1600f, 70f));
             var sub = UiSkin.Text(subRt, "THRONES OF THE ETERNAL WAR", 46f, UiSkin.Parchment, TextAlignmentOptions.Center, true);
             sub.characterSpacing = 8f;
@@ -147,7 +148,7 @@ namespace CastleWars.Client
             PasswordField = Field(adv, "Password", "", new Vector2(0f, -150f));
             PasswordField.contentType = TMP_InputField.ContentType.Password;
             UiSkin.Button(adv, "X", new Vector2(1f, 1f), new Vector2(-50f, -50f), new Vector2(70f, 70f), () => AdvancedRoot.SetActive(false), false, 30f);
-            UiSkin.Button(adv, "TEST", new Vector2(1f, 0.5f), new Vector2(-90f, 230f), new Vector2(150f, 64f), () => OnTestServer?.Invoke(), false, 26f);
+            UiSkin.Button(adv, "TEST", new Vector2(1f, 1f), new Vector2(-180f, -50f), new Vector2(150f, 64f), () => OnTestServer?.Invoke(), false, 26f);
             var sn = UiSkin.Rect(adv, "Server note", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(760f, 50f));
             ServerNote = UiSkin.Text(sn, "A free server sleeps when idle; the first call can take a minute.", 24f, UiSkin.Muted, TextAlignmentOptions.Center);
             ServerNote.richText = true;

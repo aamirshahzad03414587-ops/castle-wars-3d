@@ -301,7 +301,7 @@ namespace CastleWars.Client
                 Note("COLUMNS ON THE MARCH — raids take " + (w.marchSeconds / 60) + " minutes to reach the enemy keep", 28f, UiSkin.Gold, true);
                 foreach (var m in w.marching)
                 {
-                    var card = Card(90f, new Color(0.9f, 0.95f, 1f, 1f));
+                    var card = Card(104f, new Color(0.9f, 0.95f, 1f, 1f));
                     Label(card, m.count + " soldiers → " + m.targetName, "Arrives in " + Span(DateTimeOffset.FromUnixTimeSeconds(m.arrivesAt) - now) + " · " + string.Join(", ", m.troops.Select(t => t.count + " " + UnitName(t.unitId) + " T" + t.tier)));
                 }
             }

@@ -97,6 +97,12 @@ namespace CastleWars.Client
             // login screen first
             yield return Settle(20);
             yield return Capture("00_login");
+            // the realm switch: ONLINE opens the server panel (address, TEST, guest / sign in / register)
+            game.Hud.SetRealm("online", true);
+            yield return Settle(10);
+            yield return Capture("00b_realm_online");
+            game.Hud.SetRealm("offline", true);
+            yield return Settle(5);
 
             var realm = new OfflineRealm();
             realm.Reset();
@@ -466,7 +472,7 @@ namespace CastleWars.Client
                 yield return Settle(10);
                 game.WorldMap.ColumnsAt(0.55f);
                 var mid = Vector3.Lerp(game.WorldMap.Spot(game.WorldMap.View.you != null ? game.WorldMap.View.you.id : ""), game.WorldMap.Spot(target.id), 0.55f);
-                View(game, mid, 55f, 38f, 30f);
+                View(game, mid, 42f, 38f, 62f);
                 yield return Settle(40);
                 yield return Capture("24_state_map_march");
                 game.WorldMap.Close();
