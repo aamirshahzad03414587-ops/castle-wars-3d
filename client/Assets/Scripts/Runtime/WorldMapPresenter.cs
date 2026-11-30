@@ -24,7 +24,7 @@ namespace CastleWars.Client
         public static readonly Vector3 Origin = new Vector3(1300f, 0f, 60f);
         public const float Spacing = 3.4f;
         private const float TileScale = 5f;
-        private const int BoardRadius = 15;
+        private const int BoardRadius = 19; // t88u: a bigger board (was 15)
         private static float HexW => 2f * TileScale;
         private static float HexDz => 1.7320508f * TileScale;
 
@@ -85,8 +85,8 @@ namespace CastleWars.Client
                 _panMin = _camera.PanMin; _panMax = _camera.PanMax; _pitch = _camera.Pitch;
                 _maxDistance = _camera.MaxDistance; _minPitch = _camera.MinPitch;
                 _camera.MaxDistance = 300f; _camera.MinPitch = 26f;
-                _camera.PanMin = new Vector2(Origin.x - 170f, Origin.z - 170f);
-                _camera.PanMax = new Vector2(Origin.x + 170f, Origin.z + 170f);
+                _camera.PanMin = new Vector2(Origin.x - 210f, Origin.z - 210f);
+                _camera.PanMax = new Vector2(Origin.x + 210f, Origin.z + 210f);
                 _camera.Pitch = 48f;
             }
             IsOpen = true;
@@ -280,6 +280,7 @@ namespace CastleWars.Client
             if (sig == _signature) return;
             _signature = sig;
             if (_board != null) Destroy(_board.gameObject);
+            _biome = null;
             if (_sites != null) Destroy(_sites.gameObject);
             _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear(); _camps.Clear(); _campSpots.Clear();
             _board = new GameObject("State map board").transform;
@@ -359,7 +360,7 @@ namespace CastleWars.Client
                         continue;
                     }
                     // the Mirelands are half water: open pools between the grass, lilies on them
-                    if (land == Continents.Marsh && Noise(q, r, 9) < 0.2f && Clear(pos))
+                    if (land == Continents.Marsh && Noise(q, r, 9) < 0.3f && Clear(pos))
                     {
                         if (Noise(q, r, 5) < 0.6f) ArtLibrary.Spawn("Nature/waterlily_" + (Noise(q, r, 6) < 0.5f ? "A" : "B"), _board, pos + Vector3.down * 0.28f * TileScale, TileScale, Noise(q, r, 3) * 360f);
                         continue;
@@ -367,8 +368,11 @@ namespace CastleWars.Client
                     string kind = enemyBank ? "" : land;
                     Material ground;
                     float tile = GroundMesh.GrassTile;
-                    if (kind == Continents.Snow) ground = ArtLibrary.Tinted("LitBase", BiomeProps.Ground(land, n));
-                    else if (kind == Continents.Desert) { ground = GroundMesh.Ground("rocky_trail_diff_1k", Color.Lerp(new Color(1f, 0.86f, 0.62f), new Color(1f, 0.92f, 0.72f), n)); tile = GroundMesh.DirtTile; }
+                    // t88u: each continent has its own ground photo (Poly Haven CC0): grainy snow, wind-rippled sand, wet mud
+                    // between the Mirelands' grass, and deep green jungle grass
+                    if (kind == Continents.Snow) { ground = GroundMesh.Ground("snow_grain_512", Color.Lerp(new Color(0.94f, 0.96f, 1f), Color.white, Mathf.Round(n * 2f) / 2f)); tile = GroundMesh.DirtTile; }
+                    else if (kind == Continents.Desert) { ground = GroundMesh.Ground("sand_01_512", Color.Lerp(new Color(1f, 0.88f, 0.70f), new Color(1f, 0.95f, 0.82f), Mathf.Round(n * 2f) / 2f)); tile = GroundMesh.DirtTile; }
+                    else if (kind == Continents.Marsh && Noise(q, r, 13) < 0.45f) { ground = GroundMesh.Ground("brown_mud_02_512", new Color(0.95f, 0.92f, 0.86f)); tile = GroundMesh.DirtTile; }
                     else ground = GroundMesh.Ground("aerial_grass_rock_diff_1k", HexGrass(kind, Mathf.Round(n * 2f) / 2f));
                     // green lands get raised crags at the rim instead of the KayKit grass mountains
                     bool clear = Clear(pos);
@@ -379,6 +383,7 @@ namespace CastleWars.Client
                 }
             }
             hexes.Build(_board, "State hexes");
+            if (_biome != null && _biome.childCount > 0) StaticBatchingUtility.Combine(_biome.gameObject);
             _landHere = Continents.At(you.x, you.y);
             BiomeProps.Weather(_landHere, _board, Origin + _outward * 18f, 110f);
             MiniMap();
@@ -405,36 +410,69 @@ namespace CastleWars.Client
 
         private string _landHere = "";
 
-        /// <summary>The props on one tile: snow pines and white peaks in Frostmark, cacti, sand hills and the odd palm
-        /// in Sunscorch, reeds and drowned trees in the Mirelands, dense trees and palms in the Verdant Wilds.</summary>
+        private Transform _biome;
+
+        /// <summary>A Blender-built biome prop (tools/build_estate.py, Map_*), parented under one root that is static-batched.</summary>
+        private void Prop(string model, Vector3 pos, float yaw, float scale)
+        {
+            if (_biome == null)
+            {
+                _biome = new GameObject("Biome props").transform;
+                _biome.SetParent(_board, false);
+            }
+            var go = ArtLibrary.Spawn("Estate/" + model, _biome, pos, scale, yaw, null);
+            if (go == null) return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>
+        /// The props on one tile (t88u: fuller and more distinct). Frostmark: snow pines, snow-capped rocks, ice shards,
+        /// drifts and frozen ponds under white peaks. Sunscorch: sandstone mesas and arches, dunes, cacti, oases with palms.
+        /// Mirelands: mud pools with reeds, drowned dead trees, fishers' stilt huts. Verdant Wilds: buttress-rooted
+        /// canopy trees, ferns, palms and overgrown ruins.
+        /// </summary>
         private void Deco(string land, int q, int r, int d, Vector3 pos, float n)
         {
             float yaw = Mathf.Floor(Noise(q, r, 3) * 6f) * 60f, n2 = Noise(q, r, 4);
             var leaf = ArtLibrary.Tinted("KayKitAtlas", new Color(0.80f, 0.86f, 0.78f));
             bool rim = d >= BoardRadius - 2 && n < 0.5f;
+            float s = 0.85f + n2 * 0.35f;
             switch (land)
             {
                 case Continents.Snow:
                     if (rim) ArtLibrary.Paint(ArtLibrary.Spawn(n < 0.25f ? "Nature/mountain_A" : "Nature/mountain_B", _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.86f, 0.89f, 0.95f)));
-                    else if (n < 0.22f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.SnowPine, _board, pos + Scatter(q, r, i, 2.6f), 1.5f + n2 * 0.9f, yaw + i * 70f);
-                    else if (n < 0.27f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.70f, 0.74f, 0.80f)));
+                    else if (n < 0.26f) for (int i = 0; i < 4; i++) BiomeProps.Spawn(BiomeProps.SnowPine, _board, pos + Scatter(q, r, i, 3f), 1.5f + n2 * 0.9f, yaw + i * 70f);
+                    else if (n < 0.33f) Prop("Map_SnowRock", pos, yaw, s);
+                    else if (n < 0.38f) Prop("Map_IceShards", pos, yaw, s);
+                    else if (n < 0.45f) Prop("Map_Snowdrift", pos, yaw, s);
+                    else if (n < 0.48f) Prop("Map_FrozenPond", pos, yaw, 1f);
+                    else if (n < 0.56f) { BiomeProps.Spawn(BiomeProps.SnowPine, _board, pos + Scatter(q, r, 0, 2.5f), 1.8f, yaw); Prop("Map_Snowdrift", pos + Scatter(q, r, 1, 2f), yaw + 90f, 0.6f); }
                     break;
                 case Continents.Desert:
                     if (rim) ArtLibrary.Paint(ArtLibrary.Spawn(n < 0.25f ? "Nature/hills_A" : "Nature/hill_single_B", _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.82f, 0.64f, 0.42f)));
-                    else if (n < 0.12f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Cactus, _board, pos + Scatter(q, r, i, 2.4f), 1.1f + n2 * 0.6f, yaw + i * 90f);
-                    else if (n < 0.15f) { for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.8f), 1.3f + n2 * 0.4f, yaw + i * 120f); }
-                    else if (n < 0.21f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.78f, 0.58f, 0.40f)));
+                    else if (n < 0.12f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Cactus, _board, pos + Scatter(q, r, i, 2.8f), 1.1f + n2 * 0.6f, yaw + i * 90f);
+                    else if (n < 0.15f) { Prop("Map_Oasis", pos, yaw, 1f); for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 3.4f), 1.3f + n2 * 0.4f, yaw + i * 120f); }
+                    else if (n < 0.22f) Prop("Map_Mesa", pos, yaw, s);
+                    else if (n < 0.34f) Prop("Map_Dune", pos, yaw, s * 1.1f);
+                    else if (n < 0.37f) Prop("Map_DesertArch", pos, yaw, s);
+                    else if (n < 0.42f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.78f, 0.58f, 0.40f)));
                     break;
                 case Continents.Marsh:
-                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_medium", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.70f, 0.60f)));
-                    else if (n < 0.2f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Reeds, _board, pos + Scatter(q, r, i, 3f), 1.6f + n2, yaw + i * 50f);
-                    else if (n < 0.28f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_small", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.55f, 0.62f, 0.52f)));
-                    else if (n < 0.32f) ArtLibrary.Spawn("Nature/waterplant_A", _board, pos, TileScale, yaw);
+                    if (rim) Prop("Map_DeadTree", pos, yaw, 1.4f);
+                    else if (n < 0.2f) for (int i = 0; i < 4; i++) BiomeProps.Spawn(BiomeProps.Reeds, _board, pos + Scatter(q, r, i, 3f), 1.6f + n2, yaw + i * 50f);
+                    else if (n < 0.3f) Prop("Map_MudPool", pos, yaw, s);
+                    else if (n < 0.4f) Prop("Map_DeadTree", pos, yaw, s * 1.1f);
+                    else if (n < 0.43f) Prop("Map_StiltHut", pos, yaw, 1f);
+                    else if (n < 0.5f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_small", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.50f, 0.58f, 0.46f)));
+                    else if (n < 0.55f) ArtLibrary.Spawn("Nature/waterplant_A", _board, pos, TileScale, yaw);
                     break;
                 case Continents.Jungle:
-                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.70f, 0.92f, 0.66f)));
-                    else if (n < 0.24f) ArtLibrary.Paint(ArtLibrary.Spawn(n2 < 0.5f ? "Nature/trees_B_large" : "Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.70f, 0.92f, 0.66f)));
-                    else if (n < 0.36f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.6f), 1.4f + n2 * 0.5f, yaw + i * 140f);
+                    if (rim) Prop(n < 0.25f ? "Map_JungleTree" : "Map_JungleTree2", pos, yaw, 1.3f);
+                    else if (n < 0.22f) { Prop(n2 < 0.5f ? "Map_JungleTree" : "Map_JungleTree2", pos, yaw, s); Prop("Map_Ferns", pos + Scatter(q, r, 1, 3f), yaw + 60f, 0.8f); }
+                    else if (n < 0.32f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.6f), 1.4f + n2 * 0.5f, yaw + i * 140f);
+                    else if (n < 0.44f) Prop("Map_Ferns", pos, yaw, s);
+                    else if (n < 0.47f) Prop("Map_JungleRuin", pos, yaw, 1f);
+                    else if (n < 0.56f) ArtLibrary.Paint(ArtLibrary.Spawn(n2 < 0.5f ? "Nature/trees_B_large" : "Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.55f, 0.85f, 0.50f)));
                     break;
                 default:
                     string deco = null;
@@ -452,7 +490,7 @@ namespace CastleWars.Client
             switch (land)
             {
                 case Continents.Marsh: return Color.Lerp(new Color(0.66f, 0.76f, 0.62f), new Color(0.72f, 0.80f, 0.64f), n);
-                case Continents.Jungle: return Color.Lerp(new Color(0.74f, 1.00f, 0.66f), new Color(0.82f, 1.00f, 0.70f), n);
+                case Continents.Jungle: return Color.Lerp(new Color(0.52f, 0.86f, 0.44f), new Color(0.60f, 0.92f, 0.48f), n);
                 case "": return new Color(1.00f, 0.90f, 0.70f); // the far bank: dry heath
                 default: return Color.Lerp(new Color(0.86f, 1.00f, 0.80f), new Color(0.94f, 1.00f, 0.84f), n);
             }

@@ -1187,7 +1187,25 @@ namespace CastleWars.Client
                 game.Cam.Snap();
                 yield return Settle(60);
                 Note("continent " + id + ": keep at " + me.x + "," + me.y + " (" + Continents.At(me.x, me.y) + "), " + game.WorldMap.View.nearby.Count + " keeps and " + game.WorldMap.View.nodes.Count + " sites drawn");
+                CloseSplashes();
+                yield return Settle(3);
                 yield return Capture("21b_continent_" + id);
+                // t88u: closer, to show the continent's own ground and props
+                game.Cam.Pitch = 32f;
+                game.Cam.FocusOn(WorldMapPresenter.Origin + new Vector3(14f, 0f, 30f), 62f);
+                game.Cam.Snap();
+                yield return Settle(10);
+                CloseSplashes();
+                yield return Capture("21c_continent_" + id + "_close");
+                if (id == Continents.All[0])
+                {
+                    game.Cam.Pitch = 52f;
+                    game.Cam.FocusOn(WorldMapPresenter.Origin + new Vector3(0f, 0f, 30f), 250f);
+                    game.Cam.Snap();
+                    yield return Settle(10);
+                    CloseSplashes();
+                    yield return Capture("21d_state_board_wide");
+                }
                 game.WorldMap.Close();
                 yield return Settle(5);
                 // and back home again
