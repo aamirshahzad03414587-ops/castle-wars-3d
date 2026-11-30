@@ -16,7 +16,7 @@ out at the start.
 | Check | Command | Result |
 |---|---|---|
 | Server + sim build | `dotnet build CastleWars.sln` | succeeds, 0 warnings in product code |
-| Strict build | `dotnet build CastleWars.sln -warnaserror` | **fails**: 2 nullable warnings in test projects (`WorldTests.cs:179`, `ServerTests.cs:124`) |
+| Strict build | `dotnet build CastleWars.sln -warnaserror` | **fails**: nullable warnings become errors (CS8618 in the shared simulation, which Unity compiles without nullable annotations, plus CS8625/CS8602 in tests) |
 | Simulation tests | `dotnet test` | 83/83 passed |
 | Server integration tests (local Postgres 17) | `dotnet test` | 15/15 passed |
 | Unity EditMode tests | `unity.sh editmode -runTests` | 9/9 passed |
@@ -107,7 +107,7 @@ the criterion are missing), **broken** (exists but behaves wrongly), **absent** 
 | O-03 | Monitoring, admin, audit log, feature flags (§18) | `/health` only | no metrics/alerts/admin/flags | P2 | — | — | — | absent |
 | O-04 | Separate dev/staging/prod (§18) | Development vs Production config; one live free service | no staging | P2 | — | — | — | partial |
 | F-01 | Performance budgets measured on devices (§19) | quality presets LOW–ULTRA | never profiled on a phone | P1 | — | needs a device | — | partial |
-| F-02 | QA matrix: concurrency, load, security, visual regression (§20) | 107 automated tests (83 sim, 15 server, 9 EditMode) + screenshot set | no load/concurrency/security suite; strict build fails on test nullability | P1 | — | add race tests for A-03/A-04/X-02; fix test warnings | — | partial |
+| F-02 | QA matrix: concurrency, load, security, visual regression (§20) | 107 automated tests (83 sim, 15 server, 9 EditMode) + screenshot set | no load/concurrency/security suite; strict `-warnaserror` build fails on nullable warnings | P1 | — | add race tests for A-03/A-04/X-02; fix test warnings | — | partial |
 
 ## Counts (matrix above)
 
