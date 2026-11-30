@@ -27,7 +27,7 @@ Env vars wired by the Blueprint: `ASPNETCORE_ENVIRONMENT=Production`, `Hosting__
 
 ## Steps (each needs approval)
 
-1. Pick or create a Render account/workspace (owner signs in; free, no card for these plans).
+1. Pick or create a Render account/workspace (the owner signs in themselves).
 2. Push this repo to a GitHub repo Render can read (this is an outside push — not done yet).
 3. Render Dashboard → New → Blueprint → choose the repo → review the three free resources → Apply.
 4. When `castlewars-api` is live, open `https://<service>.onrender.com/health` (expects `"database":"ok"`).
