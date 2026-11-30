@@ -33,6 +33,7 @@ namespace CastleWars.Client
         public LoadingScreen Loading { get; private set; }
         public CastleUpgradePanel Castle { get; private set; }
         public TrainingPanel Training { get; private set; }
+        public SpeedUpPanel Speed { get; private set; }
         public ChapterPanel Chapter { get; private set; }
         public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
@@ -109,7 +110,13 @@ namespace CastleWars.Client
             Hud.OnRegister += Register;
             Hud.OnCollect += Collect;
             Hud.OnField += OpenField;
-            Hud.OnUpgrade += () => { if (SelectedKind == "RoyalCastle") Castle.Open(); else UpgradeSelected(); };
+            Hud.OnUpgrade += () =>
+            {
+                var sel = FindBuilding(_selectedId);
+                if (sel != null && sel.busy) Speed.Open("build");
+                else if (SelectedKind == "RoyalCastle") Castle.Open();
+                else UpgradeSelected();
+            };
             Hud.OnBuild += BuildSelected;
             Hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
             Hud.OnToggleDay += ToggleDay;
@@ -117,6 +124,7 @@ namespace CastleWars.Client
             Loading = LoadingScreen.Create(Hud.transform);
             Castle = CastleUpgradePanel.Create(this);
             Training = TrainingPanel.Create(this);
+            Speed = SpeedUpPanel.Create(this);
             Hud.OnTrain += () => { if (TrainingPanel.IsDrillHall(SelectedKind)) Training.Open(SelectedKind); };
             if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
@@ -665,9 +673,9 @@ namespace CastleWars.Client
                     ? "  →  " + string.Join(", ", System.Array.ConvertAll(building.nextPerHour, p => p.amount.ToString("N0") + "/h")) : "";
                 body = "<color=#8CDB73>Makes " + now + next + "</color>\n" + body;
             }
-            string button = building.busy || building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
+            string button = building.busy ? "SPEED UP" : building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
-                building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.canUpgrade || building.kind == "RoyalCastle");
+                building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.busy || building.canUpgrade || building.kind == "RoyalCastle");
             Hud.ShowTrain(TrainingPanel.IsDrillHall(building.kind) && building.level >= 1);
         }
 

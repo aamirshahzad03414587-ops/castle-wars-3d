@@ -123,7 +123,7 @@ namespace CastleWars.Client
             bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
             if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
             bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
-                && (_game.Training == null || !_game.Training.IsOpen)
+                && (_game.Training == null || !_game.Training.IsOpen) && (_game.Speed == null || !_game.Speed.IsOpen)
                 && (_game.Castle == null || !_game.Castle.IsOpen || (q != null && (q.stepId == "c1_oath" || q.stepId == "s_keep2")));
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
             if (!_card.gameObject.activeSelf) { _card.gameObject.SetActive(true); _slide = 0f; }

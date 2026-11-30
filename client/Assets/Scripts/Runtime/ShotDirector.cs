@@ -824,6 +824,34 @@ namespace CastleWars.Client
             }
             game.Deselect();
             game.Hud.SetBuildChoices(null, null, null);
+            // t87u part 2 (c): the speed-up picker on a real construction (today's login reward brings gold and two 5m build speed-ups)
+            bool claimed = false;
+            game.Api.ProgressAct(new DeskRequest { action = "claim_login" }, "shot-login", _ => claimed = true, _ => claimed = true);
+            yield return Wait(() => claimed, 6f);
+            string busyKind = null;
+            foreach (var k in new[] { "Farm", "LumberMill", "StoneQuarry" })
+            {
+                game.Refresh();
+                yield return Settle(10);
+                if (Find(game.City, k) != null || !KingGuide.FreeCell(game.City, k, out int fx, out int fy)) continue;
+                bool placed = false; game.PlaceAt(k, fx, fy, () => placed = true);
+                yield return Wait(() => placed, 6f);
+                busyKind = k; break;
+            }
+            Note("speed-up target " + (busyKind ?? "none"));
+            if (busyKind != null)
+            {
+                game.Refresh();
+                yield return Settle(10);
+                game.GoTo(busyKind);
+                yield return Real(1.5f);
+                yield return Capture("109a_hall_speed_up_button");
+                game.Speed.Open("build");
+                yield return Real(2.5f);
+                yield return Capture("109b_speedup_picker");
+                game.Speed.Close();
+                game.Deselect();
+            }
         }
 
         /// <summary>t87u tutorial: the chapter card, the lord's line, Maerith's instruction under the golden gauntlet.</summary>

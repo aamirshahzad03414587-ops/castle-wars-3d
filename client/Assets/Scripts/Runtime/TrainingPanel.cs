@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CastleWars.Simulation;
 using TMPro;
 using UnityEngine;
@@ -20,7 +21,8 @@ namespace CastleWars.Client
         private RectTransform _root, _tabs, _costs;
         private TextMeshProUGUI _head, _name, _stats, _count, _time, _block;
         private Slider _slider;
-        private Button _train;
+        private Button _train, _speed;
+        private TextMeshProUGUI _queue;
         private string _hall;
         private UnitDefinition _unit;
         private int _hallLevel;
@@ -107,6 +109,9 @@ namespace CastleWars.Client
             _block = UiSkin.Text(bl, "", 24f, UiSkin.Bad, TextAlignmentOptions.MidlineLeft);
             _train = UiSkin.Button(card, "TRAIN", new Vector2(1f, 0f), new Vector2(-200f, 90f), new Vector2(320f, 110f), Train, true, 40f);
             _train.name = "TrainConfirm";
+            _speed = UiSkin.Button(card, "SPEED UP", new Vector2(1f, 0f), new Vector2(-560f, 90f), new Vector2(260f, 90f), () => _game.Speed.Open("train"), false, 30f);
+            _speed.name = "TrainSpeedUp";
+            _queue = UiSkin.Text(UiSkin.Rect(card, "Queue", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(790f, -680f), new Vector2(-830f, 40f)), "", 24f, UiSkin.Muted, TextAlignmentOptions.TopLeft);
             _root.gameObject.SetActive(false);
         }
 
@@ -147,6 +152,7 @@ namespace CastleWars.Client
             _head.text = BuildingCatalog.Get((BuildingId)Enum.Parse(typeof(BuildingId), hallKind)).Name.ToUpperInvariant() + "  <color=#E8DCC0>Lv " + _hallLevel + "</color>";
             EnsureStage();
             _stage.gameObject.SetActive(true);
+            _game.Field?.Refresh();
             if (first != null) Pick(first);
         }
 
@@ -256,6 +262,14 @@ namespace CastleWars.Client
             if (!IsOpen) return;
             if (_game.City == null || _game.SelectedKind != _hall) { Close(); return; }
             if (_turn != null) _turn.Rotate(0f, 14f * Time.unscaledDeltaTime, 0f, Space.Self);
+            int running = 0; string first = "";
+            var data = _game.Field?.Data;
+            if (data?.training != null)
+                foreach (var o in data.training)
+                    if (o.hall == _hall && DateTime.TryParse(o.finishesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) && at.ToUniversalTime() > _game.ServerNow)
+                    { running++; if (first == "" ) first = o.count + " " + (UnitCatalog.TryGet(o.unitId, out var u) ? u.Name : o.unitId); }
+            _speed.gameObject.SetActive(running > 0);
+            _queue.text = running > 0 ? "In drill: " + first + (running > 1 ? " and " + (running - 1) + " more" : "") : "";
         }
 
         // ---------------- the stage ----------------
