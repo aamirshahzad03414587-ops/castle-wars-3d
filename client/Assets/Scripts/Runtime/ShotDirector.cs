@@ -1079,6 +1079,20 @@ namespace CastleWars.Client
             yield return Real(1.5f);
             game.Hud.CityRoot.SetActive(false);
             yield return Capture("151_city_overview_river");
+            // t92u: layout checks from straight above and at an angle, clouds out of the way
+            var clouds = GameObject.Find("Clouds");
+            if (clouds != null) clouds.SetActive(false);
+            game.Cam.MaxPitch = 89f;
+            View(game, new Vector3(CityTerrain.Center.x, 0f, CityTerrain.Center.z - 8f), 105f, 0f, 89f);
+            yield return Real(1.2f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("157_city_topdown");
+            View(game, new Vector3(CityTerrain.Center.x, 0f, CityTerrain.Center.z - 4f), 75f, 35f, 38f);
+            yield return Real(1.2f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("158_city_angled");
+            game.Cam.MaxPitch = 78f;
+            if (clouds != null) clouds.SetActive(true);
             View(game, keep0 + new Vector3(-12f, 0f, -10f), 26f, 25f, 34f);
             yield return Real(1.5f);
             game.Hud.CityRoot.SetActive(false);

@@ -34,17 +34,38 @@ namespace CastleWars.Client
             return pool;
         }
 
-        public void Retarget(IList<Vector3> doors)
+        public void Retarget(IList<Vector3> doors) => Retarget(doors, null);
+
+        /// <summary>
+        /// t92u: villagers walk the streets. With footprints, each walker loops between two halls along their side streets,
+        /// the high or cross street and the lane round the keep plaza, all square to the grid; never across a plot.
+        /// </summary>
+        public void Retarget(IList<Vector3> doors, IList<RectInt> halls)
         {
             if (doors == null || doors.Count == 0) doors = new List<Vector3> { CityTerrain.Center };
             for (int i = 0; i < _walkers.Count; i++)
             {
                 var path = new List<Vector3>();
-                int stops = Mathf.Min(4, Mathf.Max(2, doors.Count));
-                for (int p = 0; p < stops; p++)
+                if (halls != null && halls.Count >= 2)
                 {
-                    var d = doors[(i * 3 + p * 5) % doors.Count];
-                    path.Add(d + new Vector3(((i * 13) % 7 - 3) * 0.35f, 0f, -2.4f + ((i * 5) % 3) * 0.3f));
+                    var a = halls[(i * 3) % halls.Count];
+                    var b = halls[(i * 3 + 5 + i % 3) % halls.Count];
+                    if (a.Equals(b)) b = halls[(i * 3 + 1) % halls.Count];
+                    var go = StreetRoutes.Route(a, b);
+                    var back = StreetRoutes.Route(b, a);
+                    path.AddRange(go);
+                    for (int k = 1; k < back.Count - 1; k++) path.Add(back[k]);
+                    var offset = new Vector3(((i * 13) % 5 - 2) * 0.35f, 0f, ((i * 7) % 5 - 2) * 0.35f);
+                    for (int k = 0; k < path.Count; k++) path[k] += offset;
+                }
+                else
+                {
+                    int stops = Mathf.Min(4, Mathf.Max(2, doors.Count));
+                    for (int p = 0; p < stops; p++)
+                    {
+                        var d = doors[(i * 3 + p * 5) % doors.Count];
+                        path.Add(d + new Vector3(((i * 13) % 7 - 3) * 0.35f, 0f, -2.4f + ((i * 5) % 3) * 0.3f));
+                    }
                 }
                 _walkers[i].gameObject.SetActive(true);
                 _walkers[i].SetPath(path.ToArray(), i * 0.37f);
@@ -227,6 +248,72 @@ namespace CastleWars.Client
             int mem = SystemInfo.systemMemorySize;
             if (mem < 3500 || SystemInfo.graphicsMemorySize < 1024) return GraphicsPreset.Low;
             return mem >= 7000 ? GraphicsPreset.High : GraphicsPreset.Medium;
+        }
+    }
+
+    /// <summary>t92u: orthogonal walking routes on the city streets (see BuildingVisuals.YawFor / DoorCell).</summary>
+    public static class StreetRoutes
+    {
+        private static int RingMin => CastleWars.Simulation.CityGrid.CastleX - 1;
+        private static int RingMax => CastleWars.Simulation.CityGrid.CastleX + 4;
+
+        private static Vector3 W(int x, int y) => CityTerrain.CellCenter(x, y, 1, 1);
+
+        private static Vector2Int Junction(RectInt f, Vector2Int door)
+        {
+            float yaw = BuildingVisuals.YawFor("", f.x, f.y, f.width, f.height);
+            return yaw == 90f || yaw == 270f ? new Vector2Int(BuildingVisuals.StreetX, door.y) : new Vector2Int(door.x, BuildingVisuals.StreetY);
+        }
+
+        private static Vector2Int RingEntry(Vector2Int j)
+        {
+            int lo = RingMin, hi = RingMax;
+            if (j.x == BuildingVisuals.StreetX && (j.y <= lo || j.y >= hi)) return new Vector2Int(j.x, j.y <= lo ? lo : hi);
+            if (j.y == BuildingVisuals.StreetY && (j.x <= lo || j.x >= hi)) return new Vector2Int(j.x <= lo ? lo : hi, j.y);
+            return new Vector2Int(Mathf.Clamp(j.x, lo, hi), j.y <= BuildingVisuals.StreetY ? lo : hi);
+        }
+
+        // position along the ring perimeter, counter-clockwise from the south-west corner
+        private static float Along(Vector2Int p)
+        {
+            int lo = RingMin, hi = RingMax, s = hi - lo;
+            if (p.y == lo) return p.x - lo;
+            if (p.x == hi) return s + (p.y - lo);
+            if (p.y == hi) return 2 * s + (hi - p.x);
+            return 3 * s + (hi - p.y);
+        }
+
+        public static List<Vector3> Route(RectInt a, RectInt b)
+        {
+            var pts = new List<Vector2Int>();
+            var da = BuildingVisuals.DoorCell("", a.x, a.y, a.width, a.height);
+            var db = BuildingVisuals.DoorCell("", b.x, b.y, b.width, b.height);
+            var ja = Junction(a, da); var jb = Junction(b, db);
+            var ra = RingEntry(ja); var rb = RingEntry(jb);
+            pts.Add(da); pts.Add(ja); pts.Add(ra);
+            int lo = RingMin, hi = RingMax, side = hi - lo;
+            float s0 = Along(ra), s1 = Along(rb), per = 4 * side;
+            float fwd = Mathf.Repeat(s1 - s0, per);
+            bool ccw = fwd <= per - fwd;
+            var corners = new[] { new Vector2Int(lo, lo), new Vector2Int(hi, lo), new Vector2Int(hi, hi), new Vector2Int(lo, hi) };
+            float[] at = { 0, side, 2 * side, 3 * side };
+            float dist = ccw ? fwd : per - fwd;
+            var passed = new List<(float, Vector2Int)>();
+            for (int c = 0; c < 4; c++)
+            {
+                float d = ccw ? Mathf.Repeat(at[c] - s0, per) : Mathf.Repeat(s0 - at[c], per);
+                if (d > 0.01f && d < dist - 0.01f) passed.Add((d, corners[c]));
+            }
+            passed.Sort((x, y) => x.Item1.CompareTo(y.Item1));
+            foreach (var p in passed) pts.Add(p.Item2);
+            pts.Add(rb); pts.Add(jb); pts.Add(db);
+            var world = new List<Vector3>();
+            foreach (var p in pts)
+            {
+                var w = W(p.x, p.y);
+                if (world.Count == 0 || (world[world.Count - 1] - w).sqrMagnitude > 0.01f) world.Add(w);
+            }
+            return world;
         }
     }
 }
