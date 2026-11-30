@@ -3,6 +3,7 @@ using System.Collections;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
+using CastleWars.Simulation;
 
 namespace CastleWars.Client
 {
@@ -181,7 +182,7 @@ namespace CastleWars.Client
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             canvasGo.AddComponent<GraphicRaycaster>();
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var panel = new GameObject("Panel");
             panel.transform.SetParent(canvasGo.transform, false);
             var rect = panel.AddComponent<RectTransform>();

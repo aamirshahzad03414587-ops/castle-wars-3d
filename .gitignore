@@ -18,8 +18,6 @@ client/MemoryCaptures/
 client/*.csproj
 client/*.sln
 client/.vs/
-client/Assets/Settings/*.asset
-client/Assets/Settings/*.meta
 
 # Unity generates these on first open. The committed scene references GameBootstrap by guid.
 client/Assets/**/*.csproj

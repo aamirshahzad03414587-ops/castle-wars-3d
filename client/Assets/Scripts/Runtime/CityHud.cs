@@ -47,8 +47,8 @@ namespace CastleWars.Client
             scaler.matchWidthOrHeight = 0.5f;
             root.AddComponent<GraphicRaycaster>();
 
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font == null) font = UnityEngine.Resources.GetBuiltinResource<Font>("Arial.ttf");
 
             hud.LoginRoot = Panel(root.transform, new Vector2(0.5f, 0.5f), new Vector2(560f, 640f), new Color(0.10f, 0.08f, 0.06f, 0.94f));
             var login = hud.LoginRoot.GetComponent<RectTransform>();
@@ -141,7 +141,7 @@ namespace CastleWars.Client
         {
             for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
             if (options == null) return;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             int shown = 0;
             for (int i = 0; i < options.Length && shown < 6; i++)
             {

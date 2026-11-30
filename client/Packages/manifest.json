@@ -1,11 +1,14 @@
 {
   "dependencies": {
-    "com.dailytrend.castlewars.simulation": "file:../shared/CastleWars.Simulation",
-    "com.unity.addressables": "2.2.2",
-    "com.unity.inputsystem": "1.11.2",
-    "com.unity.render-pipelines.universal": "17.0.3",
-    "com.unity.test-framework": "1.4.5",
+    "com.dailytrend.castlewars.simulation": "file:../../shared/CastleWars.Simulation",
+    "com.unity.addressables": "2.10.3",
+    "com.unity.inputsystem": "1.20.1",
+    "com.unity.render-pipelines.universal": "17.3.0",
+    "com.unity.sdk.linux-x86_64": "1.1.1",
+    "com.unity.test-framework": "1.6.0",
+    "com.unity.toolchain.linux-x86_64-linux": "1.1.1",
     "com.unity.ugui": "2.0.0",
+    "com.unity.modules.adaptiveperformance": "1.0.0",
     "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
@@ -13,6 +16,7 @@
     "com.unity.modules.physics": "1.0.0",
     "com.unity.modules.ui": "1.0.0",
     "com.unity.modules.uielements": "1.0.0",
-    "com.unity.modules.unitywebrequest": "1.0.0"
+    "com.unity.modules.unitywebrequest": "1.0.0",
+    "com.unity.modules.vectorgraphics": "1.0.0"
   }
 }
