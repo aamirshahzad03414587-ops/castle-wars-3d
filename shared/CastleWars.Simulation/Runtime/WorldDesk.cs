@@ -1,0 +1,671 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace CastleWars.Simulation
+{
+    public sealed class WorldResult
+    {
+        public bool Ok;
+        public string Code = "";
+        public string Message = "";
+        public static WorldResult Done(string message = "") => new WorldResult { Ok = true, Message = message };
+        public static WorldResult Fail(string code, string message) => new WorldResult { Ok = false, Code = code, Message = message };
+    }
+
+    /// <summary>
+    /// The one place alliances, the state map, reinforcements and the weekly cross-state war are decided.
+    /// The ASP.NET server (a jsonb row per state) and the offline realm (the phone save, with bot castles and
+    /// bot alliances) call the same methods with the same WorldData and persist what comes back.
+    /// </summary>
+    public static class WorldDesk
+    {
+        public const int AllianceGold = 1000;
+        public const int AllianceMembers = 50;
+        public const int HelpMax = 10;
+        public const int HelpSeconds = 120;
+        public const int ChatKeep = 60;
+        public const int ShieldSeconds = 3600;
+        public const long BotStepSeconds = 600;
+        public const int MapSize = 210;
+
+        // ---------------- generation ----------------
+
+        private static readonly string[] Given = { "Aldous", "Bertram", "Cedric", "Duncan", "Edwin", "Fulke", "Godfrey", "Hamon", "Ivo", "Jocelyn", "Lambert", "Matilda", "Nigel", "Osric", "Piers", "Ranulf", "Sibyl", "Thurstan", "Ulric", "Walter", "Yvain", "Agnes", "Beatrix", "Isolde" };
+        private static readonly string[] Houses = { "Ashford", "Blackmere", "Coldbrook", "Dunmoor", "Elmstead", "Fallowmere", "Greyhallow", "Harrowgate", "Ironwood", "Kettleby", "Longmarch", "Mirefield", "Northhold", "Oakhurst", "Redfern", "Stonebridge", "Thornbury", "Underhill", "Wyndham", "Yarrow" };
+        private static readonly string[] AllianceNames = { "Iron Covenant", "Order of the Lantern", "Ravens of Ash", "Oath of the River", "Stonewatch", "Wolves of the March", "Golden Spurs", "Thorn Brotherhood", "Hearth Guard", "Crown of Embers" };
+        private static readonly string[] AllianceTags = { "IRON", "LANT", "RAVN", "OATH", "STON", "WOLF", "GOLD", "THRN", "HRTH", "EMBR" };
+        private static readonly string[] Mottos = { "Hold the gate.", "No keep stands alone.", "Steel before gold.", "We rebuild what was burned.", "Watch the border.", "The river remembers." };
+        private static readonly string[] BotChat =
+        {
+            "Morning, lords. Quarry is full again.", "Who needs help on a build? Post it.", "Border scouts saw banners near the river.",
+            "Remember: the war window opens Friday 18:00 UTC.", "Sent spears to the new keep in the east.", "Spearmen first if they ride at us.",
+            "Archery range finally level ten.", "Heal before the war, beds fill fast.", "Thanks for the helps!", "Anyone trading iron for wood?",
+            "Their cavalry keep hitting our archers. Bring pikes.", "Keep your troops home when you sleep."
+        };
+
+        /// <summary>A state filled with bot lords and bot alliances, for the offline realm and for a border state with no players yet.</summary>
+        public static WorldData Generate(string stateId, string stateName, int sequence, int bots, int seed, DateTimeOffset now, bool border)
+        {
+            var w = new WorldData { stateId = stateId, stateName = stateName, sequence = sequence, border = border, lastBotTick = now.ToUnixTimeSeconds() };
+            int allianceCount = Math.Min(AllianceNames.Length, Math.Max(2, bots / 60));
+            for (int a = 0; a < allianceCount; a++)
+            {
+                int pick = (a + (int)(Rng.Unit(seed, 900) * AllianceNames.Length)) % AllianceNames.Length;
+                w.alliances.Add(new Alliance
+                {
+                    id = stateId + "-a" + a, name = AllianceNames[pick], tag = AllianceTags[pick], motto = Mottos[(pick + a) % Mottos.Length],
+                    bot = true, createdAt = now.ToUnixTimeSeconds() - 86400L * (30 + a)
+                });
+            }
+            for (int i = 0; i < bots; i++)
+            {
+                double u = Rng.Unit(seed, i * 7 + 1);
+                int keep = 1 + (int)(Math.Pow(Rng.Unit(seed, i * 7 + 2), 1.6) * 24);
+                var pos = Position(i);
+                var c = new WorldCastle
+                {
+                    id = stateId + "-bot-" + i.ToString("0000", CultureInfo.InvariantCulture),
+                    lord = Given[(int)(u * Given.Length) % Given.Length] + " of " + Houses[(int)(Rng.Unit(seed, i * 7 + 3) * Houses.Length) % Houses.Length],
+                    x = pos.x, y = pos.y, keepLevel = keep, bot = true
+                };
+                c.name = "Keep of " + c.lord.Substring(c.lord.IndexOf(" of ", StringComparison.Ordinal) + 4);
+                c.defense = BotDefense(keep, seed + i);
+                c.power = Power(c.defense, keep);
+                if (Rng.Unit(seed, i * 7 + 4) < 0.62)
+                {
+                    var al = w.alliances[(int)(Rng.Unit(seed, i * 7 + 5) * allianceCount) % allianceCount];
+                    if (al.members.Count < AllianceMembers - 10) { al.members.Add(c.id); c.allianceId = al.id; if (string.IsNullOrEmpty(al.leaderId)) al.leaderId = c.id; }
+                }
+                w.castles.Add(c);
+            }
+            foreach (var al in w.alliances)
+            {
+                for (int k = 0; k < 3 && al.members.Count > 0; k++)
+                {
+                    var who = w.Castle(al.members[(int)(Rng.Unit(seed, 950 + k) * al.members.Count) % al.members.Count]);
+                    al.chat.Add(new ChatLine { at = now.ToUnixTimeSeconds() - 3600 * (3 - k), fromId = who.id, fromName = who.lord, text = BotChat[(int)(Rng.Unit(seed, 960 + k + al.members.Count) * BotChat.Length) % BotChat.Length] });
+                }
+            }
+            w.seq = bots;
+            return w;
+        }
+
+        /// <summary>A sunflower spiral: castle n sits further out than castle n-1, so a full state of 1,000 fills a round realm.</summary>
+        public static (int x, int y) Position(int index)
+        {
+            double r = 3.2 * Math.Sqrt(index + 1.5);
+            double a = index * 2.399963229728653;
+            int x = (int)Math.Round(MapSize / 2.0 + r * Math.Cos(a));
+            int y = (int)Math.Round(MapSize / 2.0 + r * Math.Sin(a));
+            return (Math.Max(0, Math.Min(MapSize - 1, x)), Math.Max(0, Math.Min(MapSize - 1, y)));
+        }
+
+        public static List<UnitCount> BotDefense(int keepLevel, int seed)
+        {
+            int tier = Math.Max(1, Math.Min(6, 1 + keepLevel / 5));
+            int total = 12 + keepLevel * 9 + (int)(Rng.Unit(seed, 3) * keepLevel * 4);
+            var ids = new[] { "swordsman", "spearman", "archer", "cavalry" };
+            var list = new List<UnitCount>();
+            double[] w = { 0.3 + Rng.Unit(seed, 4) * 0.2, 0.25 + Rng.Unit(seed, 5) * 0.2, 0.2 + Rng.Unit(seed, 6) * 0.2, 0.1 + Rng.Unit(seed, 7) * 0.15 };
+            double sum = w[0] + w[1] + w[2] + w[3];
+            for (int i = 0; i < 4; i++)
+            {
+                int n = (int)Math.Round(total * w[i] / sum);
+                if (n > 0) list.Add(new UnitCount { unitId = ids[i], tier = tier, count = n });
+            }
+            return list;
+        }
+
+        public static int Power(List<UnitCount> troops, int keepLevel)
+        {
+            int p = keepLevel * 150;
+            if (troops != null) foreach (var t in troops) p += t.count * (6 + t.tier * 6);
+            return p;
+        }
+
+        /// <summary>States are paired for the weekend war: 1 with 2, 3 with 4, and so on.</summary>
+        public static int WarPartner(int sequence) => sequence % 2 == 1 ? sequence + 1 : Math.Max(1, sequence - 1);
+
+        // ---------------- visit ----------------
+
+        /// <summary>
+        /// Every visit: place or refresh the lord's castle, run the bot lords for the time that passed,
+        /// roll the war week, and hand the lord what is owed (helps on its timers, soldiers sent home).
+        /// </summary>
+        public static WorldEffects Sync(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now)
+        {
+            w.Normalise();
+            enemy?.Normalise();
+            var fx = new WorldEffects();
+            long t = now.ToUnixTimeSeconds();
+            var me = w.Castle(actor.Id);
+            if (me == null)
+            {
+                var pos = Position(w.castles.Count);
+                me = new WorldCastle { id = actor.Id, x = pos.x, y = pos.y };
+                w.castles.Add(me);
+            }
+            me.lord = actor.Name;
+            me.name = "Keep of " + actor.Name;
+            me.keepLevel = Math.Max(1, actor.KeepLevel);
+            me.defense = Copy(actor.Home);
+            me.power = actor.Power > 0 ? actor.Power : Power(actor.Home, me.keepLevel);
+            me.lastSeen = t;
+            me.bot = false;
+
+            // soldiers this lord sent that their host has dismissed come home now
+            for (int i = w.reinforcements.Count - 1; i >= 0; i--)
+            {
+                var r = w.reinforcements[i];
+                if (r.fromId == actor.Id && r.returning) { fx.TroopsBack.Add(new UnitCount { unitId = r.unitId, tier = r.tier, count = r.count }); w.reinforcements.RemoveAt(i); }
+            }
+            // allied soldiers this lord has dismissed from the keep go home to their sender
+            foreach (var r in w.reinforcements)
+                if (r.toId == actor.Id && !r.returning && !actor.GarrisonFrom.Contains(r.fromId)) r.returning = true;
+            for (int i = w.reinforcements.Count - 1; i >= 0; i--)
+            {
+                var r = w.reinforcements[i];
+                var from = w.Castle(r.fromId);
+                if (r.returning && from != null && from.bot) { Merge(from.defense, r.unitId, r.tier, r.count); w.reinforcements.RemoveAt(i); }
+            }
+
+            fx.Merge(BotTick(w, enemy, actor, now));
+            // helps owed on this lord's timers; a request whose timer is gone closes
+            var al = w.AllianceById(me.allianceId);
+            if (al != null)
+            {
+                for (int i = al.help.Count - 1; i >= 0; i--)
+                {
+                    var h = al.help[i];
+                    if (h.fromId != actor.Id) continue;
+                    bool live = h.kind == "build" ? actor.Building : h.kind == "research" ? actor.Researching : false;
+                    int owed = h.helpers.Count * h.secondsEach - h.claimedSeconds;
+                    if (live && owed > 0)
+                    {
+                        if (h.kind == "build") fx.BuildSecondsSaved += owed; else fx.ResearchSecondsSaved += owed;
+                        h.claimedSeconds += owed;
+                    }
+                    if (!live || h.helpers.Count >= h.max) al.help.RemoveAt(i);
+                }
+            }
+
+            RollWar(w, enemy, now);
+            return fx;
+        }
+
+        private static void RollWar(WorldData w, WorldData enemy, DateTimeOffset now)
+        {
+            var window = WarWindow.Evaluate(now);
+            if (w.war.key != window.Key)
+            {
+                if (!string.IsNullOrEmpty(w.war.key) && (w.war.ourScore > 0 || w.war.theirScore > 0))
+                    w.war.lastResult = (w.war.ourScore >= w.war.theirScore ? "Won" : "Lost") + " the last war against " + w.war.enemyStateName + ", " + w.war.ourScore + " to " + w.war.theirScore + ".";
+                w.war.key = window.Key; w.war.ourScore = 0; w.war.theirScore = 0; w.war.log.Clear();
+            }
+            if (enemy != null) { w.war.enemyStateId = enemy.stateId; w.war.enemyStateName = enemy.stateName; }
+        }
+
+        /// <summary>Bot lords act in fixed ten-minute steps, seeded by the state and the step, so a replay gives the same world.</summary>
+        private static WorldEffects BotTick(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now)
+        {
+            var fx = new WorldEffects();
+            long t = now.ToUnixTimeSeconds();
+            if (w.lastBotTick <= 0) w.lastBotTick = t;
+            long steps = (t - w.lastBotTick) / BotStepSeconds;
+            if (steps <= 0) return fx;
+            if (steps > 144) { w.lastBotTick = t - 144 * BotStepSeconds; steps = 144; }
+            var me = w.Castle(actor.Id);
+            for (long s = 0; s < steps; s++)
+            {
+                w.lastBotTick += BotStepSeconds;
+                long at = w.lastBotTick;
+                int seed = unchecked((int)Rng.HashString(w.stateId + ":" + at));
+                foreach (var al in w.alliances)
+                {
+                    var bots = new List<WorldCastle>();
+                    foreach (var id in al.members) { var c = w.Castle(id); if (c != null && c.bot) bots.Add(c); }
+                    if (bots.Count == 0) continue;
+                    int aSeed = seed ^ (int)Rng.HashString(al.id);
+                    if (Rng.Unit(aSeed, 1) < 0.18)
+                    {
+                        var who = bots[(int)(Rng.Unit(aSeed, 2) * bots.Count) % bots.Count];
+                        Say(al, who.id, who.lord, BotChat[(int)(Rng.Unit(aSeed, 3) * BotChat.Length) % BotChat.Length], at);
+                    }
+                    // bot allies answer help calls, one or two per step
+                    foreach (var h in al.help)
+                    {
+                        int answers = 1 + (int)(Rng.Unit(aSeed, 4) * 2);
+                        for (int k = 0; k < bots.Count && answers > 0 && h.helpers.Count < h.max; k++)
+                        {
+                            var b = bots[(k + (int)(Rng.Unit(aSeed, 5) * bots.Count)) % bots.Count];
+                            if (b.id == h.fromId || h.helpers.Contains(b.id)) continue;
+                            h.helpers.Add(b.id); answers--;
+                        }
+                    }
+                    // now and then a bot ally garrisons a player's keep
+                    if (me != null && al.id == me.allianceId && Rng.Unit(aSeed, 6) < 0.08)
+                    {
+                        int housed = 0;
+                        foreach (var r in w.reinforcements) if (r.toId == me.id) housed += r.count;
+                        int room = Reinforcements.Cap(me.keepLevel) - housed;
+                        var b = bots[(int)(Rng.Unit(aSeed, 7) * bots.Count) % bots.Count];
+                        int n = Math.Min(room, 6 + (int)(Rng.Unit(aSeed, 8) * 14));
+                        bool already = false;
+                        foreach (var r in w.reinforcements) if (r.toId == me.id && r.fromId == b.id) already = true;
+                        if (n > 0 && !already)
+                        {
+                            string unit = new[] { "spearman", "swordsman", "archer" }[(int)(Rng.Unit(aSeed, 9) * 3) % 3];
+                            int tier = Math.Max(1, Math.Min(6, 1 + b.keepLevel / 6));
+                            var sent = new List<UnitCount> { new UnitCount { unitId = unit, tier = tier, count = n } };
+                            w.reinforcements.Add(new Reinforcement { id = w.NextId("rf"), fromId = b.id, fromName = b.lord, toId = me.id, toName = me.lord, unitId = unit, tier = tier, count = n, at = at });
+                            fx.Garrison.Add(new GarrisonChange { TargetId = me.id, FromId = b.id, FromName = b.lord, Troops = sent });
+                            Say(al, b.id, b.lord, "Sent " + n + " " + unit + "s to hold your walls, " + me.lord + ".", at);
+                        }
+                    }
+                }
+                // bot castles fight the weekend war on both sides
+                var window = WarWindow.Evaluate(DateTimeOffset.FromUnixTimeSeconds(at));
+                if (window.Open && enemy != null && w.war.key == window.Key)
+                {
+                    bool oursFight = HasBots(w), theirsFight = HasBots(enemy);
+                    if (oursFight && Rng.Unit(seed, 20) < 0.5)
+                    {
+                        int pts = 20 + (int)(Rng.Unit(seed, 21) * 90);
+                        w.war.ourScore += pts;
+                        if (Rng.Unit(seed, 22) < 0.4) Log(w.war, at, RandomBot(w, seed, 23) + " burned a keep in " + enemy.stateName + ".", pts, true);
+                    }
+                    if (theirsFight && Rng.Unit(seed, 24) < 0.5)
+                    {
+                        int pts = 20 + (int)(Rng.Unit(seed, 25) * 90);
+                        w.war.theirScore += pts;
+                        if (Rng.Unit(seed, 26) < 0.4) Log(w.war, at, RandomBot(enemy, seed, 27) + " of " + enemy.stateName + " raided our border.", pts, false);
+                    }
+                }
+            }
+            return fx;
+        }
+
+        private static bool HasBots(WorldData w)
+        {
+            foreach (var c in w.castles) if (c.bot) return true;
+            return false;
+        }
+
+        private static string RandomBot(WorldData w, int seed, int index)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                var c = w.castles[(int)(Rng.Unit(seed, index + k) * w.castles.Count) % w.castles.Count];
+                if (c.bot) return c.lord;
+            }
+            return "A border lord";
+        }
+
+        // ---------------- actions ----------------
+
+        public static WorldEffects Apply(WorldData w, WorldData enemy, WorldActor actor, WorldRequest req, CityState city, DateTimeOffset now, int seed, out WorldResult result)
+        {
+            var fx = Sync(w, enemy, actor, now);
+            var me = w.Castle(actor.Id);
+            string action = req?.action ?? "";
+            long t = now.ToUnixTimeSeconds();
+            var al = w.AllianceById(me.allianceId);
+            switch (action)
+            {
+                case "create_alliance":
+                {
+                    if (al != null) { result = WorldResult.Fail("in_alliance", "Leave your alliance first."); break; }
+                    string name = Clean(req.name, 24), tag = Clean(req.tag, 4).ToUpperInvariant().Replace(" ", "");
+                    if (name.Length < 3) { result = WorldResult.Fail("bad_name", "An alliance name needs 3 to 24 letters."); break; }
+                    if (tag.Length < 2) { result = WorldResult.Fail("bad_tag", "A tag needs 2 to 4 letters."); break; }
+                    bool taken = false;
+                    foreach (var a in w.alliances) if (string.Equals(a.tag, tag, StringComparison.OrdinalIgnoreCase) || string.Equals(a.name, name, StringComparison.OrdinalIgnoreCase)) taken = true;
+                    if (taken) { result = WorldResult.Fail("taken", "That name or tag is already flown in this state."); break; }
+                    var cost = ResourceBag.Of((ResourceId.Gold, AllianceGold));
+                    if (city != null && !city.Resources.CanAfford(cost)) { result = WorldResult.Fail(RuleCodes.CannotAfford, "Founding an alliance costs " + AllianceGold + " gold."); break; }
+                    var made = new Alliance { id = w.NextId(w.stateId + "-a"), name = name, tag = tag, motto = "Founded by " + actor.Name + ".", leaderId = actor.Id, createdAt = t };
+                    made.members.Add(actor.Id);
+                    w.alliances.Add(made);
+                    me.allianceId = made.id;
+                    Say(made, "", "", actor.Name + " founded " + name + " [" + tag + "].", t, true);
+                    fx.Spent = fx.Spent.Add(cost);
+                    result = WorldResult.Done(name + " [" + tag + "] is founded.");
+                    break;
+                }
+                case "join_alliance":
+                {
+                    if (al != null) { result = WorldResult.Fail("in_alliance", "Leave your alliance first."); break; }
+                    var target = w.AllianceById(req.allianceId);
+                    if (target == null) { result = WorldResult.Fail(RuleCodes.NotFound, "No such alliance in this state."); break; }
+                    if (target.members.Count >= AllianceMembers) { result = WorldResult.Fail("full", "That alliance has " + AllianceMembers + " members already."); break; }
+                    target.members.Add(actor.Id);
+                    me.allianceId = target.id;
+                    Say(target, "", "", actor.Name + " joined the alliance.", t, true);
+                    result = WorldResult.Done("You ride under the banner of " + target.name + ".");
+                    break;
+                }
+                case "leave_alliance":
+                {
+                    if (al == null) { result = WorldResult.Fail("no_alliance", "You are not in an alliance."); break; }
+                    al.members.Remove(actor.Id);
+                    me.allianceId = "";
+                    al.help.RemoveAll(h => h.fromId == actor.Id);
+                    Say(al, "", "", actor.Name + " left the alliance.", t, true);
+                    if (al.leaderId == actor.Id) al.leaderId = al.members.Count > 0 ? al.members[0] : "";
+                    if (al.members.Count == 0 && !al.bot) w.alliances.Remove(al);
+                    // soldiers lent inside the alliance come home
+                    foreach (var r in w.reinforcements) if (r.fromId == actor.Id || r.toId == actor.Id) r.returning = true;
+                    result = WorldResult.Done("You left " + al.name + ". Lent soldiers are marching home.");
+                    break;
+                }
+                case "chat":
+                {
+                    if (al == null) { result = WorldResult.Fail("no_alliance", "Join an alliance to use its chat."); break; }
+                    string text = Clean(req.text, 200);
+                    if (text.Length == 0) { result = WorldResult.Fail("bad_request", "Write something first."); break; }
+                    Say(al, actor.Id, actor.Name, text, t);
+                    result = WorldResult.Done();
+                    break;
+                }
+                case "request_help":
+                {
+                    if (al == null) { result = WorldResult.Fail("no_alliance", "Join an alliance to ask for help."); break; }
+                    string kind = req.kind == "research" ? "research" : "build";
+                    bool live = kind == "build" ? actor.Building : actor.Researching;
+                    if (!live) { result = WorldResult.Fail("nothing_running", kind == "build" ? "Nothing is being built." : "Nothing is being studied."); break; }
+                    bool open = false;
+                    foreach (var h in al.help) if (h.fromId == actor.Id && h.kind == kind) open = true;
+                    if (open) { result = WorldResult.Fail("already_asked", "Your call for help is already posted."); break; }
+                    al.help.Add(new HelpRequest { id = w.NextId("help"), fromId = actor.Id, fromName = actor.Name, kind = kind, label = kind == "build" ? actor.BuildingLabel : actor.ResearchLabel, max = HelpMax, secondsEach = HelpSeconds, createdAt = t });
+                    result = WorldResult.Done("Your allies can now help. Each help takes " + HelpSeconds / 60 + " minutes off the timer.");
+                    break;
+                }
+                case "help":
+                case "help_all":
+                {
+                    if (al == null) { result = WorldResult.Fail("no_alliance", "Join an alliance to help."); break; }
+                    int n = 0;
+                    foreach (var h in al.help)
+                    {
+                        if (action == "help" && h.id != req.requestId) continue;
+                        if (h.fromId == actor.Id || h.helpers.Contains(actor.Id) || h.helpers.Count >= h.max) continue;
+                        h.helpers.Add(actor.Id); n++;
+                    }
+                    result = n > 0 ? WorldResult.Done("You helped " + n + " ally timer" + (n > 1 ? "s" : "") + ".") : WorldResult.Fail("nothing_to_help", "Nothing to help right now.");
+                    break;
+                }
+                case "reinforce":
+                {
+                    if (al == null) { result = WorldResult.Fail("no_alliance", "Only allies can be reinforced."); break; }
+                    var target = w.Castle(req.targetId);
+                    if (target == null || target.allianceId != al.id || target.id == actor.Id) { result = WorldResult.Fail("not_ally", "Pick an ally's keep."); break; }
+                    var troops = Positive(req.troops);
+                    int sending = Total(troops);
+                    if (sending <= 0) { result = WorldResult.Fail("bad_request", "Send at least one soldier."); break; }
+                    if (!Has(actor.Home, troops)) { result = WorldResult.Fail("insufficient_troops", "Not that many soldiers are at home."); break; }
+                    int housed = 0;
+                    foreach (var r in w.reinforcements) if (r.toId == target.id && !r.returning) housed += r.count;
+                    int room = Reinforcements.Cap(target.keepLevel) - housed;
+                    if (sending > room) { result = WorldResult.Fail("garrison_full", target.lord + "'s keep can house " + Math.Max(0, room) + " more allied soldiers."); break; }
+                    foreach (var tr in troops)
+                        w.reinforcements.Add(new Reinforcement { id = w.NextId("rf"), fromId = actor.Id, fromName = actor.Name, toId = target.id, toName = target.lord, unitId = tr.unitId, tier = tr.tier, count = tr.count, at = t });
+                    fx.TroopsOut.AddRange(troops);
+                    if (!target.bot) fx.Garrison.Add(new GarrisonChange { TargetId = target.id, FromId = actor.Id, FromName = actor.Name, Troops = Copy(troops) });
+                    Say(al, "", "", actor.Name + " sent " + sending + " soldiers to " + target.lord + ".", t, true);
+                    result = WorldResult.Done(sending + " soldiers march to " + target.lord + "'s walls.");
+                    break;
+                }
+                case "recall_reinforcement":
+                {
+                    var back = new List<UnitCount>();
+                    string toId = "";
+                    for (int i = w.reinforcements.Count - 1; i >= 0; i--)
+                    {
+                        var r = w.reinforcements[i];
+                        if (r.fromId != actor.Id) continue;
+                        if (r.id != req.reinforcementId && r.toId != req.targetId) continue;
+                        back.Add(new UnitCount { unitId = r.unitId, tier = r.tier, count = r.count });
+                        toId = r.toId;
+                        w.reinforcements.RemoveAt(i);
+                    }
+                    if (back.Count == 0) { result = WorldResult.Fail(RuleCodes.NotFound, "None of your soldiers are there."); break; }
+                    fx.TroopsBack.AddRange(back);
+                    var host = w.Castle(toId);
+                    if (host != null && !host.bot) fx.Garrison.Add(new GarrisonChange { TargetId = toId, FromId = actor.Id, Remove = true });
+                    result = WorldResult.Done(Total(back) + " soldiers are home again.");
+                    break;
+                }
+                case "attack":
+                    result = Attack(w, enemy, actor, req, now, seed, fx);
+                    break;
+                default:
+                    result = WorldResult.Fail("bad_request", "Unknown world action '" + action + "'.");
+                    break;
+            }
+            return fx;
+        }
+
+        private static WorldResult Attack(WorldData w, WorldData enemy, WorldActor actor, WorldRequest req, DateTimeOffset now, int seed, WorldEffects fx)
+        {
+            if (enemy == null) return WorldResult.Fail("no_enemy", "This state has no war partner.");
+            var target = enemy.Castle(req.targetId);
+            if (target == null) return WorldResult.Fail(RuleCodes.NotFound, "That keep is not in " + enemy.stateName + ".");
+            var ruling = WarWindow.Judge(w.stateId, enemy.stateId, now);
+            if (!ruling.Allowed) return WorldResult.Fail("war_closed", ruling.Reason);
+            long t = now.ToUnixTimeSeconds();
+            if (target.shieldUntil > t) return WorldResult.Fail("shielded", target.lord + "'s keep is still smoking. Its shield lifts in " + ((target.shieldUntil - t) / 60 + 1) + " minutes.");
+            var troops = Positive(req.troops);
+            if (Total(troops) <= 0) return WorldResult.Fail("bad_request", "Pick soldiers for the raid.");
+            if (!Has(actor.Home, troops)) return WorldResult.Fail("insufficient_troops", "Not that many soldiers are at home.");
+            var attackers = new List<ArmyStack>();
+            foreach (var tr in troops) attackers.Add(new ArmyStack { UnitId = tr.unitId, Tier = tr.tier, Count = tr.count });
+            var defenders = new List<ArmyStack>();
+            foreach (var d in target.defense) if (d.count > 0) defenders.Add(new ArmyStack { UnitId = d.unitId, Tier = d.tier, Count = d.count });
+            var report = BattleResolver.Resolve(attackers, defenders, Terrain.Plains, actor.Commander, seed, actor.Mods, null);
+            fx.TroopsOut.AddRange(troops);
+            foreach (var line in report.Attacker) if (line.Remaining > 0) fx.TroopsBack.Add(new UnitCount { unitId = line.UnitId, tier = line.Tier, count = line.Remaining });
+            var lost = new List<UnitCount>();
+            int killed = 0;
+            foreach (var line in report.Defender)
+            {
+                if (line.Lost <= 0) continue;
+                lost.Add(new UnitCount { unitId = line.UnitId, tier = line.Tier, count = line.Lost });
+                killed += line.Lost * line.Tier;
+            }
+            foreach (var l in lost) Merge(target.defense, l.unitId, l.tier, -l.count);
+            target.defense.RemoveAll(d => d.count <= 0);
+            target.power = Power(target.defense, target.keepLevel);
+            if (!target.bot && lost.Count > 0) fx.DefenderLosses.Add(new DefenderLoss { TargetId = target.id, Lost = lost });
+            bool won = report.Winner == "attacker";
+            int points = killed * 3 + (won ? 50 + target.keepLevel * 10 : 0);
+            w.war.ourScore += points;
+            enemy.war.theirScore += points;
+            if (won)
+            {
+                target.shieldUntil = t + ShieldSeconds;
+                fx.Granted = fx.Granted.Add(ResourceBag.Of((ResourceId.Gold, 120 + target.keepLevel * 40), (ResourceId.Food, 80 + target.keepLevel * 25), (ResourceId.Stone, 40 + target.keepLevel * 15)));
+            }
+            Log(w.war, t, actor.Name + (won ? " burned " : " was thrown back from ") + target.name + " (" + enemy.stateName + ").", points, true);
+            Log(enemy.war, t, actor.Name + " of " + w.stateName + (won ? " burned " : " was thrown back from ") + target.name + ".", points, false);
+            fx.Battle = report;
+            fx.BattleTitle = (won ? "War victory at " : "War defeat at ") + target.name;
+            fx.EnemyChanged = true;
+            return WorldResult.Done((won ? "Victory! " : "Repulsed. ") + "+" + points + " war points for " + w.stateName + ".");
+        }
+
+        // ---------------- view ----------------
+
+        public static WorldView View(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now)
+        {
+            w.Normalise();
+            var me = w.Castle(actor.Id);
+            var v = new WorldView
+            {
+                serverNow = now.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture), stateId = w.stateId, stateName = w.stateName, sequence = w.sequence,
+                castleCount = w.castles.Count, cap = w.cap, allianceGold = AllianceGold
+            };
+            v.home.AddRange(Copy(actor.Home));
+            if (me == null) return v;
+            var al = w.AllianceById(me.allianceId);
+            v.you = Castle(me, me, al, w, false, now);
+            var near = new List<WorldCastle>(w.castles);
+            near.Sort((a, b) => Dist(a, me).CompareTo(Dist(b, me)));
+            for (int i = 0; i < near.Count && i < 72; i++) v.nearby.Add(Castle(near[i], me, al, w, false, now));
+            v.inAlliance = al != null;
+            if (al != null)
+            {
+                v.alliance = Summary(al, w);
+                foreach (var id in al.members)
+                {
+                    var c = w.Castle(id);
+                    if (c == null) continue;
+                    int sent = 0, housed = 0;
+                    foreach (var r in w.reinforcements)
+                    {
+                        if (r.toId != id || r.returning) continue;
+                        housed += r.count;
+                        if (r.fromId == actor.Id) sent += r.count;
+                    }
+                    v.members.Add(new MemberView { id = c.id, name = c.lord, power = c.power, keepLevel = c.keepLevel, leader = al.leaderId == c.id, bot = c.bot, you = c.id == actor.Id, sentByYou = sent, room = Math.Max(0, Reinforcements.Cap(c.keepLevel) - housed) });
+                }
+                v.members.Sort((a, b) => b.power.CompareTo(a.power));
+                int from = Math.Max(0, al.chat.Count - 40);
+                for (int i = from; i < al.chat.Count; i++) v.chat.Add(al.chat[i]);
+                foreach (var h in al.help)
+                    v.help.Add(new HelpView { id = h.id, fromName = h.fromName, kind = h.kind, label = h.label, helps = h.helpers.Count, max = h.max, mine = h.fromId == actor.Id, canHelp = h.fromId != actor.Id && !h.helpers.Contains(actor.Id) && h.helpers.Count < h.max, secondsEach = h.secondsEach });
+            }
+            foreach (var a in w.alliances) v.alliances.Add(Summary(a, w));
+            v.alliances.Sort((a, b) => b.power.CompareTo(a.power));
+            foreach (var r in w.reinforcements)
+                if (r.fromId == actor.Id && !r.returning) v.sent.Add(new ReinforcementView { id = r.id, toId = r.toId, toName = r.toName, unitId = r.unitId, tier = r.tier, count = r.count });
+
+            var window = WarWindow.Evaluate(now);
+            v.war = new WarView
+            {
+                open = window.Open, startsAt = window.StartsAt.ToString("o", CultureInfo.InvariantCulture), endsAt = window.EndsAt.ToString("o", CultureInfo.InvariantCulture),
+                key = window.Key, enemyStateId = enemy?.stateId ?? "", enemyStateName = enemy?.stateName ?? "", ourScore = w.war.ourScore, theirScore = w.war.theirScore, lastResult = w.war.lastResult ?? ""
+            };
+            int fromLog = Math.Max(0, w.war.log.Count - 25);
+            for (int i = w.war.log.Count - 1; i >= fromLog; i--) v.war.log.Add(w.war.log[i]);
+            if (enemy != null)
+            {
+                enemy.Normalise();
+                var targets = new List<WorldCastle>(enemy.castles);
+                int mine = Math.Max(1, me.power);
+                targets.Sort((a, b) => Math.Abs(a.power - mine).CompareTo(Math.Abs(b.power - mine)));
+                for (int i = 0; i < targets.Count && i < 24; i++) v.war.targets.Add(Castle(targets[i], me, null, enemy, true, now));
+            }
+            return v;
+        }
+
+        private static CastleView Castle(WorldCastle c, WorldCastle me, Alliance mine, WorldData w, bool enemy, DateTimeOffset now)
+        {
+            var al = w.AllianceById(c.allianceId);
+            int defenders = 0;
+            foreach (var d in c.defense) defenders += d.count;
+            return new CastleView
+            {
+                id = c.id, lord = c.lord, name = c.name, x = c.x, y = c.y, keepLevel = c.keepLevel, power = c.power, allianceId = c.allianceId ?? "",
+                allianceTag = al?.tag ?? "", bot = c.bot, you = c.id == me.id, ally = mine != null && c.allianceId == mine.id && c.id != me.id, enemy = enemy,
+                shielded = c.shieldUntil > now.ToUnixTimeSeconds(), distance = enemy ? 0 : (int)Math.Round(Math.Sqrt(Dist(c, me))), defenders = defenders
+            };
+        }
+
+        private static AllianceSummary Summary(Alliance a, WorldData w)
+        {
+            int power = 0;
+            foreach (var id in a.members) { var c = w.Castle(id); if (c != null) power += c.power; }
+            var leader = w.Castle(a.leaderId);
+            return new AllianceSummary { id = a.id, name = a.name, tag = a.tag, motto = a.motto, members = a.members.Count, power = power, leader = leader?.lord ?? "", bot = a.bot, open = a.members.Count < AllianceMembers };
+        }
+
+        // ---------------- helpers ----------------
+
+        private static void Say(Alliance al, string fromId, string fromName, string text, long at, bool system = false)
+        {
+            al.chat.Add(new ChatLine { at = at, fromId = fromId, fromName = fromName, text = text, system = system });
+            if (al.chat.Count > ChatKeep) al.chat.RemoveRange(0, al.chat.Count - ChatKeep);
+        }
+
+        private static void Log(WarScore war, long at, string text, int points, bool ours)
+        {
+            war.log.Add(new WarEntry { at = at, text = text, points = points, ours = ours });
+            if (war.log.Count > 80) war.log.RemoveRange(0, war.log.Count - 80);
+        }
+
+        private static long Dist(WorldCastle a, WorldCastle b) => (long)(a.x - b.x) * (a.x - b.x) + (long)(a.y - b.y) * (a.y - b.y);
+
+        public static string Clean(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder();
+            foreach (char ch in s.Trim())
+            {
+                if (char.IsControl(ch) || ch == '<' || ch == '>') continue;
+                sb.Append(ch);
+                if (sb.Length >= max) break;
+            }
+            return sb.ToString().Trim();
+        }
+
+        private static List<UnitCount> Positive(List<UnitCount> troops)
+        {
+            var list = new List<UnitCount>();
+            if (troops == null) return list;
+            foreach (var t in troops)
+            {
+                if (t == null || t.count <= 0 || !UnitCatalog.TryGet(t.unitId ?? "", out _)) continue;
+                bool merged = false;
+                foreach (var l in list) if (l.unitId == t.unitId && l.tier == t.tier) { l.count += t.count; merged = true; }
+                if (!merged) list.Add(new UnitCount { unitId = t.unitId, tier = Math.Max(1, t.tier), count = t.count });
+            }
+            return list;
+        }
+
+        public static int Total(List<UnitCount> troops)
+        {
+            int n = 0;
+            if (troops != null) foreach (var t in troops) n += Math.Max(0, t.count);
+            return n;
+        }
+
+        private static bool Has(List<UnitCount> home, List<UnitCount> want)
+        {
+            foreach (var w in want)
+            {
+                int have = 0;
+                foreach (var h in home) if (h.unitId == w.unitId && h.tier == w.tier) have += h.count;
+                if (have < w.count) return false;
+            }
+            return true;
+        }
+
+        private static void Merge(List<UnitCount> list, string unitId, int tier, int count)
+        {
+            foreach (var l in list) if (l.unitId == unitId && l.tier == tier) { l.count += count; return; }
+            if (count > 0) list.Add(new UnitCount { unitId = unitId, tier = tier, count = count });
+        }
+
+        public static List<UnitCount> Copy(List<UnitCount> troops)
+        {
+            var list = new List<UnitCount>();
+            if (troops != null) foreach (var t in troops) if (t.count > 0) list.Add(new UnitCount { unitId = t.unitId, tier = t.tier, count = t.count });
+            return list;
+        }
+
+        /// <summary>Adds allied soldiers to a host's Progress without the cap check; the cap was checked against the world record.</summary>
+        public static void House(Progress host, GarrisonChange change, DateTimeOffset now)
+        {
+            host.Normalise();
+            if (change.Remove) { host.garrison.RemoveAll(g => g.fromId == change.FromId); return; }
+            foreach (var t in change.Troops)
+            {
+                bool merged = false;
+                foreach (var g in host.garrison)
+                    if (g.fromId == change.FromId && g.unitId == t.unitId && g.tier == t.tier) { g.count += t.count; merged = true; }
+                if (!merged) host.garrison.Add(new GarrisonEntry { fromId = change.FromId, fromName = change.FromName, unitId = t.unitId, tier = t.tier, count = t.count, arrivedAt = now.ToUnixTimeSeconds() });
+            }
+        }
+    }
+}

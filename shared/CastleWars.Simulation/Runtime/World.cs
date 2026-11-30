@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+
+namespace CastleWars.Simulation
+{
+    // ---------------- stored world records (one WorldData per state; jsonb on the server, the phone save offline) ----------------
+
+    [Serializable]
+    public sealed class WorldCastle
+    {
+        public string id = "";
+        public string lord = "";
+        public string name = "";
+        public int x;
+        public int y;
+        public int keepLevel = 1;
+        public int power;
+        public string allianceId = "";
+        public bool bot;
+        public List<UnitCount> defense = new List<UnitCount>();
+        public long shieldUntil;
+        public long lastSeen;
+    }
+
+    [Serializable] public sealed class ChatLine { public long at; public string fromId = ""; public string fromName = ""; public string text = ""; public bool system; }
+
+    [Serializable]
+    public sealed class HelpRequest
+    {
+        public string id = "";
+        public string fromId = "";
+        public string fromName = "";
+        public string kind = "";
+        public string label = "";
+        public List<string> helpers = new List<string>();
+        public int max = 10;
+        public int secondsEach = 120;
+        public int claimedSeconds;
+        public long createdAt;
+    }
+
+    [Serializable]
+    public sealed class Alliance
+    {
+        public string id = "";
+        public string name = "";
+        public string tag = "";
+        public string motto = "";
+        public string leaderId = "";
+        public bool bot;
+        public long createdAt;
+        public List<string> members = new List<string>();
+        public List<ChatLine> chat = new List<ChatLine>();
+        public List<HelpRequest> help = new List<HelpRequest>();
+    }
+
+    [Serializable]
+    public sealed class Reinforcement
+    {
+        public string id = "";
+        public string fromId = "";
+        public string fromName = "";
+        public string toId = "";
+        public string toName = "";
+        public string unitId = "";
+        public int tier = 1;
+        public int count;
+        public long at;
+        /// <summary>The host sent them home; the sender collects them on its next visit.</summary>
+        public bool returning;
+    }
+
+    [Serializable] public sealed class WarEntry { public long at; public string text = ""; public int points; public bool ours; }
+
+    [Serializable]
+    public sealed class WarScore
+    {
+        public string key = "";
+        public string enemyStateId = "";
+        public string enemyStateName = "";
+        public int ourScore;
+        public int theirScore;
+        public long lastBotTick;
+        public string lastResult = "";
+        public List<WarEntry> log = new List<WarEntry>();
+    }
+
+    [Serializable]
+    public sealed class WorldData
+    {
+        public int version = 1;
+        public string stateId = "";
+        public string stateName = "";
+        public int sequence = 1;
+        public int cap = KingdomRules.DefaultCastleCap;
+        /// <summary>A bot-run border state that stands in when the paired state has no players yet.</summary>
+        public bool border;
+        public long lastBotTick;
+        public int seq;
+        public List<WorldCastle> castles = new List<WorldCastle>();
+        public List<Alliance> alliances = new List<Alliance>();
+        public List<Reinforcement> reinforcements = new List<Reinforcement>();
+        public WarScore war = new WarScore();
+
+        public void Normalise()
+        {
+            if (castles == null) castles = new List<WorldCastle>();
+            if (alliances == null) alliances = new List<Alliance>();
+            if (reinforcements == null) reinforcements = new List<Reinforcement>();
+            if (war == null) war = new WarScore();
+            if (war.log == null) war.log = new List<WarEntry>();
+            foreach (var c in castles) if (c.defense == null) c.defense = new List<UnitCount>();
+            foreach (var a in alliances)
+            {
+                if (a.members == null) a.members = new List<string>();
+                if (a.chat == null) a.chat = new List<ChatLine>();
+                if (a.help == null) a.help = new List<HelpRequest>();
+                foreach (var h in a.help) if (h.helpers == null) h.helpers = new List<string>();
+            }
+        }
+
+        public WorldCastle Castle(string id)
+        {
+            foreach (var c in castles) if (c.id == id) return c;
+            return null;
+        }
+
+        public Alliance AllianceById(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (var a in alliances) if (a.id == id) return a;
+            return null;
+        }
+
+        public string NextId(string prefix) => prefix + "-" + (++seq).ToString("0000");
+    }
+
+    // ---------------- requests, effects and views ----------------
+
+    [Serializable]
+    public sealed class WorldRequest
+    {
+        public string action = "";
+        public string name = "";
+        public string tag = "";
+        public string allianceId = "";
+        public string text = "";
+        public string kind = "";
+        public string requestId = "";
+        public string targetId = "";
+        public string reinforcementId = "";
+        public List<UnitCount> troops = new List<UnitCount>();
+    }
+
+    /// <summary>The acting lord as the host sees it: who, how strong, what is at home and which timers run.</summary>
+    public sealed class WorldActor
+    {
+        public string Id = "";
+        public string Name = "";
+        public int KeepLevel = 1;
+        public int Power;
+        public List<UnitCount> Home = new List<UnitCount>();
+        /// <summary>fromIds of the allied soldiers the host still houses (Progress.garrison).</summary>
+        public List<string> GarrisonFrom = new List<string>();
+        public bool Building;
+        public string BuildingLabel = "";
+        public bool Researching;
+        public string ResearchLabel = "";
+        public CommanderEffect Commander;
+        public BattleModifiers Mods;
+        public int HospitalLevel;
+    }
+
+    public sealed class GarrisonChange
+    {
+        public string TargetId = "";
+        public string FromId = "";
+        public string FromName = "";
+        public bool Remove;
+        public List<UnitCount> Troops = new List<UnitCount>();
+    }
+
+    public sealed class DefenderLoss
+    {
+        public string TargetId = "";
+        public List<UnitCount> Lost = new List<UnitCount>();
+    }
+
+    /// <summary>What a world action did outside the WorldData: the actor's soldiers and purse, timers, other lords' garrisons.</summary>
+    public sealed class WorldEffects
+    {
+        public List<UnitCount> TroopsOut = new List<UnitCount>();
+        public List<UnitCount> TroopsBack = new List<UnitCount>();
+        public ResourceBag Spent = new ResourceBag();
+        public ResourceBag Granted = new ResourceBag();
+        public int BuildSecondsSaved;
+        public int ResearchSecondsSaved;
+        public List<GarrisonChange> Garrison = new List<GarrisonChange>();
+        public List<DefenderLoss> DefenderLosses = new List<DefenderLoss>();
+        public BattleReport Battle;
+        public string BattleTitle = "";
+        public bool EnemyChanged;
+
+        public void Merge(WorldEffects o)
+        {
+            if (o == null) return;
+            TroopsOut.AddRange(o.TroopsOut);
+            TroopsBack.AddRange(o.TroopsBack);
+            Spent = Spent.Add(o.Spent);
+            Granted = Granted.Add(o.Granted);
+            BuildSecondsSaved += o.BuildSecondsSaved;
+            ResearchSecondsSaved += o.ResearchSecondsSaved;
+            Garrison.AddRange(o.Garrison);
+            DefenderLosses.AddRange(o.DefenderLosses);
+            if (o.Battle != null) { Battle = o.Battle; BattleTitle = o.BattleTitle; }
+            EnemyChanged |= o.EnemyChanged;
+        }
+    }
+
+    [Serializable]
+    public sealed class CastleView
+    {
+        public string id; public string lord; public string name; public int x; public int y; public int keepLevel; public int power;
+        public string allianceId; public string allianceTag; public bool bot; public bool you; public bool ally; public bool enemy;
+        public bool shielded; public int distance; public int defenders;
+    }
+
+    [Serializable] public sealed class AllianceSummary { public string id; public string name; public string tag; public string motto; public int members; public int power; public string leader; public bool bot; public bool open; }
+    [Serializable] public sealed class MemberView { public string id; public string name; public int power; public int keepLevel; public bool leader; public bool bot; public bool you; public int sentByYou; public int room; }
+    [Serializable] public sealed class HelpView { public string id; public string fromName; public string kind; public string label; public int helps; public int max; public bool mine; public bool canHelp; public int secondsEach; }
+    [Serializable] public sealed class ReinforcementView { public string id; public string toId; public string toName; public string unitId; public int tier; public int count; }
+
+    [Serializable]
+    public sealed class WarView
+    {
+        public bool open; public string startsAt; public string endsAt; public string key; public string enemyStateId; public string enemyStateName;
+        public int ourScore; public int theirScore; public string lastResult;
+        public List<WarEntry> log = new List<WarEntry>();
+        public List<CastleView> targets = new List<CastleView>();
+    }
+
+    [Serializable]
+    public sealed class WorldView
+    {
+        public string serverNow; public string stateId; public string stateName; public int sequence; public int castleCount; public int cap;
+        public int allianceGold;
+        public CastleView you = new CastleView();
+        public List<CastleView> nearby = new List<CastleView>();
+        public bool inAlliance;
+        public AllianceSummary alliance = new AllianceSummary();
+        public List<MemberView> members = new List<MemberView>();
+        public List<ChatLine> chat = new List<ChatLine>();
+        public List<HelpView> help = new List<HelpView>();
+        public List<AllianceSummary> alliances = new List<AllianceSummary>();
+        public List<ReinforcementView> sent = new List<ReinforcementView>();
+        public List<UnitCount> home = new List<UnitCount>();
+        public WarView war = new WarView();
+    }
+
+    [Serializable]
+    public sealed class WorldReply
+    {
+        public string error = "";
+        public string message = "";
+        public string battleTitle = "";
+        public string battleWinner = "";
+        public string battleSummary = "";
+        public WorldView world;
+    }
+}

@@ -107,8 +107,8 @@ namespace CastleWars.Simulation
                 case "read_all": foreach (var r in p.reports) r.read = true; result = ProgressResult.Done(); break;
                 case "recall_garrison":
                     var back = Garrison.Recall(p, req.fromId);
+                    // the soldiers belong to their sender: the world record marches them home (WorldDesk.Sync), the host keeps none
                     result = back.Count > 0 ? ProgressResult.Done() : ProgressResult.Fail(RuleCodes.NotFound, "No soldiers from that lord are here.");
-                    result.Troops = back;
                     break;
                 default: result = ProgressResult.Fail("bad_request", "Unknown progression action '" + action + "'."); break;
             }
