@@ -102,7 +102,7 @@ namespace CastleWars.Client
                 else if (path == "/api/field/march") result = March(body);
                 else if (method == "GET" && path == "/api/progress") result = ProgressGet();
                 else if (path == "/api/progress") result = ProgressPost(body);
-                else if (method == "GET" && path == "/api/world") result = WorldRun(null);
+                else if (method == "GET" && (path == "/api/world" || path.StartsWith("/api/world?"))) result = WorldRun(null, Query(path, "x"), Query(path, "y"));
                 else if (path == "/api/world") result = WorldRun(JsonUtility.FromJson<WorldRequest>(string.IsNullOrEmpty(body) ? "{}" : body));
                 else return Error("not_found", "This route is not available offline: " + path);
                 if (!string.IsNullOrEmpty(key) && !IsError(result))
@@ -498,7 +498,22 @@ namespace CastleWars.Client
             _save.hasWorld = true;
         }
 
-        public string WorldRun(WorldRequest req)
+        /// <summary>An int from a "?x=1&amp;y=2" query, or -1.</summary>
+        private static int Query(string path, string name)
+        {
+            int q = path.IndexOf('?');
+            if (q < 0) return -1;
+            foreach (var part in path.Substring(q + 1).Split('&'))
+            {
+                var kv = part.Split('=');
+                if (kv.Length == 2 && kv[0] == name && int.TryParse(kv[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)) return v;
+            }
+            return -1;
+        }
+
+        public string WorldRun(WorldRequest req) => WorldRun(req, -1, -1);
+
+        public string WorldRun(WorldRequest req, int focusX, int focusY)
         {
             var now = Clock();
             ResolveDue(now);
@@ -539,7 +554,7 @@ namespace CastleWars.Client
             actor.Home = after;
             var reply = new WorldReply
             {
-                error = result.Ok ? "" : (result.Code ?? "rejected"), message = result.Message ?? "", world = WorldDesk.View(_save.world, _save.enemy, actor, now),
+                error = result.Ok ? "" : (result.Code ?? "rejected"), message = result.Message ?? "", world = WorldDesk.View(_save.world, _save.enemy, actor, now, focusX, focusY),
                 battleTitle = fx.BattleTitle ?? "", battleWinner = fx.Battle != null ? fx.Battle.Winner : "", battleSummary = fx.Battle != null ? fx.Battle.Summary ?? "" : ""
             };
             return JsonUtility.ToJson(reply);

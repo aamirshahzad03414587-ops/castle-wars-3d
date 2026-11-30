@@ -58,6 +58,50 @@ namespace CastleWars.Client.Tests
         }
 
         [Test]
+        public void StateMapMarkersFitTheirWorldFootprints()
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            var spills = new List<string>();
+            var root = new GameObject("MarkerFitTest").transform;
+            try
+            {
+                var keep = WorldGrid.Footprint(WorldObjectKind.PlayerCastle);
+                foreach (int level in new[] { 1, 8, 15, 20, 30 })
+                    foreach (bool ally in new[] { false, true })
+                        for (int yawStep = 0; yawStep < 4; yawStep++)
+                        {
+                            var marker = new GameObject("castle").transform;
+                            marker.SetParent(root, false);
+                            var c = new CastleView { id = "c" + level, lord = "Test", keepLevel = level, ally = ally, x = 600, y = 600 };
+                            WorldMapPresenter.CastleBody(marker, c, yawStep * 37f);
+                            Check(marker, keep.w, keep.h, "castle lv" + level + (ally ? " ally" : "") + " yaw" + yawStep, spills);
+                            Object.DestroyImmediate(marker.gameObject);
+                        }
+                var tile = WorldGrid.Footprint(WorldObjectKind.ResourceTile);
+                foreach (var kind in new[] { "food", "lumber", "stone", "iron", "water" })
+                    foreach (int level in new[] { 1, 3, 5 })
+                    {
+                        var marker = new GameObject("site").transform;
+                        marker.SetParent(root, false);
+                        WorldMapPresenter.SiteBody(marker, new NodeView { id = kind + level, kind = kind, level = level, amount = 100, max = 100, x = 300 + level, y = 300 });
+                        Check(marker, tile.w, tile.h, kind + " site lv" + level, spills);
+                        Object.DestroyImmediate(marker.gameObject);
+                    }
+            }
+            finally { Object.DestroyImmediate(root.gameObject); }
+            Assert.IsEmpty(spills, string.Join("\n", spills));
+        }
+
+        private static void Check(Transform marker, int w, int h, string what, List<string> spills)
+        {
+            var b = BuildingVisuals.GroundBounds(marker, marker);
+            float hx = w * WorldMapPresenter.Spacing * 0.5f + Epsilon, hz = h * WorldMapPresenter.Spacing * 0.5f + Epsilon;
+            Assert.Greater(b.size.x, 0.1f, what + " has a model");
+            if (b.min.x < -hx || b.max.x > hx || b.min.z < -hz || b.max.z > hz)
+                spills.Add($"{what}: x {b.min.x:0.00}..{b.max.x:0.00} z {b.min.z:0.00}..{b.max.z:0.00} > ±{hx:0.00}/±{hz:0.00}");
+        }
+
+        [Test]
         public void SpecFootprintClasses()
         {
             Assert.AreEqual((1, 1), CityGrid.Footprint(FootprintClass.Road));

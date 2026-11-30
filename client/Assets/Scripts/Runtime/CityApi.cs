@@ -418,9 +418,13 @@ namespace CastleWars.Client
         }
 
         /// <summary>Alliances, the state map and the weekly war: one route, decided by the shared WorldDesk (bot lords offline).</summary>
-        public void World(Action<WorldReply> ok, Action<string> fail)
+        public void World(Action<WorldReply> ok, Action<string> fail) => World(-1, -1, ok, fail);
+
+        /// <summary>M10c: the state map streamed round a tile (chunks of 32 tiles round x,y; -1,-1 is your keep).</summary>
+        public void World(int x, int y, Action<WorldReply> ok, Action<string> fail)
         {
-            StartCoroutine(Send("GET", "/api/world", null, null, text => FinishWorld(text, ok, fail), fail));
+            string path = x >= 0 && y >= 0 ? "/api/world?x=" + x + "&y=" + y : "/api/world";
+            StartCoroutine(Send("GET", path, null, null, text => FinishWorld(text, ok, fail), fail));
         }
 
         public void WorldAct(WorldRequest request, string key, Action<WorldReply> ok, Action<string> fail)

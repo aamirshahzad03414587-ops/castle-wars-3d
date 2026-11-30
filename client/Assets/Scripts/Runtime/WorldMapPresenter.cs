@@ -72,7 +72,8 @@ namespace CastleWars.Client
         public void Bind(CityApi api, StrategyCamera camera, CityHud hud, AlliancePanel panel)
         {
             _api = api; _camera = camera; _hud = hud; Panel = panel;
-            panel.Updated += view => { if (IsOpen) Show(view); };
+            // while the map looks at a jumped-to tile, the alliance panel's home view does not pull it back
+            panel.Updated += view => { if (IsOpen && _jumpX < 0) Show(view); };
             BuildUi();
         }
 
@@ -116,8 +117,74 @@ namespace CastleWars.Client
         public void Refresh()
         {
             if (Panel == null) return;
+            if (_jumpX >= 0) { JumpTo(_jumpX, _jumpY); return; }
             Panel.Refresh(() => { if (IsOpen && Panel.View != null) Show(Panel.View); });
         }
+
+        // ---------------- M10c coordinates: tile search, jump and teleport ----------------
+
+        private int _jumpX = -1, _jumpY = -1;
+        private TMP_InputField _coords;
+        private TextMeshProUGUI _tileText;
+
+        /// <summary>The tile in the middle of the drawn chunks: the keep, or the tile jumped to.</summary>
+        public int FocusX => View != null && View.focusX >= 0 ? View.focusX : View?.you?.x ?? 0;
+        public int FocusY => View != null && View.focusY >= 0 ? View.focusY : View?.you?.y ?? 0;
+
+        /// <summary>Streams the 3x3 chunks (32 tiles each) round a tile from the realm and centres the map there.</summary>
+        public void JumpTo(int x, int y)
+        {
+            x = Mathf.Clamp(x, 0, WorldGrid.StateTiles - 1); y = Mathf.Clamp(y, 0, WorldGrid.StateTiles - 1);
+            _jumpX = x; _jumpY = y;
+            _api.World(x, y, reply =>
+            {
+                if (!IsOpen || reply.world == null) return;
+                SelectedId = "";
+                Show(reply.world);
+                _camera.FocusOn(Origin, 150f);
+                _camera.Snap();
+                SelectTile(x, y);
+            }, error => _hud?.ShowStatus(error));
+        }
+
+        public void JumpHome()
+        {
+            _jumpX = _jumpY = -1;
+            SelectedId = "";
+            Panel.Refresh(() =>
+            {
+                if (!IsOpen || Panel.View == null) return;
+                Show(Panel.View);
+                _camera.FocusOn(Origin + _outward * 18f, 150f);
+                _camera.Snap();
+            });
+        }
+
+        private void SearchCoords()
+        {
+            if (_coords == null) return;
+            if (WorldGrid.TryParseCoords(_coords.text, out int x, out int y)) JumpTo(x, y);
+            else _hud?.ShowStatus("Type a tile as X:Y, for example 600:600 (0 to " + (WorldGrid.StateTiles - 1) + ").");
+        }
+
+        /// <summary>The card for an empty tile: what lies there and TELEPORT (the realm checks terrain, footprint and cooldown).</summary>
+        private void SelectTile(int x, int y)
+        {
+            if (View == null) return;
+            var hit = View.objects.FirstOrDefault(o => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+            if (hit != null && (_castles.ContainsKey(hit.id) || _nodes.ContainsKey(hit.id))) { Select(hit.id); return; }
+            SelectedId = "";
+            if (_ring != null) _ring.transform.position = TileSpot(x, y, 2, 2) + Vector3.up * 0.15f;
+            string land = Continents.At(x, y);
+            _info.text = "<color=#EEC261>Tile " + x + ":" + y + "</color>   <size=80%>" + (land == Continents.Water ? "open water" : Continents.Name(land)) + " · chunk " + (x / WorldGrid.ChunkTiles) + "," + (y / WorldGrid.ChunkTiles) + "</size>\nA keep needs 2×2 free land tiles (" + WorldGrid.TileMeters * 2 + " m). Teleporting is free once an hour.";
+            _actLabel.text = "TELEPORT";
+            _act.interactable = land != Continents.Water;
+            _action = () => Panel.Act(new WorldRequest { action = "teleport", x = x, y = y }, "Your keep stands on its new ground.", () => { _jumpX = _jumpY = -1; JumpTo(x, y); });
+        }
+
+        /// <summary>The 3D spot of a tile footprint's centre (anchor x,y; w x h tiles), relative to the focus tile.</summary>
+        public Vector3 TileSpot(int x, int y, int w, int h)
+            => Origin + new Vector3(x + w * 0.5f - FocusX - 1f, 0f, y + h * 0.5f - FocusY - 1f) * Spacing;
 
         public void Show(WorldView view)
         {
@@ -273,7 +340,7 @@ namespace CastleWars.Client
         {
             var v = View;
             var you = v.you;
-            var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")))
+            var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + FocusX + "," + FocusY + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")))
                 + "|" + string.Join(";", v.nodes.Select(n => n.id + (n.amount * 4 / Math.Max(1, n.max)) + (n.occupied ? "o" : "") + (n.respawnIn > 0 ? "r" : "")));
             _campSig = CampSignature();
             sig += "|" + _campSig;
@@ -281,10 +348,11 @@ namespace CastleWars.Client
             _signature = sig;
             if (_board != null) Destroy(_board.gameObject);
             _biome = null;
-            if (_sites != null) Destroy(_sites.gameObject);
+            ReturnMarkers();
+            if (_ring != null) { Destroy(_ring); _ring = null; }
             _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear(); _camps.Clear(); _campSpots.Clear();
             _board = new GameObject("State map board").transform;
-            _sites = new GameObject("State map castles").transform;
+            if (_sites == null) _sites = new GameObject("State map castles").transform;
 
             // the player sits near the rim of the sunflower state; the border river runs beyond them, away from the centre
             var centre = new Vector2(WorldDesk.MapSize / 2f, WorldDesk.MapSize / 2f);
@@ -293,7 +361,9 @@ namespace CastleWars.Client
             float far = 0f;
             foreach (var c in v.nearby)
             {
-                var p = Origin + new Vector3(c.x - you.x, 0f, c.y - you.y) * Spacing;
+                // M10c: the castle's logical 2x2 footprint, centred, relative to the focus tile
+                var fp = WorldGrid.Footprint(WorldObjectKind.PlayerCastle);
+                var p = TileSpot(c.x, c.y, fp.w, fp.h);
                 _spots[c.id] = p; _castles[c.id] = c;
                 far = Mathf.Max(far, Vector3.Dot(p - Origin, _outward));
             }
@@ -303,7 +373,7 @@ namespace CastleWars.Client
             foreach (var c in v.nearby) reach = Mathf.Max(reach, (_spots[c.id] - Origin).magnitude);
             foreach (var n in v.nodes)
             {
-                var p = Origin + new Vector3(n.x - you.x, 0f, n.y - you.y) * Spacing;
+                var p = TileSpot(n.x, n.y, 1, 1);
                 if ((p - Origin).magnitude > reach + 2f || Vector3.Dot(p - Origin, _outward) > _riverAt - 6f) continue;
                 _nodeSpots[n.id] = p; _nodes[n.id] = n;
             }
@@ -352,7 +422,7 @@ namespace CastleWars.Client
                     float n = Noise(q, r, 2);
                     // t75u: which continent of the state this tile stands on (the board is drawn around you, so the
                     // tile's place in the state is your keep's tile plus its offset); straits are open water
-                    int sx = you.x + Mathf.RoundToInt((pos.x - Origin.x) / Spacing), sy = you.y + Mathf.RoundToInt((pos.z - Origin.z) / Spacing);
+                    int sx = FocusX + Mathf.RoundToInt((pos.x - Origin.x) / Spacing), sy = FocusY + Mathf.RoundToInt((pos.z - Origin.z) / Spacing);
                     string land = enemyBank ? "" : Continents.At(sx, sy);
                     if (land == Continents.Water)
                     {
@@ -384,7 +454,7 @@ namespace CastleWars.Client
             }
             hexes.Build(_board, "State hexes");
             if (_biome != null && _biome.childCount > 0) StaticBatchingUtility.Combine(_biome.gameObject);
-            _landHere = Continents.At(you.x, you.y);
+            _landHere = Continents.At(FocusX, FocusY);
             BiomeProps.Weather(_landHere, _board, Origin + _outward * 18f, 110f);
             MiniMap();
             var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -404,7 +474,7 @@ namespace CastleWars.Client
             _ring.name = "Selection";
             Destroy(_ring.GetComponent<Collider>());
             _ring.transform.SetParent(_sites, false);
-            _ring.transform.localScale = new Vector3(14f, 0.08f, 14f);
+            _ring.transform.localScale = new Vector3(Spacing * 2.3f, 0.08f, Spacing * 2.3f); // round the 2x2 castle footprint
             _ring.GetComponent<Renderer>().sharedMaterial = ArtLibrary.Material("PlotGold");
         }
 
@@ -536,14 +606,93 @@ namespace CastleWars.Client
             return true;
         }
 
+        // ---------------- M10c pooled markers ----------------
+
+        private readonly Dictionary<string, Stack<Transform>> _pool = new Dictionary<string, Stack<Transform>>();
+        private Transform _poolRoot;
+        public int PooledMarkers { get { int n = 0; foreach (var st in _pool.Values) n += st.Count; return n; } }
+        public int MarkersBuilt { get; private set; }
+
+        /// <summary>Every castle and site marker goes back to the pool (its look kept, its name plate and shield dropped).</summary>
+        private void ReturnMarkers()
+        {
+            if (_sites == null) return;
+            if (_poolRoot == null) { _poolRoot = new GameObject("Map marker pool").transform; _poolRoot.gameObject.SetActive(false); }
+            for (int i = _sites.childCount - 1; i >= 0; i--)
+            {
+                var child = _sites.GetChild(i);
+                var m = child.GetComponent<MapCastle>();
+                if (m == null || string.IsNullOrEmpty(m.PoolKey)) { Destroy(child.gameObject); continue; }
+                for (int k = child.childCount - 1; k >= 0; k--)
+                {
+                    var part = child.GetChild(k);
+                    if (part.name != "Model") Destroy(part.gameObject);
+                }
+                child.SetParent(_poolRoot, false);
+                if (!_pool.TryGetValue(m.PoolKey, out var stack)) _pool[m.PoolKey] = stack = new Stack<Transform>();
+                stack.Push(child);
+            }
+        }
+
+        private Transform TakeMarker(string key, string name, out bool fresh)
+        {
+            fresh = false;
+            Transform root;
+            if (_pool.TryGetValue(key, out var stack) && stack.Count > 0) root = stack.Pop();
+            else
+            {
+                root = new GameObject().transform;
+                root.gameObject.AddComponent<MapCastle>().PoolKey = key;
+                fresh = true;
+                MarkersBuilt++;
+            }
+            root.name = name;
+            root.SetParent(_sites, false);
+            return root;
+        }
+
         private void Castle(CastleView c, Vector3 at)
         {
-            var root = new GameObject("Castle " + c.lord).transform;
-            root.SetParent(_sites, false);
+            var fp = WorldGrid.Footprint(WorldObjectKind.PlayerCastle);
+            string key = "castle:" + CastleLook(c);
+            var root = TakeMarker(key, "Castle " + c.lord, out bool fresh);
             root.position = at;
             float yaw = Noise(c.x, c.y, 7) * 360f;
+            if (fresh) CastleBody(root, c, yaw);
+            float size = fp.w * Spacing;
+            var col = root.GetComponent<BoxCollider>(); if (col == null) col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, size * 0.5f, 0f);
+            col.size = new Vector3(size, size, size);
+            root.GetComponent<MapCastle>().Id = c.id;
+            // t87u: a shield dome over keeps that cannot be raided now (beginner shield, or burned and shielded)
+            if (c.shielded) MapDecor.Shield(root, size * 0.5f);
+            if (c.you || c.ally || c.enemy || c.keepLevel >= 12 || (at - Origin).sqrMagnitude < 34f * 34f)
+            {
+                string tag = string.IsNullOrEmpty(c.allianceTag) ? "" : "[" + c.allianceTag + "] ";
+                var color = c.you ? new Color(0.55f, 0.75f, 1f) : c.ally ? new Color(0.6f, 0.8f, 1f) : c.enemy ? new Color(1f, 0.5f, 0.42f) : new Color(0.96f, 0.91f, 0.8f);
+                var badge = c.you || c.ally ? new Color(0.45f, 0.68f, 1f) : c.enemy ? new Color(0.95f, 0.38f, 0.3f) : new Color(0.95f, 0.76f, 0.32f);
+                MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, size + 4.5f, c.keepLevel, badge);
+            }
+        }
+
+        /// <summary>What a castle marker looks like (the pool key): keep or great keep, towers, flag colour.</summary>
+        public static string CastleLook(CastleView c)
+        {
+            string flag = c.you || c.ally ? "blue" : c.enemy ? "red" : string.IsNullOrEmpty(c.allianceTag) ? "yellow" : "green";
+            return (c.keepLevel >= 15 ? "great" : "keep") + (c.keepLevel >= 20 ? 4 : c.keepLevel >= 8 ? 2 : 0) + flag + Mathf.Clamp(c.keepLevel, 1, 30) / 5;
+        }
+
+        /// <summary>
+        /// The keep, its towers and flag under root/Model, then shrunk (t104u) until the ground-plane bounds fit the castle's
+        /// logical 2x2 tile footprint on the map (2 x <see cref="Spacing"/> per side).
+        /// </summary>
+        public static Transform CastleBody(Transform root, CastleView c, float yaw)
+        {
+            var body = new GameObject("Model").transform;
+            body.SetParent(root, false);
+            var fp = WorldGrid.Footprint(WorldObjectKind.PlayerCastle);
             string model = c.keepLevel >= 15 ? "Castle/Castle_GreatKeep" : "Castle/Castle_Keep";
-            var keep = ArtLibrary.Spawn(model, root, Vector3.zero, 1f, yaw, null);
+            var keep = ArtLibrary.Spawn(model, body, Vector3.zero, 1f, yaw, null);
             var b = ArtLibrary.LocalBounds(keep);
             float width = Mathf.Max(b.size.x, b.size.z);
             float target = 7f + Mathf.Clamp(c.keepLevel, 1, 30) * 0.22f;
@@ -554,36 +703,40 @@ namespace CastleWars.Client
                 for (int i = 0; i < towers; i++)
                 {
                     var off = Quaternion.Euler(0f, yaw + 45f + i * (360f / towers), 0f) * new Vector3(0f, 0f, target * 0.62f);
-                    var tower = ArtLibrary.Spawn("Castle/Castle_Tower", root, off, 1f, yaw, null);
+                    var tower = ArtLibrary.Spawn("Castle/Castle_Tower", body, off, 1f, yaw, null);
                     var tb = ArtLibrary.LocalBounds(tower);
                     float tw = Mathf.Max(tb.size.x, tb.size.z);
                     if (tw > 0.01f) tower.transform.localScale = Vector3.one * (target * 0.3f / tw);
                 }
             }
             string flag = c.you ? "Props/flag_blue" : c.ally ? "Props/flag_blue" : c.enemy ? "Props/flag_red" : (string.IsNullOrEmpty(c.allianceTag) ? "Props/flag_yellow" : "Props/flag_green");
-            ArtLibrary.Spawn(flag, root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(target * 0.55f, 0f, -target * 0.45f), TileScale * 0.8f, yaw);
-            var col = root.gameObject.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, target * 0.5f, 0f);
-            col.size = new Vector3(target * 1.3f, target, target * 1.3f);
-            var marker = root.gameObject.AddComponent<MapCastle>();
-            marker.Id = c.id;
-            // t87u: a shield dome over keeps that cannot be raided now (beginner shield, or burned and shielded)
-            if (c.shielded) MapDecor.Shield(root, target * 0.95f);
-            if (c.you || c.ally || c.enemy || c.keepLevel >= 12 || (at - Origin).sqrMagnitude < 34f * 34f)
-            {
-                string tag = string.IsNullOrEmpty(c.allianceTag) ? "" : "[" + c.allianceTag + "] ";
-                var color = c.you ? new Color(0.55f, 0.75f, 1f) : c.ally ? new Color(0.6f, 0.8f, 1f) : c.enemy ? new Color(1f, 0.5f, 0.42f) : new Color(0.96f, 0.91f, 0.8f);
-                var badge = c.you || c.ally ? new Color(0.45f, 0.68f, 1f) : c.enemy ? new Color(0.95f, 0.38f, 0.3f) : new Color(0.95f, 0.76f, 0.32f);
-                MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, target + 4.5f, c.keepLevel, badge);
-            }
+            ArtLibrary.Spawn(flag, body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(target * 0.55f, 0f, -target * 0.45f), TileScale * 0.8f, yaw);
+            // bigger keeps fill more of their plot, but never past it
+            float fill = 0.78f + 0.2f * Mathf.Clamp01(c.keepLevel / 30f);
+            BuildingVisuals.FitFootprint(root, body, fp.w * Spacing * fill, fp.h * Spacing * fill);
+            return body;
         }
 
         /// <summary>A resource site from the hex kit: wheat field and sacks, a stand of trees and cut logs, a quarry of stone, or a dark ore outcrop.</summary>
         private void Site(NodeView n, Vector3 at)
         {
-            var root = new GameObject("Site " + n.id).transform;
-            root.SetParent(_sites, false);
+            bool dry = n.amount <= 0 || n.respawnIn > 0;
+            var root = TakeMarker("site:" + n.kind + (dry ? "x" : "o") + Mathf.Min(n.level, 3) + (Continents.At(n.x, n.y) == Continents.Desert ? "d" : ""), "Site " + n.id, out bool fresh);
             root.position = at;
+            if (fresh) SiteBody(root, n);
+            var col = root.GetComponent<BoxCollider>(); if (col == null) col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 2.5f, 0f);
+            col.size = new Vector3(Spacing * 1.6f, 5f, Spacing * 1.6f); // a finger-sized tap target round the 1x1 tile
+            root.GetComponent<MapCastle>().Id = n.id;
+            var color = dry ? new Color(0.7f, 0.66f, 0.6f) : n.kind == "water" ? new Color(0.55f, 0.82f, 1f) : n.kind == "food" ? new Color(0.95f, 0.85f, 0.45f) : n.kind == "lumber" ? new Color(0.6f, 0.9f, 0.5f) : n.kind == "stone" ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.95f, 0.65f, 0.5f);
+            Label(root, (n.kind == "water" ? (Continents.At(n.x, n.y) == Continents.Desert ? "Oasis Lv " : "Spring Lv ") + n.level : WorldDesk.NodeLabel(n.kind, n.level)) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 6.5f);
+        }
+
+        /// <summary>The site's props under root/Model, shrunk (t104u) into its logical 1x1 map tile.</summary>
+        public static Transform SiteBody(Transform root, NodeView n)
+        {
+            var body = new GameObject("Model").transform;
+            body.SetParent(root, false);
             float yaw = Mathf.Floor(Noise(n.x, n.y, 9) * 6f) * 60f;
             bool dry = n.amount <= 0 || n.respawnIn > 0;
             var pale = ArtLibrary.Tinted("KayKitAtlas", dry ? new Color(0.62f, 0.58f, 0.5f) : Color.white);
@@ -591,36 +744,33 @@ namespace CastleWars.Client
             switch (n.kind)
             {
                 case "food":
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Neutral/building_grain", root, Vector3.zero, s, yaw), pale);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/sack", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Neutral/building_grain", body, Vector3.zero, s, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/sack", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
                     break;
                 case "lumber":
-                    if (!dry) ArtLibrary.Paint(ArtLibrary.Spawn(n.level >= 3 ? "Nature/trees_A_large" : "Nature/trees_B_medium", root, Vector3.zero, s, yaw), pale);
-                    else ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_cut", root, Vector3.zero, s, yaw), pale);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_lumber", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.4f, 0f, -2f), TileScale, yaw), pale);
+                    if (!dry) ArtLibrary.Paint(ArtLibrary.Spawn(n.level >= 3 ? "Nature/trees_A_large" : "Nature/trees_B_medium", body, Vector3.zero, s, yaw), pale);
+                    else ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_A_cut", body, Vector3.zero, s, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_lumber", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.4f, 0f, -2f), TileScale, yaw), pale);
                     break;
                 case "water":
                     // M10b: springs, and oases on the Sunscorch desert
-                    ArtLibrary.Spawn(Continents.At(n.x, n.y) == Continents.Desert ? "Estate/Low_Oasis" : "Estate/Low_Spring", root, Vector3.zero, s * 0.55f, yaw, null);
+                    ArtLibrary.Spawn(Continents.At(n.x, n.y) == Continents.Desert ? "Estate/Low_Oasis" : "Estate/Low_Spring", body, Vector3.zero, s * 0.55f, yaw, null);
                     break;
                 case "stone":
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_C", root, Vector3.zero, s * 1.2f, yaw), pale);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2f), TileScale, yaw), pale);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-3f, 0f, -2.4f), TileScale * 0.8f, yaw + 40f), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_C", body, Vector3.zero, s * 1.2f, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2f), TileScale, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/resource_stone", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-3f, 0f, -2.4f), TileScale * 0.8f, yaw + 40f), pale);
                     break;
                 default:
                     var ore = ArtLibrary.Tinted("KayKitAtlas", dry ? new Color(0.5f, 0.48f, 0.46f) : new Color(0.58f, 0.42f, 0.36f));
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_E", root, Vector3.zero, s * 1.25f, yaw), ore);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_A", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-2.6f, 0f, 2f), s * 0.8f, yaw + 90f), ore);
-                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/wheelbarrow", root, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_E", body, Vector3.zero, s * 1.25f, yaw), ore);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_A", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(-2.6f, 0f, 2f), s * 0.8f, yaw + 90f), ore);
+                    ArtLibrary.Paint(ArtLibrary.Spawn("Props/wheelbarrow", body, Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.2f, 0f, -2.2f), TileScale, yaw), pale);
                     break;
             }
-            var col = root.gameObject.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 2.5f, 0f);
-            col.size = new Vector3(9f, 5f, 9f);
-            root.gameObject.AddComponent<MapCastle>().Id = n.id;
-            var color = dry ? new Color(0.7f, 0.66f, 0.6f) : n.kind == "water" ? new Color(0.55f, 0.82f, 1f) : n.kind == "food" ? new Color(0.95f, 0.85f, 0.45f) : n.kind == "lumber" ? new Color(0.6f, 0.9f, 0.5f) : n.kind == "stone" ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.95f, 0.65f, 0.5f);
-            Label(root, (n.kind == "water" ? (Continents.At(n.x, n.y) == Continents.Desert ? "Oasis Lv " : "Spring Lv ") + n.level : WorldDesk.NodeLabel(n.kind, n.level)) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 8.5f);
+            var fp = WorldGrid.Footprint(WorldObjectKind.ResourceTile);
+            BuildingVisuals.FitFootprint(root, body, fp.w * Spacing * 0.96f, fp.h * Spacing * 0.96f);
+            return body;
         }
 
         /// <summary>A bandit camp of your field on the state map: tents, a red tower and idle bandits round it, a level badge.</summary>
@@ -681,7 +831,7 @@ namespace CastleWars.Client
             LabelDeclutter.Add(go, y < 6f ? 500f : -10f, size.x + 0.6f, 2.2f, 0f);
         }
 
-        private static float Noise(int q, int r, int salt)
+        public static float Noise(int q, int r, int salt)
         {
             unchecked
             {
@@ -702,7 +852,7 @@ namespace CastleWars.Client
             if (_ring != null) _ring.transform.position = Spot(id) + Vector3.up * 0.15f;
             var w = View.war;
             string relation = c.you ? "Your keep" : c.ally ? "Ally" + (string.IsNullOrEmpty(c.allianceTag) ? "" : " [" + c.allianceTag + "]") : c.enemy ? "Enemy — " + w.enemyStateName : string.IsNullOrEmpty(c.allianceTag) ? "Unaligned lord" : "[" + c.allianceTag + "]";
-            _info.text = "<color=#EEC261>" + c.lord + "</color> — " + c.name + "   <size=80%>" + relation + (c.bot ? " · bot" : "") + "</size>\nKeep " + c.keepLevel + (c.enemy || string.IsNullOrEmpty(c.continent) ? "" : " · " + Continents.Name(c.continent)) + " · power " + c.power.ToString("N0", CultureInfo.InvariantCulture)
+            _info.text = "<color=#EEC261>" + c.lord + "</color> — " + c.name + "   <size=80%>" + relation + (c.bot ? " · bot" : "") + (c.enemy ? "" : " · tile " + c.x + ":" + c.y) + "</size>\nKeep " + c.keepLevel + (c.enemy || string.IsNullOrEmpty(c.continent) ? "" : " · " + Continents.Name(c.continent)) + " · power " + c.power.ToString("N0", CultureInfo.InvariantCulture)
                 + (c.enemy ? " · " + c.defenders + " defenders" + (c.shielded ? " · shielded" : "") : c.you ? "" : " · " + c.distance + " leagues away");
             _action = null;
             int home = View.home.Sum(t => t.count);
@@ -882,10 +1032,31 @@ namespace CastleWars.Client
             var mtxt = UiSkin.Rect(mm, "Continents", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-30f, 160f));
             _miniText = UiSkin.Text(mtxt, "", 24f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             _miniText.richText = true;
+            // M10c: find a tile by its coordinates (X:Y), jump there (3x3 chunks stream in) or back home
+            var find = UiSkin.Rect(_ui, "Tile search", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -390f), new Vector2(620f, 100f));
+            UiSkin.Image(find, UiSkin.Panel, new Color(1f, 1f, 1f, 0.9f));
+            var boxRt = UiSkin.Rect(find, "Coords", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            boxRt.offsetMin = new Vector2(16f, 14f); boxRt.offsetMax = new Vector2(-300f, -14f);
+            UiSkin.Image(boxRt, UiSkin.PanelSoft);
+            var area = UiSkin.Rect(boxRt, "Text Area", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-30f, -10f));
+            area.gameObject.AddComponent<RectMask2D>();
+            var hint = UiSkin.Text(area, "X:Y  e.g. 600:600", 28f, UiSkin.Muted, TextAlignmentOptions.MidlineLeft);
+            var typed = UiSkin.Text(area, "", 32f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
+            typed.textWrappingMode = TextWrappingModes.NoWrap;
+            _coords = boxRt.gameObject.AddComponent<TMP_InputField>();
+            _coords.textViewport = area; _coords.textComponent = typed; _coords.placeholder = hint; _coords.fontAsset = UiSkin.BodyFont; _coords.pointSize = 32f;
+            _coords.characterLimit = 11;
+            _coords.contentType = TMP_InputField.ContentType.Standard;
+            _coords.onSubmit.AddListener(_ => SearchCoords());
+            UiSkin.Button(find, "GO", new Vector2(1f, 0.5f), new Vector2(-218f, 0f), new Vector2(150f, 76f), SearchCoords, true, 30f).name = "TileGo";
+            UiSkin.Button(find, "HOME", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(130f, 76f), JumpHome, false, 26f).name = "TileHome";
             _ui.gameObject.SetActive(false);
         }
+
+        /// <summary>For the shots: type coordinates into the search box and press GO.</summary>
+        public void TypeCoords(string text) { if (_coords != null) _coords.text = text; SearchCoords(); }
     }
 
     /// <summary>Marks a castle on the state map so a tap can find it.</summary>
-    public sealed class MapCastle : MonoBehaviour { public string Id; }
+    public sealed class MapCastle : MonoBehaviour { public string Id; public string PoolKey; }
 }
