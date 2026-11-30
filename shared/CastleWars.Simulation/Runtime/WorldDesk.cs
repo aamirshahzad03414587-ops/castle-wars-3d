@@ -293,14 +293,16 @@ namespace CastleWars.Simulation
 
         private static (int x, int y) FreeSpot(WorldData w, int continent)
         {
-            var used = new HashSet<long>();
-            foreach (var k in w.castles) used.Add((long)k.x * 100000 + k.y);
+            // M10c: a spot is free only if the whole 2x2 keep footprint is (keeps may have teleported onto the spiral)
+            var occ = Occupancy(w);
             int room = (w.castles.Count + w.cap) / 4 + 8;
             for (int i = 0; i < room; i++)
             {
                 var p = Continents.Spot(continent, i);
-                if (!used.Contains((long)p.x * 100000 + p.y)) return p;
+                if (occ.Check(WorldObjectKind.PlayerCastle, p.x, p.y) == "") return p;
             }
+            var s = Continents.Spot(continent, 0);
+            if (occ.Nearest(WorldObjectKind.PlayerCastle, s.x, s.y, 200, out int fx, out int fy)) return (fx, fy);
             return Position(w.castles.Count);
         }
 
@@ -549,6 +551,9 @@ namespace CastleWars.Simulation
                 case "gather":
                     result = StartGather(w, actor, req, t, fx);
                     break;
+                case "teleport":
+                    result = Teleport(w, me, req, t);
+                    break;
                 case "recall_gather":
                     result = RecallGather(w, actor, req, t);
                     break;
@@ -693,9 +698,38 @@ namespace CastleWars.Simulation
             return unitId.EndsWith("man") ? unitId.Substring(0, unitId.Length - 3) + "men" : unitId + "s";
         }
 
+        /// <summary>Hours between two moves of the same keep.</summary>
+        public const int TeleportCooldownSeconds = 3600;
+
+        /// <summary>
+        /// M10c: moves the lord's keep to a tile (server-authoritative). Only the logical 2x2 footprint is checked
+        /// against terrain, the state edge and every other footprint; columns must be home first.
+        /// </summary>
+        private static WorldResult Teleport(WorldData w, WorldCastle me, WorldRequest req, long t)
+        {
+            if (req.x < 0 || req.y < 0) return WorldResult.Fail("bad_request", "Pick a tile to move to.");
+            foreach (var g in w.gathers) if (g.ownerId == me.id) return WorldResult.Fail("columns_out", "Bring your gather columns home first.");
+            foreach (var r in w.raids) if (r.fromId == me.id) return WorldResult.Fail("columns_out", "Wait for your raid to come home.");
+            if (me.teleportAt > 0 && t - me.teleportAt < TeleportCooldownSeconds) return WorldResult.Fail("cooldown", "Your keep moved recently. Try again in " + ((TeleportCooldownSeconds - (t - me.teleportAt)) / 60 + 1) + " min.");
+            var occ = Occupancy(w);
+            string why = occ.Move(me.id, req.x, req.y);
+            if (why == "occupied") return WorldResult.Fail("occupied", "Those tiles are taken. A keep needs 2x2 free tiles.");
+            if (why == "terrain") return WorldResult.Fail("terrain", "A keep cannot stand on open water.");
+            if (why == "out_of_bounds") return WorldResult.Fail("out_of_bounds", "That is off the edge of the state.");
+            if (why.Length > 0) return WorldResult.Fail(why, "The keep cannot move there.");
+            me.x = req.x; me.y = req.y; me.teleportAt = t;
+            return WorldResult.Done("Your keep now stands at " + WorldGrid.FormatCoords(me.x, me.y) + ".");
+        }
+
         // ---------------- view ----------------
 
-        public static WorldView View(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now)
+        /// <summary>Chunks streamed round the focus tile: radius 1 = 3x3 chunks of 32 tiles (96 x 96 tiles).</summary>
+        public const int ViewChunkRadius = 1;
+
+        public static WorldView View(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now) => View(w, enemy, actor, now, -1, -1);
+
+        /// <summary>The state map round a focus tile (M10c chunk streaming); the focus defaults to the lord's keep.</summary>
+        public static WorldView View(WorldData w, WorldData enemy, WorldActor actor, DateTimeOffset now, int focusX, int focusY)
         {
             w.Normalise();
             var me = w.Castle(actor.Id);
@@ -716,9 +750,24 @@ namespace CastleWars.Simulation
                 var centre = Continents.Centre(Continents.Index(id));
                 v.continents.Add(new ContinentView { id = id, name = Continents.Name(id), blurb = Continents.Blurb(id), keeps = keeps, players = lords, x = centre.x, y = centre.y, yours = Continents.At(me.x, me.y) == id });
             }
+            // M10c: stream the chunks round the focus; every object there comes with its logical tile footprint
+            if (focusX < 0 || focusY < 0 || focusX >= MapSize || focusY >= MapSize) { focusX = me.x; focusY = me.y; }
+            v.focusX = focusX; v.focusY = focusY; v.chunkTiles = WorldGrid.ChunkTiles; v.tileMeters = WorldGrid.TileMeters;
+            var chunks = WorldGrid.ChunksAround(focusX, focusY, ViewChunkRadius);
+            foreach (var ch in chunks) v.chunks.Add(ch.cx + "," + ch.cy);
+            var occ = Occupancy(w);
+            var inChunks = new HashSet<string>();
+            foreach (var e in occ.InChunks(chunks))
+            {
+                inChunks.Add(e.Id);
+                v.objects.Add(new MapObjectView { id = e.Id, kind = e.Kind.ToString(), x = e.Rect.X, y = e.Rect.Y, w = e.Rect.W, h = e.Rect.H });
+            }
+            var focus = new WorldCastle { x = focusX, y = focusY };
             var near = new List<WorldCastle>(w.castles);
-            near.Sort((a, b) => Dist(a, me).CompareTo(Dist(b, me)));
-            for (int i = 0; i < near.Count && i < 72; i++) v.nearby.Add(Castle(near[i], me, al, w, false, now));
+            near.Sort((a, b) => Dist(a, focus).CompareTo(Dist(b, focus)));
+            for (int i = 0; i < near.Count; i++)
+                if (i < 72 || inChunks.Contains(near[i].id)) v.nearby.Add(Castle(near[i], me, al, w, false, now));
+            if (!v.nearby.Exists(c => c.id == me.id)) v.nearby.Add(Castle(me, me, al, w, false, now));
             v.inAlliance = al != null;
             if (al != null)
             {

@@ -125,4 +125,59 @@ public class WorldGridTests
         WorldDesk.RollbackLayoutV3(old);
         Assert.Equal(saved, old.castles.Select(c => (c.x, c.y)));
     }
+
+    private static CityState Purse() => new CityState { Buildings = new List<PlacedBuilding>(), Troops = new List<TroopStack>(), Resources = new ResourceBag() };
+
+    [Fact]
+    public void Teleport_is_server_side_footprint_checked_and_has_a_cooldown()
+    {
+        var w = new WorldData { stateId = "state-001", stateName = "Ember March", sequence = 1 };
+        var me = new WorldActor { Id = "p1", Name = "Aamir", KeepLevel = 5 };
+        WorldDesk.Sync(w, null, me, T0);
+        var keep = w.Castle("p1");
+        var other = w.castles.First(c => c.id != "p1");
+        WorldDesk.Apply(w, null, me, new WorldRequest { action = "teleport", x = other.x + 1, y = other.y }, Purse(), T0, 1, out var r);
+        Assert.Equal("occupied", r.Code);
+        WorldDesk.Apply(w, null, me, new WorldRequest { action = "teleport", x = 600, y = 100 }, Purse(), T0, 1, out r);
+        Assert.Equal("terrain", r.Code);
+        WorldDesk.Apply(w, null, me, new WorldRequest { action = "teleport", x = 1199, y = 100 }, Purse(), T0, 1, out r);
+        Assert.Equal("out_of_bounds", r.Code);
+        var occ = WorldDesk.Occupancy(w);
+        Assert.True(occ.Nearest(WorldObjectKind.PlayerCastle, 300, 300, 50, out int fx, out int fy));
+        WorldDesk.Apply(w, null, me, new WorldRequest { action = "teleport", x = fx, y = fy }, Purse(), T0, 1, out r);
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal((fx, fy), (keep.x, keep.y));
+        Assert.Contains(WorldGrid.FormatCoords(fx, fy), r.Message);
+        WorldDesk.Apply(w, null, me, new WorldRequest { action = "teleport", x = fx + 4, y = fy + 4 }, Purse(), T0.AddMinutes(5), 1, out r);
+        Assert.Equal("cooldown", r.Code);
+        // the view now streams the chunks round the new keep, with logical footprints
+        var v = WorldDesk.View(w, null, me, T0.AddMinutes(5));
+        Assert.Equal((fx, fy), (v.focusX, v.focusY));
+        Assert.Contains(v.objects, o => o.id == "p1" && o.w == 2 && o.h == 2 && o.x == fx && o.y == fy);
+        Assert.All(v.objects, o => Assert.Contains(WorldGrid.ChunkOf(o.x, o.y).cx + "," + WorldGrid.ChunkOf(o.x, o.y).cy, v.chunks.Concat(new[] { "x" }).Concat(Neighbours(v.chunks))));
+    }
+
+    private static IEnumerable<string> Neighbours(List<string> chunks)
+    {
+        // an object's anchor may sit one chunk off when its footprint crosses into a streamed chunk
+        foreach (var c in chunks)
+        {
+            var p = c.Split(',');
+            int x = int.Parse(p[0]), y = int.Parse(p[1]);
+            for (int dx = -1; dx <= 0; dx++) for (int dy = -1; dy <= 0; dy++) yield return (x + dx) + "," + (y + dy);
+        }
+    }
+
+    [Fact]
+    public void The_view_follows_a_focus_tile_for_coordinate_jumps()
+    {
+        var w = new WorldData { stateId = "state-001", stateName = "Ember March", sequence = 1 };
+        var me = new WorldActor { Id = "p1", Name = "Aamir", KeepLevel = 5 };
+        WorldDesk.Sync(w, null, me, T0);
+        var v = WorldDesk.View(w, null, me, T0, 600, 600);
+        Assert.Equal(9, v.chunks.Count);
+        Assert.Contains(v.objects, o => o.id == "capital" && o.w == 10 && o.h == 10);
+        var bad = WorldDesk.View(w, null, me, T0, 5000, 5);
+        Assert.Equal((w.Castle("p1").x, w.Castle("p1").y), (bad.focusX, bad.focusY));
+    }
 }

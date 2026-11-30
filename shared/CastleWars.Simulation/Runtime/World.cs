@@ -17,6 +17,8 @@ namespace CastleWars.Simulation
         public int power;
         public string allianceId = "";
         public bool bot;
+        /// <summary>M10c: unix seconds of the last keep move (teleport cooldown).</summary>
+        public long teleportAt;
         public List<UnitCount> defense = new List<UnitCount>();
         public long shieldUntil;
         public long lastSeen;
@@ -200,6 +202,9 @@ namespace CastleWars.Simulation
         public string targetId = "";
         public string reinforcementId = "";
         public List<UnitCount> troops = new List<UnitCount>();
+        /// <summary>M10c: a target tile (teleport); -1 when unused.</summary>
+        public int x = -1;
+        public int y = -1;
     }
 
     /// <summary>The acting lord as the host sees it: who, how strong, what is at home and which timers run.</summary>
@@ -285,6 +290,7 @@ namespace CastleWars.Simulation
         public string continent;
     }
 
+    [Serializable] public sealed class MapObjectView { public string id; public string kind; public int x; public int y; public int w; public int h; }
     [Serializable] public sealed class ContinentView { public string id; public string name; public string blurb; public int keeps; public int players; public int x; public int y; public bool yours; }
 
     [Serializable] public sealed class AllianceSummary { public string id; public string name; public string tag; public string motto; public int members; public int power; public string leader; public bool bot; public bool open; }
@@ -334,6 +340,11 @@ namespace CastleWars.Simulation
         public List<ChatLine> privateChat = new List<ChatLine>();
         /// <summary>t75u: the state map size in tiles and its four continents (keeps and players on each).</summary>
         public int mapSize;
+        /// <summary>M10c chunk streaming: the focus tile, chunk size, tile size and the chunks sent ("cx,cy").</summary>
+        public int focusX; public int focusY; public int chunkTiles; public int tileMeters;
+        public List<string> chunks = new List<string>();
+        /// <summary>Every object in the streamed chunks with its LOGICAL tile footprint (anchor x,y; w x h tiles).</summary>
+        public List<MapObjectView> objects = new List<MapObjectView>();
         public List<ContinentView> continents = new List<ContinentView>();
     }
 
