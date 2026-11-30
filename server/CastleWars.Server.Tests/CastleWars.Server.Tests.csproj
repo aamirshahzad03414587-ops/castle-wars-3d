@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- tests pass null on purpose (absent enemy state, optional rows) -->
+    <NoWarn>$(NoWarn);CS8600;CS8602;CS8604;CS8625</NoWarn>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
