@@ -379,5 +379,34 @@ namespace CastleWars.Client.Tests
             var sworn = JsonUtility.FromJson<DeskReply>(realm.Handle("POST", "/api/progress", "{\"action\":\"claim_campaign\"}", null));
             Assert.IsTrue(string.IsNullOrEmpty(sworn.error), sworn.message);
         }
-    }
+    
+        [Test]
+        public void FourContinentPropsAndTheStateMinimapAreRealMeshes()
+        {
+            var root = new GameObject("props test").transform;
+            try
+            {
+                foreach (var kind in new[] { BiomeProps.SnowPine, BiomeProps.Cactus, BiomeProps.Palm, BiomeProps.Reeds })
+                {
+                    var go = BiomeProps.Spawn(kind, root, Vector3.zero, 1f, 0f);
+                    Assert.IsNotNull(go, kind);
+                    var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.Greater(mesh.vertexCount, 40, kind);
+                    Assert.AreEqual(mesh.subMeshCount, go.GetComponent<MeshRenderer>().sharedMaterials.Length, kind);
+                    Assert.Greater(mesh.bounds.size.y, 0.8f, kind);
+                }
+                var tex = BiomeProps.Minimap(80, true);
+                var seen = new System.Collections.Generic.HashSet<string>();
+                foreach (var id in Continents.All)
+                {
+                    var c = Continents.Centre(Continents.Index(id));
+                    var px = tex.GetPixel(c.x * 80 / WorldDesk.MapSize, c.y * 80 / WorldDesk.MapSize);
+                    seen.Add(Mathf.RoundToInt(px.r * 10f) + "," + Mathf.RoundToInt(px.g * 10f) + "," + Mathf.RoundToInt(px.b * 10f));
+                }
+                Assert.AreEqual(4, seen.Count, "four distinct continents on the minimap");
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root.gameObject); }
+        }
+}
 }

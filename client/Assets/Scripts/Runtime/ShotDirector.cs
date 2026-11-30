@@ -137,6 +137,7 @@ namespace CastleWars.Client
             yield return Wait(() => reloaded, 10f);
             game.Refresh();
             yield return Settle(120);
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "continents") { yield return ContinentShots(game, realm); yield break; }
             yield return IconShot(game);
             yield return ChatShots(game, realm);
             yield return CastleGrowth(game);
@@ -522,6 +523,7 @@ namespace CastleWars.Client
             game.WorldMap.Close();
             yield return Settle(5);
 
+            yield return ContinentShots(game, realm);
             yield return GatherShots(game, realm);
 
             // jump the realm clock into the weekly window (Friday 18:00 UTC + 1 h) and raid the paired state
@@ -576,6 +578,50 @@ namespace CastleWars.Client
         }
 
         /// <summary>The resource sites on the state map and one gather column: out, at work, and home with the cargo.</summary>
+        /// <summary>t75u: the state map seen from a keep on each of the four continents (your keep swaps places with a
+        /// bot's there for the frame, then goes home): snow, desert, marsh and jungle ground, props and weather, and the
+        /// minimap of the whole state.</summary>
+        private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var w = realm.ShotsWorld;
+            var me = w != null ? w.castles.Find(c => !c.bot) : null;
+            if (me == null) { Note("continent shots: no keep"); yield break; }
+            int homeX = me.x, homeY = me.y;
+            foreach (var id in Continents.All)
+            {
+                var centre = Continents.Centre(Continents.Index(id));
+                // a bot keep a little way from the continent's heart, so the board shows land around it
+                WorldCastle other = null; double best = double.MaxValue;
+                foreach (var c in w.castles)
+                {
+                    if (!c.bot || Continents.At(c.x, c.y) != id) continue;
+                    double d = Math.Abs(Math.Sqrt((c.x - centre.x) * (c.x - centre.x) + (c.y - centre.y) * (c.y - centre.y)) - 24);
+                    if (d < best) { best = d; other = c; }
+                }
+                if (other == null) continue;
+                int ox = other.x, oy = other.y;
+                other.x = me.x; other.y = me.y; me.x = ox; me.y = oy;
+                bool done = false;
+                game.Alliance.Refresh(() => done = true);
+                yield return Wait(() => done, 10f);
+                game.WorldMap.Open(game.Alliance.View);
+                game.Cam.Pitch = 40f;
+                game.Cam.FocusOn(WorldMapPresenter.Origin + new Vector3(0f, 0f, 8f), 120f);
+                game.Cam.Snap();
+                yield return Settle(60);
+                Note("continent " + id + ": keep at " + me.x + "," + me.y + " (" + Continents.At(me.x, me.y) + "), " + game.WorldMap.View.nearby.Count + " keeps and " + game.WorldMap.View.nodes.Count + " sites drawn");
+                yield return Capture("21b_continent_" + id);
+                game.WorldMap.Close();
+                yield return Settle(5);
+                // and back home again
+                me.x = homeX; me.y = homeY;
+                other.x = ox; other.y = oy;
+            }
+            bool back = false;
+            game.Alliance.Refresh(() => back = true);
+            yield return Wait(() => back, 10f);
+        }
+
         private IEnumerator GatherShots(GameBootstrap game, OfflineRealm realm)
         {
             var wv = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null)).world;

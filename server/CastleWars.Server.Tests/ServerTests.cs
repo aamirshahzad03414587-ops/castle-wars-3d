@@ -370,6 +370,11 @@ public class ServerTests : IAsyncLifetime
         var map = (await Json(await alice.GetAsync("/api/world"))).RootElement.GetProperty("world");
         // the state map is full: both lords plus bot lords up to the cap less 40 newcomer slots (t68u)
         Assert.Equal(960, map.GetProperty("castleCount").GetInt32());
+        // t75u: one state map with all four continents; Alice landed on one of them
+        Assert.Equal(400, map.GetProperty("mapSize").GetInt32());
+        Assert.Equal(4, map.GetProperty("continents").GetArrayLength());
+        Assert.Single(map.GetProperty("continents").EnumerateArray(), c => c.GetProperty("yours").GetBoolean());
+        Assert.Contains(map.GetProperty("you").GetProperty("continent").GetString(), new[] { "snow", "desert", "marsh", "jungle" });
         Assert.True(map.GetProperty("you").GetProperty("shielded").GetBoolean(), "a new keep starts under the beginner shield");
         Assert.True(map.GetProperty("nodes").GetArrayLength() > 20);
         Assert.Equal(1000, map.GetProperty("cap").GetInt32());

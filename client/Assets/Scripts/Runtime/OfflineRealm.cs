@@ -688,6 +688,9 @@ namespace CastleWars.Client
             _save = JsonUtility.FromJson<Save>(File.ReadAllText(SavePath));
         }
 
+        /// <summary>The phone's state map, for the screenshot fixture (it moves your keep to each continent in turn).</summary>
+        public WorldData ShotsWorld { get { Load(); return _save != null ? _save.world : null; } }
+
         private void Persist()
         {
             if (_save == null) return;

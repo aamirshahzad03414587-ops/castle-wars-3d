@@ -111,6 +111,8 @@ namespace CastleWars.Client
             Columns();
             _head.text = "<color=#EEC261>" + view.stateName + "</color>   " + view.castleCount.ToString("N0", CultureInfo.InvariantCulture) + " / " + view.cap.ToString("N0", CultureInfo.InvariantCulture) + " castles"
                 + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
+            var here = view.continents.FirstOrDefault(c => c.yours);
+            if (here != null) _head.text += "   <size=80%>· you hold land in <color=#9EE07A>" + here.name + "</color></size>";
             Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
             Marches();
         }
@@ -279,20 +281,33 @@ namespace CastleWars.Client
                     if (d == BoardRadius) continue;
                     bool enemyBank = along >= _riverAt + 12f;
                     float n = Noise(q, r, 2);
-                    var tint = enemyBank ? new Color(0.62f, 0.60f, 0.44f) : (n < 0.5f ? new Color(0.50f, 0.62f, 0.42f) : new Color(0.56f, 0.64f, 0.44f));
-                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
-                    ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", tint));
-                    if (Clear(pos)) 
+                    // t75u: which continent of the state this tile stands on (the board is drawn around you, so the
+                    // tile's place in the state is your keep's tile plus its offset); straits are open water
+                    int sx = you.x + Mathf.RoundToInt((pos.x - Origin.x) / Spacing), sy = you.y + Mathf.RoundToInt((pos.z - Origin.z) / Spacing);
+                    string land = enemyBank ? "" : Continents.At(sx, sy);
+                    if (land == Continents.Water)
                     {
-                        string deco = null;
-                        if (d >= BoardRadius - 2 && n < 0.5f) deco = n < 0.25f ? "Nature/mountain_A_grass_trees" : "Nature/hills_B_trees";
-                        else if (n < 0.16f) deco = "Nature/trees_A_medium";
-                        else if (n < 0.24f) deco = "Nature/trees_B_small";
-                        else if (n < 0.27f) deco = "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f));
-                        if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, Mathf.Floor(Noise(q, r, 3) * 6f) * 60f), ArtLibrary.Tinted("KayKitAtlas", new Color(0.80f, 0.86f, 0.78f)));
+                        if (Continents.Bridge(sx, sy)) ArtLibrary.Paint(ArtLibrary.Spawn("Tiles/hex_road_A", _board, pos, TileScale, 0f), ArtLibrary.Tinted("KayKitAtlas", new Color(0.78f, 0.70f, 0.60f)));
+                        continue;
                     }
+                    // the Mirelands are half water: open pools between the grass, lilies on them
+                    if (land == Continents.Marsh && Noise(q, r, 9) < 0.2f && Clear(pos))
+                    {
+                        if (Noise(q, r, 5) < 0.6f) ArtLibrary.Spawn("Nature/waterlily_" + (Noise(q, r, 6) < 0.5f ? "A" : "B"), _board, pos + Vector3.down * 0.28f * TileScale, TileScale, Noise(q, r, 3) * 360f);
+                        continue;
+                    }
+                    Material ground;
+                    if (enemyBank) ground = ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.60f, 0.44f));
+                    else if (BiomeProps.Plain(land)) ground = ArtLibrary.Tinted("LitBase", BiomeProps.Ground(land, n));
+                    else ground = ArtLibrary.Tinted("KayKitAtlas", BiomeProps.Ground(land, Mathf.Round(n * 2f) / 2f));
+                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    ArtLibrary.Paint(tile, ground);
+                    if (Clear(pos)) Deco(enemyBank ? "" : land, q, r, d, pos, n);
                 }
             }
+            _landHere = Continents.At(you.x, you.y);
+            BiomeProps.Weather(_landHere, _board, Origin + _outward * 18f, 110f);
+            MiniMap();
             var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
             sea.name = "State map river";
             Destroy(sea.GetComponent<Collider>());
@@ -311,6 +326,81 @@ namespace CastleWars.Client
             _ring.transform.SetParent(_sites, false);
             _ring.transform.localScale = new Vector3(14f, 0.08f, 14f);
             _ring.GetComponent<Renderer>().sharedMaterial = ArtLibrary.Material("PlotGold");
+        }
+
+        private string _landHere = "";
+
+        /// <summary>The props on one tile: snow pines and white peaks in Frostmark, cacti, sand hills and the odd palm
+        /// in Sunscorch, reeds and drowned trees in the Mirelands, dense trees and palms in the Verdant Wilds.</summary>
+        private void Deco(string land, int q, int r, int d, Vector3 pos, float n)
+        {
+            float yaw = Mathf.Floor(Noise(q, r, 3) * 6f) * 60f, n2 = Noise(q, r, 4);
+            var leaf = ArtLibrary.Tinted("KayKitAtlas", new Color(0.80f, 0.86f, 0.78f));
+            bool rim = d >= BoardRadius - 2 && n < 0.5f;
+            switch (land)
+            {
+                case Continents.Snow:
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn(n < 0.25f ? "Nature/mountain_A" : "Nature/mountain_B", _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.86f, 0.89f, 0.95f)));
+                    else if (n < 0.22f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.SnowPine, _board, pos + Scatter(q, r, i, 2.6f), 1.5f + n2 * 0.9f, yaw + i * 70f);
+                    else if (n < 0.27f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.70f, 0.74f, 0.80f)));
+                    break;
+                case Continents.Desert:
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn(n < 0.25f ? "Nature/hills_A" : "Nature/hill_single_B", _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.82f, 0.64f, 0.42f)));
+                    else if (n < 0.12f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Cactus, _board, pos + Scatter(q, r, i, 2.4f), 1.1f + n2 * 0.6f, yaw + i * 90f);
+                    else if (n < 0.15f) { for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.8f), 1.3f + n2 * 0.4f, yaw + i * 120f); }
+                    else if (n < 0.21f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/rock_single_" + (char)('A' + (int)(n2 * 4.99f)), _board, pos, TileScale, yaw), ArtLibrary.Tinted("LitBase", new Color(0.78f, 0.58f, 0.40f)));
+                    break;
+                case Continents.Marsh:
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/hills_C_trees", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.70f, 0.60f)));
+                    else if (n < 0.2f) for (int i = 0; i < 3; i++) BiomeProps.Spawn(BiomeProps.Reeds, _board, pos + Scatter(q, r, i, 3f), 1.6f + n2, yaw + i * 50f);
+                    else if (n < 0.28f) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/trees_B_small", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.55f, 0.62f, 0.52f)));
+                    else if (n < 0.32f) ArtLibrary.Spawn("Nature/waterplant_A", _board, pos, TileScale, yaw);
+                    break;
+                case Continents.Jungle:
+                    if (rim) ArtLibrary.Paint(ArtLibrary.Spawn("Nature/mountain_C_grass_trees", _board, pos, TileScale, yaw), leaf);
+                    else if (n < 0.24f) ArtLibrary.Paint(ArtLibrary.Spawn(n2 < 0.5f ? "Nature/trees_B_large" : "Nature/trees_A_large", _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", new Color(0.70f, 0.92f, 0.66f)));
+                    else if (n < 0.36f) for (int i = 0; i < 2; i++) BiomeProps.Spawn(BiomeProps.Palm, _board, pos + Scatter(q, r, i, 2.6f), 1.4f + n2 * 0.5f, yaw + i * 140f);
+                    break;
+                default:
+                    string deco = null;
+                    if (rim) deco = n < 0.25f ? "Nature/mountain_A_grass_trees" : "Nature/hills_B_trees";
+                    else if (n < 0.16f) deco = "Nature/trees_A_medium";
+                    else if (n < 0.24f) deco = "Nature/trees_B_small";
+                    if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw), leaf);
+                    break;
+            }
+        }
+
+        private static Vector3 Scatter(int q, int r, int i, float spread)
+        {
+            float a = Noise(q + i * 13, r - i * 7, 11) * Mathf.PI * 2f, d = (0.3f + Noise(q - i, r + i, 12) * 0.7f) * spread;
+            return new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+        }
+
+        private RawImage _mini;
+        private RectTransform _miniDot, _miniView;
+        private TextMeshProUGUI _miniText;
+        private static Texture2D _miniTex;
+
+        /// <summary>The whole state in the top-right corner: the four continents, the straits, your keep and the part drawn in 3D.</summary>
+        private void MiniMap()
+        {
+            var v = View;
+            if (_mini == null || v == null || v.you == null) return;
+            if (_miniTex == null) _miniTex = BiomeProps.Minimap(160);
+            _mini.texture = _miniTex;
+            float size = WorldDesk.MapSize;
+            var box = ((RectTransform)_mini.transform).rect.size;
+            _miniDot.anchoredPosition = new Vector2(v.you.x / size * box.x, v.you.y / size * box.y);
+            float drawn = 0f;
+            foreach (var c in v.nearby) drawn = Mathf.Max(drawn, Mathf.Max(Mathf.Abs(c.x - v.you.x), Mathf.Abs(c.y - v.you.y)));
+            float w = Mathf.Max(10f, drawn * 2f) / size * box.x;
+            _miniView.sizeDelta = new Vector2(w, w);
+            _miniView.anchoredPosition = _miniDot.anchoredPosition;
+            var lines = new List<string>();
+            foreach (var c in v.continents)
+                lines.Add((c.yours ? "<color=#EEC261>> " : "<color=#E8DCC0>") + c.name + "</color>  <size=85%>" + c.keeps.ToString("N0", CultureInfo.InvariantCulture) + " keeps · " + c.players + " lords</size>");
+            _miniText.text = string.Join("\n", lines);
         }
 
         private bool Clear(Vector3 pos)
@@ -439,7 +529,7 @@ namespace CastleWars.Client
             if (_ring != null) _ring.transform.position = Spot(id) + Vector3.up * 0.15f;
             var w = View.war;
             string relation = c.you ? "Your keep" : c.ally ? "Ally" + (string.IsNullOrEmpty(c.allianceTag) ? "" : " [" + c.allianceTag + "]") : c.enemy ? "Enemy — " + w.enemyStateName : string.IsNullOrEmpty(c.allianceTag) ? "Unaligned lord" : "[" + c.allianceTag + "]";
-            _info.text = "<color=#EEC261>" + c.lord + "</color> — " + c.name + "   <size=80%>" + relation + (c.bot ? " · bot" : "") + "</size>\nKeep " + c.keepLevel + " · power " + c.power.ToString("N0", CultureInfo.InvariantCulture)
+            _info.text = "<color=#EEC261>" + c.lord + "</color> — " + c.name + "   <size=80%>" + relation + (c.bot ? " · bot" : "") + "</size>\nKeep " + c.keepLevel + (c.enemy || string.IsNullOrEmpty(c.continent) ? "" : " · " + Continents.Name(c.continent)) + " · power " + c.power.ToString("N0", CultureInfo.InvariantCulture)
                 + (c.enemy ? " · " + c.defenders + " defenders" + (c.shielded ? " · shielded" : "") : c.you ? "" : " · " + c.distance + " leagues away");
             _action = null;
             int home = View.home.Sum(t => t.count);
@@ -583,6 +673,21 @@ namespace CastleWars.Client
             var mt = UiSkin.Rect(mp, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -24f));
             _marches = UiSkin.Text(mt, "", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             _marches.richText = true;
+            // t75u: the whole state (four continents) as a small map, your keep marked
+            var mm = UiSkin.Rect(_ui, "State minimap", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -136f), new Vector2(360f, 520f));
+            UiSkin.Image(mm, UiSkin.Panel, new Color(1f, 1f, 1f, 0.9f));
+            var pic = UiSkin.Rect(mm, "Map", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(320f, 320f));
+            _mini = pic.gameObject.AddComponent<RawImage>();
+            _mini.raycastTarget = false;
+            _miniView = UiSkin.Rect(pic, "Drawn", Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
+            var frame = _miniView.gameObject.AddComponent<Outline>();
+            var fi = _miniView.gameObject.AddComponent<Image>(); fi.color = new Color(1f, 1f, 1f, 0.18f); fi.raycastTarget = false;
+            frame.effectColor = new Color(1f, 0.95f, 0.75f, 0.9f); frame.effectDistance = new Vector2(2f, 2f);
+            _miniDot = UiSkin.Rect(pic, "You", Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
+            var dot = _miniDot.gameObject.AddComponent<Image>(); dot.color = new Color(1f, 0.25f, 0.2f); dot.raycastTarget = false;
+            var mtxt = UiSkin.Rect(mm, "Continents", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-30f, 160f));
+            _miniText = UiSkin.Text(mtxt, "", 24f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            _miniText.richText = true;
             _ui.gameObject.SetActive(false);
         }
     }
