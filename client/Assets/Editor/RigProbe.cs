@@ -1,22 +1,17 @@
 using UnityEngine;
 namespace CastleWars.Client.EditorTools
 {
-    /// <summary>Batchmode diagnostic: logs where the attached weapons and the cavalry seat end up.</summary>
+    /// <summary>Batchmode diagnostic: logs native sizes of kit pieces.</summary>
     public static class RigProbe
     {
         public static void Run()
         {
-            foreach (var role in new[] { CharacterRole.Archer, CharacterRole.Spearman, CharacterRole.Cavalry })
-            foreach (var enemy in new[] { false, true })
+            foreach (var p in new[] { "Neutral/wall_straight", "Neutral/wall_straight_gate", "Neutral/wall_corner_A_outside", "Neutral/fence_wood_straight", "Neutral/fence_wood_straight_gate", "Neutral/fence_stone_straight", "Buildings/building_tower_A_blue", "Buildings/building_tower_B_blue", "Buildings/building_castle_blue", "Buildings/building_home_A_blue", "Buildings/building_barracks_blue", "Tiles/hex_grass" })
             {
-                var rig = CharacterRig.Create(role, null, Vector3.zero, 1.9f, 0, enemy);
-                Debug.Log("[probe] " + role + " enemy=" + enemy + " root=" + rig.name);
-                foreach (var r in rig.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (!r.gameObject.activeInHierarchy) continue;
-                    Debug.Log("[probe]   " + r.name + " " + r.GetType().Name + " bounds c=" + r.bounds.center.ToString("F2") + " s=" + r.bounds.size.ToString("F2") + " mats=" + r.sharedMaterials.Length + " first=" + (r.sharedMaterial ? r.sharedMaterial.name + "/" + r.sharedMaterial.shader.name : "null"));
-                }
-                Object.DestroyImmediate(rig.Mount != null ? rig.Mount.gameObject : rig.gameObject);
+                var go = ArtLibrary.Spawn(p, null, Vector3.zero, 1f, 0f, null);
+                var b = ArtLibrary.LocalBounds(go);
+                Debug.Log("[probe] " + p + " size=" + b.size.ToString("F2") + " center=" + b.center.ToString("F2"));
+                Object.DestroyImmediate(go);
             }
         }
     }

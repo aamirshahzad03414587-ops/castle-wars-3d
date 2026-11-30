@@ -105,6 +105,7 @@ namespace CastleWars.Client
             var keep = BuildingCatalog.Get(BuildingId.RoyalCastle);
             var view = BuildingVisuals.Create(_buildings, "title-keep", "RoyalCastle", 1, CityGrid.CastleX, CityGrid.CastleY, keep.Width, keep.Height, keep.BespokeMesh);
             foreach (var label in view.GetComponentsInChildren<TMPro.TMP_Text>(true)) label.gameObject.SetActive(false);
+            CityRampart.Build(_buildings, 0);
             // keep the ruin off to the right of the title and the PLAY button
             var right = Quaternion.Euler(0f, 35f, 0f) * Vector3.right;
             Cam.Focus = CastleFocus() - right * 5.5f + Vector3.up * 1.6f;
@@ -316,6 +317,9 @@ namespace CastleWars.Client
                     doors.Add(CityTerrain.CellCenter(b.x, b.y, b.width, b.height));
                 }
             }
+            int wallLevel = 0;
+            if (city.buildings != null) foreach (var b in city.buildings) if (b.kind == "CityWalls") wallLevel = b.level;
+            CityRampart.Build(_buildings, wallLevel);
             if (CityTerrain.Instance != null) CityTerrain.Instance.PaintCity(footprints, castle);
             Citizens.Retarget(doors);
             var gate = CityTerrain.CellCenter(castle.x, castle.y, castle.width, castle.height);

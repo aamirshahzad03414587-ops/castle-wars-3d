@@ -102,7 +102,7 @@ There is one civilization: a single human medieval kingdom (`Civilizations.Human
 
 `BattleResolver` reads class counters, terrain attack and defense, morale, and one attacker's commander. The same stacks, terrain, commander, and seed always produce the same report. The winner is `attacker` or `defender`. The client is given the rounds so it can play them back. It is not given a way to file a different winner.
 
-Commanders are seven roles: striker, warden, marshal, breaker (wall-breaker, formerly siege), mender, scout and castellan. These are commander specialties, not troop types. This build stores one per account, paid with one ticket through the rule-based forge. Skill trees and equipment are not implemented. `HeroForge.ModelCallWired` is false.
+Commanders are seven roles: striker, warden, marshal, breaker (wall-breaker, formerly siege), mender, tracker and castellan. These are commander specialties, not troop types. This build stores one per account, paid with one ticket through the rule-based forge. Skill trees and equipment are not implemented. `HeroForge.ModelCallWired` is false.
 
 ## Client
 

@@ -18,6 +18,14 @@ namespace CastleWars.Client
     /// </summary>
     public sealed class FieldPresenter : MonoBehaviour
     {
+        // calmer, less saturated ground colours for the region board (multiplied onto the kit atlas)
+        private static readonly Color MeadowTint = new Color(0.50f, 0.62f, 0.42f);
+        private static readonly Color GrassTint = new Color(0.56f, 0.64f, 0.44f);
+        private static readonly Color HeathTint = new Color(0.68f, 0.63f, 0.46f);
+        private static readonly Color ForestTint = new Color(0.42f, 0.52f, 0.36f);
+        private static readonly Color RoadTint = new Color(0.70f, 0.56f, 0.40f);
+        private static readonly Color WaterTint = new Color(0.62f, 0.74f, 0.80f);
+        private static readonly Color DecoTint = new Color(0.80f, 0.86f, 0.78f);
         public static readonly Vector3 RegionOrigin = new Vector3(560f, 0f, 60f);
         public const float TileScale = 3f;
         public const float UnitsPerField = 2.4f;
@@ -285,16 +293,17 @@ namespace CastleWars.Client
                     if (d > BoardRadius) continue;
                     var pos = HexToWorld(center, q, r);
                     bool water = d == BoardRadius || (d == BoardRadius - 1 && Noise(q, r, 1) < 0.45f);
-                    var tile = ArtLibrary.Spawn(water ? "Tiles/hex_water" : "Tiles/hex_grass", _board, pos, TileScale, 0f);
-                    if (!water) ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.8f, 0.5f)));
                     if (water)
                     {
+                        var waterTile = ArtLibrary.Spawn("Tiles/hex_water", _board, pos, TileScale, 0f);
+                        ArtLibrary.Paint(waterTile, ArtLibrary.Tinted("KayKitAtlas", WaterTint));
                         if (Noise(q, r, 9) < 0.18f) ArtLibrary.Spawn(Noise(q, r, 10) < 0.5f ? "Nature/waterlily_A" : "Nature/waterplant_B", _board, pos + new Vector3(0f, -0.9f, 0f), TileScale, Noise(q, r, 11) * 360f);
                         continue;
                     }
                     // keep the home, the camps, the roads and the battle grounds clear
                     float clear = Vector3.Distance(Flat(pos), Flat(home));
                     bool reserved = clear < HexW * 1.6f;
+                    bool road = false;
                     float nearest = float.MaxValue;
                     int nearestCamp = -1;
                     for (int i = 0; i < camps.Count; i++)
@@ -302,20 +311,34 @@ namespace CastleWars.Client
                         float dc = Vector3.Distance(Flat(pos), Flat(camps[i]));
                         if (dc < nearest) { nearest = dc; nearestCamp = i; }
                         if (dc < HexW * 1.3f) reserved = true;
-                        if (DistanceToSegment(pos, home, camps[i]) < HexW * 0.75f) reserved = true;
+                        if (DistanceToSegment(pos, home, camps[i]) < HexW * 0.75f) { reserved = true; road = true; }
                     }
+                    var flavour = nearestCamp >= 0 && nearest < HexW * 3.2f ? flavours[nearestCamp] : Terrain.Plains;
+                    // ground colour: meadow, grass and dry heath patches, darker under forests, trodden earth on the roads
+                    float patch = Mathf.PerlinNoise(q * 0.33f + 4.1f, r * 0.33f + 9.7f);
+                    Color ground = patch < 0.4f ? MeadowTint : patch < 0.6f ? GrassTint : HeathTint;
+                    if (flavour == Terrain.Forest) ground = ForestTint;
+                    else if (flavour == Terrain.Hills) ground = HeathTint;
+                    if (road && clear > HexW * 1.6f) ground = RoadTint;
+                    // terraces: raised highland clusters away from the roads and sites
+                    bool highland = !reserved && d >= 2 && Mathf.PerlinNoise(q * 0.28f + 1.3f, r * 0.28f + 6.2f) > 0.6f;
+                    if (highland) pos.y += TileScale * 0.5f;
+                    var tile = ArtLibrary.Spawn("Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", ground));
                     if (reserved) continue;
                     float n = Noise(q, r, 2);
                     float yaw = Mathf.Floor(Noise(q, r, 3) * 6f) * 60f;
-                    var flavour = nearestCamp >= 0 && nearest < HexW * 3.2f ? flavours[nearestCamp] : Terrain.Plains;
                     string deco = null;
                     if (flavour == Terrain.Forest) deco = n < 0.75f ? (n < 0.4f ? "Nature/trees_A_large" : "Nature/trees_B_medium") : null;
                     else if (flavour == Terrain.Hills) deco = n < 0.6f ? (n < 0.3f ? "Nature/hills_A_trees" : "Nature/hill_single_B") : null;
                     else if (d >= BoardRadius - 2 && n < 0.45f) deco = n < 0.2f ? "Nature/mountain_A_grass_trees" : (n < 0.32f ? "Nature/mountain_B_grass" : "Nature/hills_B_trees");
+                    else if (highland && n < 0.35f) deco = n < 0.15f ? "Nature/hill_single_A" : "Nature/trees_B_large";
                     else if (n < 0.22f) deco = "Nature/trees_A_medium";
                     else if (n < 0.32f) deco = "Nature/trees_B_small";
                     else if (n < 0.37f) deco = "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f));
                     else if (n < 0.43f) deco = "Nature/tree_single_A";
+                    if (deco != null) ArtLibrary.Paint(ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw), ArtLibrary.Tinted("KayKitAtlas", DecoTint));
+                    deco = null;
                     if (deco != null) ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw);
                 }
             }
@@ -330,7 +353,6 @@ namespace CastleWars.Client
             seaRenderer.sharedMaterial = ArtLibrary.Material("Water");
             seaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             seaRenderer.receiveShadows = false;
-            sea.AddComponent<WaterRipple>();
             for (int i = 0; i < 6; i++)
             {
                 var cloud = ArtLibrary.Spawn(i % 2 == 0 ? "Nature/cloud_big" : "Nature/cloud_small", _board, center + new Vector3(Mathf.Sin(i * 1.7f) * 60f, 26f + i * 2.5f, Mathf.Cos(i * 2.3f) * 55f), TileScale * 2.2f, i * 47f);
@@ -543,9 +565,9 @@ namespace CastleWars.Client
             var spot = npc != null ? BattleSpot(npc) : BoardCenter();
             var toCamp = npc != null ? Flat(CampWorld(npc) - HomeWorld()).normalized : Vector3.forward;
             var side = Vector3.Cross(Vector3.up, toCamp);
-            _camera.FocusOn(spot + Vector3.up * 0.5f, 26f);
+            _camera.FocusOn(spot + Vector3.up * 0.6f, 19f);
             _camera.Yaw = Quaternion.LookRotation(side).eulerAngles.y + 20f;
-            _camera.Pitch = 34f;
+            _camera.Pitch = 28f;
 
             for (int i = _battle.childCount - 1; i >= 0; i--) Destroy(_battle.GetChild(i).gameObject);
             var report = envelope.report;
@@ -565,8 +587,8 @@ namespace CastleWars.Client
             {
                 t += Time.deltaTime;
                 float k = Mathf.SmoothStep(0f, 1f, t / 1.3f);
-                foreach (var f in left) if (!f.Ranged) f.Rig.transform.position = f.Home + toCamp * 3.6f * k;
-                foreach (var f in right) if (!f.Ranged) f.Rig.transform.position = f.Home - toCamp * 3.6f * k;
+                foreach (var f in left) if (!f.Ranged) f.Rig.transform.position = f.Home + toCamp * MeleeAdvance * k;
+                foreach (var f in right) if (!f.Ranged) f.Rig.transform.position = f.Home - toCamp * MeleeAdvance * k;
                 yield return null;
             }
             foreach (var f in left) f.Rig.Play(Guard(f), 0.2f);
@@ -580,17 +602,16 @@ namespace CastleWars.Client
             foreach (var round in rounds)
             {
                 Log("Round " + round.number + ": you dealt <color=#8FD07A>" + Mathf.RoundToInt(round.attackerDamage) + "</color>, took <color=#F26B59>" + Mathf.RoundToInt(round.defenderDamage) + "</color> · morale " + Mathf.RoundToInt(round.attackerMorale) + " / " + Mathf.RoundToInt(round.defenderMorale) + (string.IsNullOrEmpty(round.note) ? "" : " · " + round.note));
-                Strike(left, round.number);
-                yield return new WaitForSeconds(0.45f);
-                Strike(right, round.number + 1);
                 dealtRight += round.attackerDamage;
                 dealtLeft += round.defenderDamage;
                 int wantRight = totalToRight <= 0f ? 0 : Mathf.Min(rightDeaths, Mathf.RoundToInt(rightDeaths * dealtRight / totalToRight));
                 int wantLeft = totalToLeft <= 0f ? 0 : Mathf.Min(leftDeaths, Mathf.RoundToInt(leftDeaths * dealtLeft / totalToLeft));
-                yield return new WaitForSeconds(0.35f);
+                // a real exchange: every soldier still standing swings, stabs or looses again and again,
+                // the other side flinches, and the round's losses fall in the middle of it
+                yield return Exchange(left, right, RoundSeconds * 0.55f, round.number);
                 killedRight = Fall(right, wantRight, killedRight);
                 killedLeft = Fall(left, wantLeft, killedLeft);
-                yield return new WaitForSeconds(0.75f);
+                yield return Exchange(left, right, RoundSeconds * 0.45f, round.number + 7);
             }
             Fall(right, rightDeaths, killedRight);
             Fall(left, leftDeaths, killedLeft);
@@ -664,6 +685,71 @@ namespace CastleWars.Client
             var flag = ArtLibrary.Spawn("Props/flag_blue", _battle, center - facing * 4.2f, TileScale * 0.7f, Quaternion.LookRotation(facing).eulerAngles.y);
             flag.name = "Standard";
             return list;
+        }
+
+        public const float MeleeAdvance = 5.7f;
+        public static float RoundSeconds = 3.2f;
+
+        private IEnumerator Exchange(List<Fighter> left, List<Fighter> right, float seconds, int seed)
+        {
+            var rng = new System.Random(seed * 7919 + left.Count * 31 + right.Count);
+            var next = new Dictionary<Fighter, float>();
+            foreach (var f in left) next[f] = (float)rng.NextDouble() * 0.5f;
+            foreach (var f in right) next[f] = 0.25f + (float)rng.NextDouble() * 0.5f;
+            float t = 0f;
+            while (t < seconds)
+            {
+                foreach (var pair in new[] { (left, right), (right, left) })
+                {
+                    foreach (var f in pair.Item1)
+                    {
+                        if (f.Dead || next[f] > t) continue;
+                        string clip = AttackClip(f, rng.Next(4));
+                        float speed = 0.95f + (float)rng.NextDouble() * 0.25f;
+                        f.Rig.Play(clip, 0.08f, speed, 0f);
+                        f.Rig.StartCoroutine(BackToGuard(f, f.Rig.ClipLength(clip) / speed));
+                        next[f] = t + f.Rig.ClipLength(clip) / speed + 0.15f + (float)rng.NextDouble() * 0.45f;
+                        // the soldier opposite (or a random one for archers) takes the blow
+                        var foes = pair.Item2.FindAll(o => !o.Dead);
+                        if (foes.Count > 0 && rng.NextDouble() < 0.55)
+                        {
+                            var target = foes[rng.Next(foes.Count)];
+                            if (next[target] > t + 0.5f)
+                            {
+                                target.Rig.StartCoroutine(Flinch(target, 0.3f));
+                            }
+                        }
+                    }
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+        }
+
+        private static IEnumerator Flinch(Fighter f, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (f.Dead) yield break;
+            f.Rig.Play(f.Rig.Role == CharacterRole.Cavalry ? "Hit_A" : (f.Ranged ? "Hit_A" : "Block_Hit"), 0.06f);
+            f.Rig.StartCoroutine(BackToGuard(f, 0.55f));
+        }
+
+        private static string AttackClip(Fighter f, int pick)
+        {
+            switch (f.Rig.Role)
+            {
+                case CharacterRole.Archer: return "1H_Ranged_Shoot";
+                case CharacterRole.Spearman: return pick % 2 == 0 ? "1H_Melee_Attack_Stab" : "1H_Melee_Attack_Chop";
+                case CharacterRole.Cavalry: return pick % 2 == 0 ? "1H_Melee_Attack_Slice_Diagonal" : "1H_Melee_Attack_Slice_Horizontal";
+                default:
+                    switch (pick)
+                    {
+                        case 0: return "1H_Melee_Attack_Chop";
+                        case 1: return "1H_Melee_Attack_Slice_Horizontal";
+                        case 2: return "1H_Melee_Attack_Slice_Diagonal";
+                        default: return "1H_Melee_Attack_Stab";
+                    }
+            }
         }
 
         private static void Strike(List<Fighter> side, int seed)

@@ -14,7 +14,7 @@ namespace CastleWars.Client
     /// </summary>
     public static class BuildingVisuals
     {
-        public const float ModelScale = 2.6f;
+        public const float ModelScale = 3.6f;
         public const float FacingYaw = 215f;
 
         private sealed class Recipe
@@ -154,7 +154,7 @@ namespace CastleWars.Client
         {
             float grand = 1f + (stage - 1) * 0.04f;
             var keep = ArtLibrary.Spawn("Buildings/building_castle_blue", body, Vector3.zero);
-            Fit(keep, footprint * 0.62f, ModelScale * grand);
+            Fit(keep, footprint * 0.66f, ModelScale * grand);
             float r = footprint * 0.43f;
             // Stage 1: a timber palisade around the keep.
             if (stage <= 2)

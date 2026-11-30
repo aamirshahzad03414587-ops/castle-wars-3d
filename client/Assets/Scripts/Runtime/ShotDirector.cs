@@ -189,9 +189,9 @@ namespace CastleWars.Client
             Note("battle: " + env.report.winner + " in " + env.report.rounds.Length + " rounds — " + env.report.summary);
             bool done = false;
             game.Field.WatchReport(() => done = true);
-            yield return new WaitForSeconds(1.3f + 0.45f + 0.35f + 0.1f + 1.55f);
+            yield return new WaitForSeconds(1.3f + 0.9f);
             yield return Capture("07_battle_replay");
-            yield return new WaitForSeconds(0.9f);
+            yield return new WaitForSeconds(1.1f);
             yield return Capture("07b_battle_replay");
             yield return Wait(() => done, 60f);
             yield return Capture("08_battle_result");
@@ -210,7 +210,7 @@ namespace CastleWars.Client
         {
             var root = new GameObject("Troop lineup").transform;
             // on the dirt road south of the city, outside the building grid
-            var centre = CityTerrain.Center + new Vector3(-3f, 0f, -30f);
+            var centre = CityTerrain.Center + new Vector3(0f, 0f, -(CityTerrain.Half + 8f));
             var roles = new[] { CharacterRole.Swordsman, CharacterRole.Spearman, CharacterRole.Archer, CharacterRole.Cavalry };
             var names = new[] { "SWORDSMAN", "SPEARMAN", "ARCHER", "CAVALRY" };
             for (int side = 0; side < 2; side++)
