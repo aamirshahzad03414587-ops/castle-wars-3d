@@ -13,6 +13,27 @@ namespace CastleWars.Simulation
         public int AbilityBonus { get; set; }
     }
 
+    /// <summary>Percent bonuses one side brings from research (attack per troop class, health for all).</summary>
+    public sealed class BattleModifiers
+    {
+        public float InfantryAttack;
+        public float SpearAttack;
+        public float RangedAttack;
+        public float CavalryAttack;
+        public float Health;
+
+        public float AttackFor(UnitClass cls)
+        {
+            switch (cls)
+            {
+                case UnitClass.Spear: return SpearAttack;
+                case UnitClass.Ranged: return RangedAttack;
+                case UnitClass.Cavalry: return CavalryAttack;
+                default: return InfantryAttack;
+            }
+        }
+    }
+
     public sealed class BattleRound
     {
         public int Number { get; set; }
@@ -58,8 +79,20 @@ namespace CastleWars.Simulation
             CommanderEffect? attackerCommander,
             int seed)
         {
-            var left = Build(attackers, terrain);
-            var right = Build(defenders, terrain);
+            return Resolve(attackers, defenders, terrain, attackerCommander, seed, null, null);
+        }
+
+        public static BattleReport Resolve(
+            IReadOnlyList<ArmyStack> attackers,
+            IReadOnlyList<ArmyStack> defenders,
+            Terrain terrain,
+            CommanderEffect? attackerCommander,
+            int seed,
+            BattleModifiers? attackerMods,
+            BattleModifiers? defenderMods)
+        {
+            var left = Build(attackers, terrain, attackerMods);
+            var right = Build(defenders, terrain, defenderMods);
             float leftMorale = AverageMorale(left);
             float rightMorale = AverageMorale(right);
             var rounds = new List<BattleRound>();
@@ -154,7 +187,7 @@ namespace CastleWars.Simulation
             public float Morale;
         }
 
-        private static List<LiveStack> Build(IReadOnlyList<ArmyStack> stacks, Terrain terrain)
+        private static List<LiveStack> Build(IReadOnlyList<ArmyStack> stacks, Terrain terrain, BattleModifiers? mods = null)
         {
             var list = new List<LiveStack>();
             if (stacks == null) return list;
@@ -165,7 +198,7 @@ namespace CastleWars.Simulation
                 UnitDefinition unit;
                 if (!UnitCatalog.TryGet(stack.UnitId, out unit)) continue;
                 var stats = UnitMath.Effective(unit, stack.Tier, terrain);
-                float hp = stats.Health * stack.Count;
+                float hp = stats.Health * stack.Count * (mods == null ? 1f : 1f + mods.Health / 100f);
                 list.Add(new LiveStack
                 {
                     UnitId = unit.Id,
@@ -174,7 +207,7 @@ namespace CastleWars.Simulation
                     Count = stack.Count,
                     Hp = hp,
                     InitialHp = hp,
-                    Attack = stats.Attack * stack.Count,
+                    Attack = stats.Attack * stack.Count * (mods == null ? 1f : 1f + mods.AttackFor(unit.Class) / 100f),
                     Armor = stats.Armor,
                     Morale = stats.Morale
                 });

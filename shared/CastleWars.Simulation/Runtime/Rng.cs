@@ -31,6 +31,16 @@ namespace CastleWars.Simulation
             return values;
         }
 
+        /// <summary>The index-th value of the Mulberry32 stream for a seed, in [0, 1).</summary>
+        public static double Unit(int seed, int index)
+        {
+            int state = unchecked(seed ^ (index * 0x5bd1e995));
+            double value;
+            NextMulberryState(state, out value);
+            NextMulberryState(unchecked(state + 1), out double second);
+            return (value + second) % 1.0;
+        }
+
         /// <summary>FNV-1a, returned as a uint32 the way the live game's hashString does.</summary>
         public static uint HashString(string input)
         {
