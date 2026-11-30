@@ -394,13 +394,14 @@ namespace CastleWars.Client
                 }
                 ArtLibrary.Spawn("Props/flag_red", site, Quaternion.Euler(0f, face, 0f) * new Vector3(1.8f, 0f, 1.8f), TileScale, face);
                 int garrison = Garrison(npc);
-                int shown = Mathf.Clamp(garrison, 1, 6);
-                for (int i = 0; i < shown; i++)
+                var guardRoles = Column(npc.troops, 6);
+                for (int i = 0; i < guardRoles.Count; i++)
                 {
-                    var local = Quaternion.Euler(0f, face, 0f) * new Vector3((i - (shown - 1) * 0.5f) * 1.5f, 0f, 3.4f + (i % 2) * 0.8f);
-                    var g = CharacterRig.Create(CharacterRole.Raider, site, local, SoldierHeight, i);
-                    g.transform.rotation = Quaternion.Euler(0f, face, 0f);
-                    g.Play(i % 3 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
+                    int shown = guardRoles.Count;
+                    var local = Quaternion.Euler(0f, face, 0f) * new Vector3((i - (shown - 1) * 0.5f) * 1.7f, 0f, 3.4f + (i % 2) * 0.9f);
+                    var g = CharacterRig.Create(guardRoles[i], site, local, SoldierHeight, i, true);
+                    g.Face(Quaternion.Euler(0f, face, 0f) * Vector3.forward);
+                    g.Play(guardRoles[i] == CharacterRole.Archer ? "2H_Ranged_Aiming" : i % 3 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
                 }
                 Label(site, npc.name + "  <size=70%><color=#F26B59>Lv " + npc.level + " · " + garrison + " men</color></size>", new Color(1f, 0.9f, 0.75f), 7f);
             }
@@ -452,6 +453,7 @@ namespace CastleWars.Client
                 int row = i / cols, col = i % cols;
                 var local = new Vector3((col - 1) * 1.25f + (row % 2) * 0.2f, 0f, -row * 1.45f);
                 var rig = CharacterRig.Create(roles[i], _squad, local, SoldierHeight, i);
+                rig.transform.localRotation = Quaternion.Euler(0f, rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f, 0f);
                 rig.Play("Walking_A", 0f, 1f, (i * 0.17f) % 1f);
                 _marchers.Add(rig);
             }
@@ -495,7 +497,7 @@ namespace CastleWars.Client
             var list = new List<CharacterRole>();
             int total = 0;
             if (stacks != null) foreach (var s in stacks) total += s.count;
-            if (total <= 0) { list.Add(CharacterRole.Infantry); return list; }
+            if (total <= 0) { list.Add(CharacterRole.Swordsman); return list; }
             int shown = Mathf.Clamp(total, 1, max);
             foreach (var s in stacks)
             {
@@ -505,10 +507,17 @@ namespace CastleWars.Client
             return list;
         }
 
-        private static CharacterRole RoleFor(string unitId)
+        /// <summary>The animated human model that stands for each of the four troop types.</summary>
+        public static CharacterRole RoleFor(string unitId)
         {
-            if (UnitCatalog.TryGet(unitId ?? "", out var unit) && unit.Class == UnitClass.Ranged) return CharacterRole.Archer;
-            return CharacterRole.Infantry;
+            if (!UnitCatalog.TryGet(unitId ?? "", out var unit)) return CharacterRole.Swordsman;
+            switch (unit.Class)
+            {
+                case UnitClass.Ranged: return CharacterRole.Archer;
+                case UnitClass.Cavalry: return CharacterRole.Cavalry;
+                case UnitClass.Spear: return CharacterRole.Spearman;
+                default: return CharacterRole.Swordsman;
+            }
         }
 
         // ---------------- battle replay ----------------
@@ -558,8 +567,8 @@ namespace CastleWars.Client
                 foreach (var f in right) if (!f.Ranged) f.Rig.transform.position = f.Home - toCamp * 3.6f * k;
                 yield return null;
             }
-            foreach (var f in left) f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : "Blocking", 0.2f);
-            foreach (var f in right) f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : "2H_Melee_Idle", 0.2f);
+            foreach (var f in left) f.Rig.Play(Guard(f), 0.2f);
+            foreach (var f in right) f.Rig.Play(Guard(f), 0.2f);
 
             var rounds = report.rounds ?? new RoundDto[0];
             float totalToLeft = 0f, totalToRight = 0f;
@@ -611,14 +620,14 @@ namespace CastleWars.Client
             int shown = Mathf.Clamp(total, 1, 10);
             if (lines == null || total == 0)
             {
-                for (int i = 0; i < 3; i++) roles.Add(attacker ? CharacterRole.Infantry : CharacterRole.Raider);
+                for (int i = 0; i < 3; i++) roles.Add(CharacterRole.Swordsman);
                 return roles;
             }
             foreach (var l in lines)
             {
                 int n = Mathf.Max(1, Mathf.RoundToInt(shown * (l.lost + l.remaining) / (float)total));
-                bool ranged = UnitCatalog.TryGet(l.unitId ?? "", out var unit) && unit.Class == UnitClass.Ranged;
-                for (int i = 0; i < n && roles.Count < 10; i++) roles.Add(attacker ? (ranged ? CharacterRole.Archer : CharacterRole.Infantry) : CharacterRole.Raider);
+                var role = RoleFor(l.unitId);
+                for (int i = 0; i < n && roles.Count < 10; i++) roles.Add(role);
             }
             return roles;
         }
@@ -644,8 +653,8 @@ namespace CastleWars.Client
                 int index = isRanged ? ri++ : mi++;
                 int count = isRanged ? ranged : melee;
                 var pos = center + side * ((index - (count - 1) * 0.5f) * 1.6f) - facing * (isRanged ? 2.4f : 0f) + side * (isRanged ? 0.6f : 0f);
-                var rig = CharacterRig.Create(roles[i], _battle, pos, SoldierHeight, i);
-                rig.transform.rotation = Quaternion.LookRotation(facing);
+                var rig = CharacterRig.Create(roles[i], _battle, pos, SoldierHeight, i, !attacker);
+                rig.Face(facing);
                 rig.Play("Idle", 0f, 1f, i * 0.13f);
                 list.Add(new Fighter { Rig = rig, Ranged = isRanged, Home = pos });
             }
@@ -662,7 +671,14 @@ namespace CastleWars.Client
                 var f = side[i];
                 if (f.Dead) continue;
                 if ((i + seed) % 3 == 2) continue;
-                string clip = f.Ranged ? "2H_Ranged_Shoot" : f.Rig.Role == CharacterRole.Raider ? ((i % 3 == 0) ? "2H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Diagonal") : ((i + seed) % 2 == 0 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Horizontal");
+                string clip;
+                switch (f.Rig.Role)
+                {
+                    case CharacterRole.Archer: clip = "2H_Ranged_Shoot"; break;
+                    case CharacterRole.Spearman: clip = "1H_Melee_Attack_Stab"; break;
+                    case CharacterRole.Cavalry: clip = "1H_Melee_Attack_Slice_Diagonal"; break;
+                    default: clip = (i + seed) % 2 == 0 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Horizontal"; break;
+                }
                 f.Rig.Play(clip, 0.08f, 1.1f, 0f);
                 f.Rig.StartCoroutine(BackToGuard(f, f.Rig.ClipLength(clip) / 1.1f));
             }
@@ -672,7 +688,14 @@ namespace CastleWars.Client
         {
             yield return new WaitForSeconds(after * 0.95f);
             if (f.Dead) yield break;
-            f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : f.Rig.Role == CharacterRole.Raider ? "2H_Melee_Idle" : "Blocking", 0.15f);
+            f.Rig.Play(Guard(f), 0.15f);
+        }
+
+        private static string Guard(Fighter f)
+        {
+            if (f.Ranged) return "2H_Ranged_Aiming";
+            if (f.Rig.Role == CharacterRole.Cavalry) return "Idle";
+            return f.Rig.Enemy ? "2H_Melee_Idle" : "Blocking";
         }
 
         private static int Fall(List<Fighter> side, int want, int already)
@@ -751,8 +774,10 @@ namespace CastleWars.Client
             _body.text = sb.ToString();
 
             for (int i = _actions.childCount - 1; i >= 0; i--) Destroy(_actions.GetChild(i).gameObject);
-            UiSkin.Button(_actions, "TRAIN 5 MILITIA", new Vector2(0.25f, 1f), new Vector2(0f, -40f), new Vector2(300f, 74f), () => Train("militia", 5), false, 24f);
-            UiSkin.Button(_actions, "TRAIN 5 BOWMEN", new Vector2(0.75f, 1f), new Vector2(0f, -40f), new Vector2(300f, 74f), () => Train("bowmen", 5), false, 24f);
+            UiSkin.Button(_actions, "5 SWORDSMEN", new Vector2(0.125f, 1f), new Vector2(4f, -40f), new Vector2(150f, 70f), () => Train("swordsman", 5), false, 18f);
+            UiSkin.Button(_actions, "5 SPEARMEN", new Vector2(0.375f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("spearman", 5), false, 18f);
+            UiSkin.Button(_actions, "5 ARCHERS", new Vector2(0.625f, 1f), new Vector2(0f, -40f), new Vector2(150f, 70f), () => Train("archer", 5), false, 18f);
+            UiSkin.Button(_actions, "5 CAVALRY", new Vector2(0.875f, 1f), new Vector2(-4f, -40f), new Vector2(150f, 70f), () => Train("cavalry", 5), false, 18f);
             if (!_field.hasCommander) UiSkin.Button(_actions, "APPOINT COMMANDER", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => Appoint(), false, 24f);
             else if (_field.hasReport) UiSkin.Button(_actions, "WATCH BATTLE", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => WatchReport(), true, 28f);
             float y = -200f;

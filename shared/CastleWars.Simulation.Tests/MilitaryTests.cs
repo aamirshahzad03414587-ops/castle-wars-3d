@@ -20,14 +20,18 @@ public class MilitaryTests
     }
 
     [Fact]
-    public void Training_is_only_infantry_and_archers_and_the_queue_is_sequential()
+    public void All_four_types_train_and_the_queue_is_sequential()
     {
-        Assert.True(UnitCatalog.TryGet("militia", out var militia));
-        Assert.True(UnitCatalog.TryGet("bowmen", out var bowmen));
-        Assert.True(UnitCatalog.TryGet("lightCavalry", out var horse));
+        Assert.True(UnitCatalog.TryGet("swordsman", out var militia));
+        Assert.True(UnitCatalog.TryGet("archer", out var bowmen));
+        Assert.True(UnitCatalog.TryGet("cavalry", out var horse));
+        Assert.True(UnitCatalog.TryGet("spearman", out var spear));
+        Assert.False(UnitCatalog.TryGet("militia", out _));
+        Assert.False(UnitCatalog.TryGet("rams", out _));
         Assert.True(TrainingRules.IsDrillClass(militia.Class));
         Assert.True(TrainingRules.IsDrillClass(bowmen.Class));
-        Assert.False(TrainingRules.IsDrillClass(horse.Class));
+        Assert.True(TrainingRules.IsDrillClass(horse.Class));
+        Assert.True(TrainingRules.IsDrillClass(spear.Class));
         Assert.True(UnitMath.CanTrain(1, 1, militia, 1));
         Assert.False(UnitMath.CanTrain(1, 1, bowmen, 2));
         Assert.Equal(1, TrainingRules.QueueSlots(1));
@@ -50,7 +54,7 @@ public class MilitaryTests
     {
         var camp = NpcCamps.ForNewCity()[0];
         double distance = MarchMath.Distance(camp.X, camp.Y);
-        var stacks = new[] { new ArmyStack { UnitId = "militia", Tier = 1, Count = 3 } };
+        var stacks = new[] { new ArmyStack { UnitId = "swordsman", Tier = 1, Count = 3 } };
         int seconds = MarchMath.TravelSeconds(distance, MarchMath.SlowestSpeed(stacks));
         Assert.True(seconds >= 20);
         Assert.True(seconds > MarchMath.TravelSeconds(1, 2f));
@@ -60,12 +64,18 @@ public class MilitaryTests
     [Fact]
     public void Battle_uses_counters_morale_and_the_commander_and_does_not_roll_a_new_winner()
     {
-        var cavalry = new[] { new ArmyStack { UnitId = "lightCavalry", Tier = 1, Count = 8 } };
-        var archers = new[] { new ArmyStack { UnitId = "bowmen", Tier = 1, Count = 8 } };
-        var infantry = new[] { new ArmyStack { UnitId = "militia", Tier = 1, Count = 8 } };
+        var cavalry = new[] { new ArmyStack { UnitId = "cavalry", Tier = 1, Count = 8 } };
+        var archers = new[] { new ArmyStack { UnitId = "archer", Tier = 1, Count = 8 } };
+        var spears = new[] { new ArmyStack { UnitId = "spearman", Tier = 1, Count = 8 } };
+        var infantry = new[] { new ArmyStack { UnitId = "swordsman", Tier = 1, Count = 8 } };
         var ranged = BattleResolver.Resolve(archers, cavalry, Terrain.Plains, null, 3);
-        var foot = BattleResolver.Resolve(infantry, cavalry, Terrain.Plains, null, 3);
-        Assert.True(ranged.Rounds[0].AttackerDamage > foot.Rounds[0].AttackerDamage * 1.4f);
+        var pikes = BattleResolver.Resolve(spears, cavalry, Terrain.Plains, null, 3);
+        Assert.True(pikes.Rounds[0].AttackerDamage > ranged.Rounds[0].AttackerDamage);
+        var charge = BattleResolver.Resolve(cavalry, archers, Terrain.Plains, null, 3);
+        var intoPikes = BattleResolver.Resolve(cavalry, spears, Terrain.Plains, null, 3);
+        Assert.True(charge.Rounds[0].AttackerDamage > intoPikes.Rounds[0].AttackerDamage * 1.4f);
+        var volley = BattleResolver.Resolve(archers, spears, Terrain.Plains, null, 3);
+        Assert.True(volley.Rounds[0].AttackerDamage > ranged.Rounds[0].AttackerDamage * 1.4f);
 
         var plain = BattleResolver.Resolve(infantry, infantry, Terrain.Plains, null, 1);
         var led = BattleResolver.Resolve(infantry, infantry, Terrain.Plains, new CommanderEffect
@@ -84,8 +94,8 @@ public class MilitaryTests
         Assert.Equal(ranged.Rounds[0].AttackerDamage, again.Rounds[0].AttackerDamage);
         Assert.Equal(ranged.Winner, again.Winner);
 
-        var swarm = new[] { new ArmyStack { UnitId = "militia", Tier = 1, Count = 30 } };
-        var few = new[] { new ArmyStack { UnitId = "militia", Tier = 1, Count = 2 } };
+        var swarm = new[] { new ArmyStack { UnitId = "swordsman", Tier = 1, Count = 30 } };
+        var few = new[] { new ArmyStack { UnitId = "swordsman", Tier = 1, Count = 2 } };
         var win = BattleResolver.Resolve(swarm, few, Terrain.Plains, null, 2);
         Assert.Equal("attacker", win.Winner);
         Assert.True(win.Defender.Sum(line => line.Lost) > 0);

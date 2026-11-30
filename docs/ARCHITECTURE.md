@@ -97,9 +97,9 @@ These match the published 2D code and are covered by tests.
 
 Numbers produced by the curves are marked `temporary` on `GET /api/catalog`. They are real rules the server enforces. They are not finished balance.
 
-## Civilizations, research, formations
+## Civilization, research, formations
 
-Six civilizations are named and apply no modifiers. Thirteen research branches are named and do nothing. Six formations are named and do nothing.
+There is one civilization: a single human medieval kingdom (`Civilizations.Human`). Every city, soldier and townsperson is human: knights, bowmen, townsfolk and human bandits in the enemy camps. There are no skeletons, orcs or fantasy creatures. The civilization applies no modifiers. Thirteen research branches are named and do nothing. Six formations are named and do nothing.
 
 `BattleResolver` reads class counters, terrain attack and defense, morale, and one attacker's commander. The same stacks, terrain, commander, and seed always produce the same report. The winner is `attacker` or `defender`. The client is given the rounds so it can play them back. It is not given a way to file a different winner.
 

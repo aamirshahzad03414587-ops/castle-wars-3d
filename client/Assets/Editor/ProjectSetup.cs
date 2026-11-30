@@ -139,7 +139,6 @@ namespace CastleWars.Client.EditorTools
             Lit("Knight", lit, Tex("Assets/Resources/Art/Textures/knight_texture.png"), Color.white, 0.3f);
             Lit("Barbarian", lit, Tex("Assets/Resources/Art/Textures/barbarian_texture.png"), Color.white, 0.25f);
             Lit("Rogue", lit, Tex("Assets/Resources/Art/Textures/rogue_texture.png"), Color.white, 0.25f);
-            Lit("Mage", lit, Tex("Assets/Resources/Art/Textures/mage_texture.png"), Color.white, 0.25f);
             var water = Lit("Water", lit, null, new Color(0.16f, 0.46f, 0.58f, 0.82f), 0.93f, transparent: true);
             water.SetFloat("_Metallic", 0.05f);
             Lit("PlotGold", lit, null, new Color(1f, 0.82f, 0.35f, 0.45f), 0.3f, transparent: true);

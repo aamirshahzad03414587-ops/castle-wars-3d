@@ -43,7 +43,7 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("planned", names["Admin"]);
 
         var catalog = await Json(await client.GetAsync("/api/catalog"));
-        Assert.Equal(27, catalog.RootElement.GetProperty("buildings").GetArrayLength());
+        Assert.Equal(25, catalog.RootElement.GetProperty("buildings").GetArrayLength());
         Assert.Equal("temporary", catalog.RootElement.GetProperty("balance").GetString());
     }
 
@@ -90,8 +90,8 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, queued.StatusCode);
         Assert.Equal("queue_full", (await Json(queued)).RootElement.GetProperty("error").GetString());
 
-        var harbor = await Send(client, "/api/city/buildings", "place-harbor-1", new { buildingId = "Harbor", x = 0, y = 4 });
-        Assert.Equal("prerequisites", (await Json(harbor)).RootElement.GetProperty("error").GetString());
+        var trade = await Send(client, "/api/city/buildings", "place-trade-1", new { buildingId = "TradeCenter", x = 0, y = 4 });
+        Assert.Equal("prerequisites", (await Json(trade)).RootElement.GetProperty("error").GetString());
 
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
         var done = await Json(await client.GetAsync("/api/city"));
@@ -224,11 +224,11 @@ public class ServerTests : IAsyncLifetime
         var city = await Json(await client.GetAsync("/api/city"));
         Assert.Equal(1, Building(city.RootElement, "Barracks").GetProperty("level").GetInt32());
 
-        var trained = await Send(client, "/api/field/train", "train-militia", new { unitId = "militia", count = 3, tier = 1 });
+        var trained = await Send(client, "/api/field/train", "train-swords", new { unitId = "swordsman", count = 3, tier = 1 });
         Assert.Equal(HttpStatusCode.OK, trained.StatusCode);
-        var replay = await Send(client, "/api/field/train", "train-militia", new { unitId = "militia", count = 3, tier = 1 });
+        var replay = await Send(client, "/api/field/train", "train-swords", new { unitId = "swordsman", count = 3, tier = 1 });
         Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
-        var horse = await Send(client, "/api/field/train", "train-horse", new { unitId = "lightCavalry", count = 1, tier = 1 });
+        var horse = await Send(client, "/api/field/train", "train-horse", new { unitId = "cavalry", count = 1, tier = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, horse.StatusCode);
 
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
@@ -244,7 +244,7 @@ public class ServerTests : IAsyncLifetime
         var marched = await Send(client, "/api/field/march", "march-toll", new
         {
             npcId = tollId,
-            stacks = new[] { new { unitId = "militia", tier = 1, count = 3 } }
+            stacks = new[] { new { unitId = "swordsman", tier = 1, count = 3 } }
         });
         Assert.Equal(HttpStatusCode.OK, marched.StatusCode);
         var marchBody = await Json(marched);

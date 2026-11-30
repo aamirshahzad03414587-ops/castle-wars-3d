@@ -23,7 +23,7 @@ namespace CastleWars.Client
             for (int i = 0; i < PoolSize; i++)
             {
                 var role = i % 4 == 3 ? CharacterRole.CitizenWorker : CharacterRole.Citizen;
-                if (i % 5 == 4) role = CharacterRole.Infantry;
+                if (i % 5 == 4) role = CharacterRole.Swordsman;
                 var rig = CharacterRig.Create(role, root.transform, Vector3.zero, 1.05f, i);
                 var walker = rig.gameObject.AddComponent<Walker>();
                 walker.Rig = rig;
@@ -58,7 +58,7 @@ namespace CastleWars.Client
             for (int i = 0; i < 2; i++)
             {
                 var side = Quaternion.Euler(0f, yaw, 0f) * new Vector3(i == 0 ? -1.4f : 1.4f, 0f, 0f);
-                var g = CharacterRig.Create(CharacterRole.Infantry, transform, gate + side, 1.05f, i);
+                var g = CharacterRig.Create(CharacterRole.Spearman, transform, gate + side, 1.05f, i);
                 g.transform.rotation = Quaternion.Euler(0f, yaw + 180f, 0f);
                 g.Play("Idle", 0f, 1f, i * 0.4f);
                 _guards.Add(g);

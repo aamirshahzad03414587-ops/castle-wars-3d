@@ -1,0 +1,357 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using CastleWars.Simulation;
+using UnityEngine;
+
+namespace CastleWars.Client
+{
+    /// <summary>
+    /// Capture mode (only when the CW_SHOTS environment variable is set; never in a player build).
+    /// It plays a real offline session through the same routes the HUD uses: a scripted lord builds and
+    /// upgrades with the shared CityEngine while the device clock is fast-forwarded, trains soldiers,
+    /// appoints a commander, marches on a camp and replays the resolved battle. Each frame is rendered
+    /// in-engine with Camera.Render into a RenderTexture and saved as PNG at phone resolution.
+    /// </summary>
+    public sealed class ShotDirector : MonoBehaviour
+    {
+        public static int Width = 2400;
+        public static int Height = 1080;
+        private string _dir;
+        private RenderTexture _rt;
+        private Camera _cam;
+        private readonly List<string> _notes = new List<string>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Boot()
+        {
+            if (!Application.isEditor) return;
+            var dir = Environment.GetEnvironmentVariable("CW_SHOTS");
+            if (string.IsNullOrEmpty(dir)) return;
+            var go = new GameObject("Shot director");
+            Debug.Log("[shots] director booted, writing to " + dir);
+            var d = go.AddComponent<ShotDirector>();
+            d._dir = dir;
+        }
+
+        private void Start()
+        {
+            StartCoroutine(Run());
+        }
+
+        private void Note(string s)
+        {
+            Debug.Log("[shots] " + s);
+            _notes.Add(DateTime.Now.ToString("HH:mm:ss") + " " + s);
+        }
+
+        private IEnumerator Run()
+        {
+            Directory.CreateDirectory(_dir);
+            float started = Time.realtimeSinceStartup;
+            while (GameBootstrap.Instance == null || GameBootstrap.Instance.Hud == null) yield return null;
+            var game = GameBootstrap.Instance;
+            Note("bootstrap ready");
+            yield return null;
+            _cam = Camera.main;
+            _rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 2, name = "Shot target" };
+            _rt.Create();
+            _cam.targetTexture = _rt;
+            var canvas = game.Hud.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = _cam;
+            canvas.planeDistance = 1f;
+            GraphicsPresetApplier.Apply(GraphicsPreset.High);
+
+            Exception failure = null;
+            IEnumerator body = Session(game);
+            while (true)
+            {
+                object current;
+                try
+                {
+                    if (!body.MoveNext()) break;
+                    current = body.Current;
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    break;
+                }
+                yield return current;
+            }
+            if (failure != null) Note("FAILED: " + failure);
+            Note("finished in " + (Time.realtimeSinceStartup - started).ToString("0") + "s");
+            File.WriteAllLines(Path.Combine(_dir, "capture-log.txt"), _notes);
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.Exit(failure == null ? 0 : 3);
+#endif
+        }
+
+        private IEnumerator Session(GameBootstrap game)
+        {
+            // login screen first
+            yield return Settle(20);
+            yield return Capture("00_login");
+
+            var realm = new OfflineRealm();
+            realm.Reset();
+            game.Api.Offline = realm;
+            Call(realm, "POST", "/api/auth/guest", "{\"deviceId\":\"shots\",\"displayName\":\"Aamir\"}");
+            Progress(realm, 14);
+            game.PlayOffline();
+            while (game.City == null) yield return null;
+            game.Day.Phase = 0.34f;
+            game.Day.Frozen = true;
+            yield return Settle(120);
+
+            var castle = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault, 35f, 50f);
+            yield return Settle(30);
+            yield return Capture("01_city_standard");
+
+            game.Select("RoyalCastle");
+            View(game, castle + new Vector3(0.5f, 1.2f, 0.5f), 17f, 28f, 30f);
+            yield return Settle(30);
+            yield return Capture("02_castle_closeup");
+            game.Deselect();
+
+            View(game, castle + new Vector3(0f, 0f, -12f), 190f, 35f, 42f);
+            yield return Settle(40);
+            yield return Capture("03_region_valley");
+
+            // build strip on an empty plot
+            View(game, castle + new Vector3(-6f, 0f, -4f), ZoomBands.CityDefault - 6f, 35f, 52f);
+            yield return Settle(10);
+            yield return Capture("04_city_build_menu", () => OpenBuildMenu(game));
+            game.Deselect();
+
+            // the army
+            foreach (var order in new[] { ("swordsman", 10), ("archer", 8), ("cavalry", 6), ("spearman", 6) })
+            {
+                var trained = JsonUtility.FromJson<FieldDto>(Call(realm, "POST", "/api/field/train", "{\"unitId\":\"" + order.Item1 + "\",\"count\":" + order.Item2 + ",\"tier\":1}"));
+                Note("train " + order.Item2 + " " + order.Item1 + ": " + (string.IsNullOrEmpty(trained.error) ? "ok" : trained.message));
+                realm.FastForward(TimeSpan.FromHours(3));
+            }
+            Call(realm, "POST", "/api/field/commander", "{\"description\":\"a stern warden of the ruined gate who fights at the front\"}");
+            var field = JsonUtility.FromJson<FieldDto>(Call(realm, "GET", "/api/field", null));
+            NpcDto target = null;
+            foreach (var n in field.npcs) if (n.campId == "ash-camp") target = n;
+            if (target == null) target = field.npcs[0];
+            var stacks = "";
+            foreach (var t in field.troops) stacks += (stacks.Length > 0 ? "," : "") + "{\"unitId\":\"" + t.unitId + "\",\"tier\":" + t.tier + ",\"count\":" + t.count + "}";
+            var marched = JsonUtility.FromJson<FieldDto>(Call(realm, "POST", "/api/field/march", "{\"npcId\":\"" + target.id + "\",\"stacks\":[" + stacks + "]}"));
+            if (!marched.hasMarch) throw new Exception("march refused: " + marched.message);
+            var depart = DateTime.Parse(marched.march.departsAt).ToUniversalTime();
+            var arrive = DateTime.Parse(marched.march.arrivesAt).ToUniversalTime();
+            double travel = (arrive - depart).TotalSeconds;
+            Note("march to " + target.name + " takes " + travel + "s");
+            realm.FastForward(TimeSpan.FromSeconds(travel * 0.42));
+
+            game.Field.Open();
+            yield return Wait(() => game.Field.Data != null && game.Field.Data.hasMarch, 10f);
+            yield return Settle(60);
+            yield return Capture("05_region_board");
+
+            var squad = GameObject.Find("Marching column");
+            if (squad != null)
+            {
+                game.Cam.FocusOn(squad.transform.position + Vector3.up * 0.8f, 24f);
+                game.Cam.Yaw = squad.transform.eulerAngles.y + 125f;
+                game.Cam.Pitch = 30f;
+                game.Cam.Snap();
+            }
+            yield return Settle(20);
+            if (squad != null)
+            {
+                game.Cam.Focus = squad.transform.position + Vector3.up * 0.8f;
+                game.Cam.Snap();
+            }
+            yield return Settle(2);
+            yield return Capture("06_troop_march");
+
+            yield return Lineup(game);
+
+            realm.FastForward(TimeSpan.FromSeconds(travel));
+            bool refreshed = false;
+            game.Field.Refresh(() => refreshed = true);
+            yield return Wait(() => refreshed, 10f);
+            if (!game.Field.Data.hasReport) throw new Exception("no battle report after arrival");
+            var env = JsonUtility.FromJson<ReportEnvelope>(game.Field.Data.reportJson);
+            Note("battle: " + env.report.winner + " in " + env.report.rounds.Length + " rounds — " + env.report.summary);
+            bool done = false;
+            game.Field.WatchReport(() => done = true);
+            yield return new WaitForSeconds(1.3f + 0.45f + 0.35f + 0.1f + 1.55f);
+            yield return Capture("07_battle_replay");
+            yield return new WaitForSeconds(0.9f);
+            yield return Capture("07b_battle_replay");
+            yield return Wait(() => done, 60f);
+            yield return Capture("08_battle_result");
+            game.Field.ClearBattle();
+            game.Field.Close();
+            yield return Settle(20);
+
+            game.Day.Phase = 0.86f;
+            View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault + 6f, 35f, 46f);
+            yield return Settle(30);
+            yield return Capture("09_city_dusk");
+        }
+
+        /// <summary>The four troop types of the kingdom (front) and of the bandit camps (back), side by side.</summary>
+        private IEnumerator Lineup(GameBootstrap game)
+        {
+            var root = new GameObject("Troop lineup").transform;
+            var centre = FieldPresenter.RegionOrigin + new Vector3(-8f, 0f, -14f);
+            var roles = new[] { CharacterRole.Swordsman, CharacterRole.Spearman, CharacterRole.Archer, CharacterRole.Cavalry };
+            var names = new[] { "SWORDSMAN", "SPEARMAN", "ARCHER", "CAVALRY" };
+            for (int side = 0; side < 2; side++)
+            {
+                for (int i = 0; i < roles.Length; i++)
+                {
+                    var pos = centre + new Vector3((i - 1.5f) * 3.2f, 0f, side * 4.5f);
+                    var rig = CharacterRig.Create(roles[i], root, pos, FieldPresenter.SoldierHeight * 1.2f, i, side == 1);
+                    rig.Face(Vector3.back);
+                    rig.Play(roles[i] == CharacterRole.Archer ? "2H_Ranged_Aiming" : roles[i] == CharacterRole.Cavalry ? "Idle" : "Idle", 0f, 1f, 0.3f);
+                }
+            }
+            game.Cam.FocusOn(centre + new Vector3(0f, 1.2f, 2f), 15f);
+            game.Cam.Yaw = 180f;
+            game.Cam.Pitch = 16f;
+            game.Cam.Snap();
+            yield return Settle(30);
+            yield return Capture("06b_troop_types");
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Spearman || rig.Role == CharacterRole.Swordsman) rig.Play(rig.Role == CharacterRole.Spearman ? "1H_Melee_Attack_Stab" : "1H_Melee_Attack_Chop", 0f);
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Character == "Horse") rig.Play("Running_A", 0f);
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Archer) rig.Play("2H_Ranged_Shoot", 0f);
+            yield return new WaitForSeconds(0.35f);
+            yield return Capture("06c_troop_types_action");
+            Destroy(root.gameObject);
+        }
+
+        private static void OpenBuildMenu(GameBootstrap game)
+        {
+            game.OpenPlot(7, 1, "Tavern");
+        }
+
+        private void View(GameBootstrap game, Vector3 focus, float distance, float yaw, float pitch)
+        {
+            game.Cam.Focus = focus;
+            game.Cam.Distance = distance;
+            game.Cam.Yaw = yaw;
+            game.Cam.Pitch = pitch;
+            game.Cam.Snap();
+        }
+
+        private static IEnumerator Settle(int frames)
+        {
+            for (int i = 0; i < frames; i++) yield return null;
+        }
+
+        private static IEnumerator Wait(Func<bool> condition, float seconds)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            while (!condition() && Time.realtimeSinceStartup < until) yield return null;
+        }
+
+        private IEnumerator Capture(string name, Action before = null)
+        {
+            before?.Invoke();
+            yield return null;
+            // WaitForEndOfFrame never resumes in a batchmode editor, so render explicitly.
+            _cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = _rt;
+            var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            var path = Path.Combine(_dir, name + ".png");
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+            Note("saved " + path);
+        }
+
+        // ---------------- scripted lord ----------------
+
+        private static readonly (string kind, int x, int y)[] Plan =
+        {
+            ("GoldMine", 6, 10), ("Farm", 6, 6), ("Barracks", 14, 11), ("ArcheryRange", 14, 8), ("LumberMill", 9, 5),
+            ("StoneQuarry", 13, 4), ("Warehouse", 6, 13), ("IronMine", 17, 5), ("CityWalls", 10, 14), ("HeroHall", 14, 15),
+            ("Watchtower", 9, 8), ("TrainingGrounds", 17, 9), ("Tavern", 17, 13), ("Academy", 10, 17), ("Blacksmith", 6, 16),
+            ("Treasury", 13, 18), ("Hospital", 3, 9), ("Marketplace", 17, 17), ("Prison", 3, 13), ("DefensiveTowers", 13, 14),
+            ("CavalryStables", 3, 5), ("Embassy", 20, 9)
+        };
+
+        private void Progress(OfflineRealm realm, int targetCastle)
+        {
+            int steps = 0;
+            CityPayloadDto city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            while (steps++ < 6000 && city.castleLevel < targetCastle)
+            {
+                Call(realm, "POST", "/api/city/collect", "{}");
+                city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+                var castle = Find(city, "RoyalCastle");
+                if (castle != null && castle.canUpgrade) city = Mut(realm, "/api/city/buildings/" + castle.id + "/upgrade", "{}", city);
+                foreach (var p in Plan)
+                {
+                    if (Find(city, p.kind) != null) continue;
+                    var opt = Option(city, p.kind);
+                    if (opt == null || !opt.available) continue;
+                    city = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + p.kind + "\",\"x\":" + p.x + ",\"y\":" + p.y + "}", city);
+                }
+                // keep producers and the military halls a little behind the keep
+                var list = new List<BuildingDto>(city.buildings);
+                list.Sort((a, b) => a.level.CompareTo(b.level));
+                foreach (var b in list)
+                {
+                    if (b.kind == "RoyalCastle" || !b.canUpgrade) continue;
+                    if (b.level >= Mathf.Max(1, city.castleLevel - 1 - (Producer(b.kind) ? 0 : 3))) continue;
+                    city = Mut(realm, "/api/city/buildings/" + b.id + "/upgrade", "{}", city);
+                }
+                realm.FastForward(TimeSpan.FromMinutes(40));
+            }
+            realm.FastForward(TimeSpan.FromDays(1));
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            // leave one hall visibly under construction
+            var mason = Find(city, "Barracks");
+            if (mason != null && mason.canUpgrade) Mut(realm, "/api/city/buildings/" + mason.id + "/upgrade", "{}", city);
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var summary = "castle " + city.castleLevel + " after " + steps + " steps; halls:";
+            foreach (var b in city.buildings) summary += " " + b.kind + "@" + b.level + (b.busy ? "(busy)" : "");
+            Note(summary);
+            var missing = "";
+            foreach (var p in Plan) if (Find(city, p.kind) == null) missing += p.kind + " ";
+            if (missing.Length > 0) Note("not built: " + missing);
+        }
+
+        private static bool Producer(string kind) => kind == "Farm" || kind == "GoldMine" || kind == "LumberMill" || kind == "StoneQuarry" || kind == "Warehouse" || kind == "IronMine";
+
+        private CityPayloadDto Mut(OfflineRealm realm, string path, string body, CityPayloadDto fallback)
+        {
+            var text = Call(realm, "POST", path, body);
+            var m = JsonUtility.FromJson<MutationDto>(text);
+            if (m != null && string.IsNullOrEmpty(m.error) && m.city != null && m.city.buildings != null) return m.city;
+            return fallback;
+        }
+
+        private static string Call(OfflineRealm realm, string method, string path, string body)
+        {
+            return realm.Handle(method, path, body, null);
+        }
+
+        private static BuildingDto Find(CityPayloadDto city, string kind)
+        {
+            if (city.buildings == null) return null;
+            foreach (var b in city.buildings) if (b.kind == kind) return b;
+            return null;
+        }
+
+        private static BuildOptionDto Option(CityPayloadDto city, string kind)
+        {
+            if (city.buildOptions == null) return null;
+            foreach (var o in city.buildOptions) if (o.kind == kind) return o;
+            return null;
+        }
+    }
+}

@@ -429,11 +429,9 @@ namespace CastleWars.Client
                 case "Academy":
                 case "HeroHall": return IconFactory.Model("Buildings/building_church_blue");
                 case "Watchtower": return IconFactory.Model("Buildings/building_tower_A_blue");
-                case "SiegeWorkshop":
                 case "DefensiveTowers": return IconFactory.Model("Buildings/building_tower_catapult_blue");
                 case "Embassy":
                 case "AllianceCenter": return IconFactory.Model("Buildings/building_tower_B_blue");
-                case "Harbor": return IconFactory.Model("Buildings/building_watermill_blue");
                 case "CityWalls": return IconFactory.Model("Neutral/wall_straight_gate");
                 case "Prison":
                 case "Treasury":

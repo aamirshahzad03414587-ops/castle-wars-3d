@@ -1,0 +1,5 @@
+Horse (Ultimate Animated Animal Pack), Bow and Spear by Quaternius.
+Source: https://poly.pizza/m/qvTrSG9pZF (Horse), https://poly.pizza/m/H6vbuPvWtg (Bow), https://poly.pizza/m/fH1zmvjPNx (Spear)
+Pack page: https://quaternius.com/packs/ultimateanimatedanimals.html
+License: CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/
+Converted from glTF binary to FBX with Blender 4.3 (no geometry edits; a stray helper sphere and duplicate actions were dropped).

@@ -3,13 +3,16 @@ using System.Collections.Generic;
 
 namespace CastleWars.Simulation
 {
+    /// <summary>
+    /// The four troop types. Infantry is the swordsman (all-round), Spear is the spearman with shield.
+    /// Counter triangle: spear beats cavalry, cavalry beats archers, archers beat spears.
+    /// </summary>
     public enum UnitClass
     {
         Infantry = 0,
         Ranged = 1,
         Cavalry = 2,
-        Siege = 3,
-        Naval = 4
+        Spear = 3
     }
 
     public enum Terrain
@@ -18,15 +21,13 @@ namespace CastleWars.Simulation
         Forest = 1,
         Hills = 2,
         Mountains = 3,
-        Swamp = 4,
-        Coast = 5,
-        Sea = 6
+        Swamp = 4
     }
 
     /// <summary>
     /// A named unit type. Tier is separate: the castle unlocks tiers 1–6,
     /// and a type can be trained at any unlocked tier at or above its minimum.
-    /// Naval has four types, as in the spec. Tier 6 strengthens a type; it does not invent a fifth ship.
+    /// There are exactly four types: archer, swordsman, cavalry and spearman. Each trains at tiers 1–6.
     /// Stats are temporary balance, not a claim that battles resolve.
     /// </summary>
     public sealed class UnitDefinition
@@ -129,33 +130,10 @@ namespace CastleWars.Simulation
         {
             var list = new List<UnitDefinition>
             {
-                U("militia", "Militia", UnitClass.Infantry, 1, BuildingId.Barracks, 8, 6, 30, 0.80f, 1.6f, 18, 5, 0.22m, 38, 1, 8, 5, 0, 0, 0),
-                U("spearmen", "Spearmen", UnitClass.Infantry, 2, BuildingId.Barracks, 10, 12, 36, 0.74f, 2.2f, 16, 6, 0.28m, 44, 3, 12, 7, 0, 0, 0),
-                U("swordsmen", "Swordsmen", UnitClass.Infantry, 3, BuildingId.Barracks, 14, 11, 48, 0.72f, 1.8f, 20, 7, 0.35m, 50, 6, 16, 10, 0, 0, 0),
-                U("heavyInfantry", "Heavy Infantry", UnitClass.Infantry, 4, BuildingId.Barracks, 16, 18, 70, 0.58f, 1.6f, 22, 10, 0.48m, 62, 12, 22, 12, 4, 0, 0),
-                U("royalGuards", "Royal Guards", UnitClass.Infantry, 5, BuildingId.Barracks, 20, 16, 78, 0.66f, 1.8f, 18, 12, 0.55m, 70, 14, 28, 14, 6, 0, 0),
-
-                U("bowmen", "Bowmen", UnitClass.Ranged, 1, BuildingId.ArcheryRange, 12, 4, 22, 0.70f, 16f, 12, 7, 0.24m, 36, 1, 14, 6, 4, 0, 0),
-                U("crossbowmen", "Crossbowmen", UnitClass.Ranged, 2, BuildingId.ArcheryRange, 16, 6, 26, 0.60f, 18f, 12, 9, 0.30m, 40, 4, 18, 8, 6, 0, 0),
-                U("longbowmen", "Longbowmen", UnitClass.Ranged, 3, BuildingId.ArcheryRange, 18, 5, 28, 0.62f, 26f, 10, 10, 0.32m, 42, 2, 20, 8, 8, 0, 0),
-                U("marksmen", "Marksmen", UnitClass.Ranged, 4, BuildingId.ArcheryRange, 22, 6, 30, 0.64f, 30f, 10, 12, 0.36m, 48, 3, 26, 8, 10, 0, 0),
-
-                U("scouts", "Scouts", UnitClass.Cavalry, 1, BuildingId.CavalryStables, 9, 5, 28, 1.15f, 2f, 30, 6, 0.40m, 40, 2, 16, 8, 0, 0, 0),
-                U("lightCavalry", "Light Cavalry", UnitClass.Cavalry, 2, BuildingId.CavalryStables, 14, 8, 40, 1.05f, 2f, 28, 8, 0.62m, 46, 4, 22, 12, 0, 4, 0),
-                U("mountedArchers", "Mounted Archers", UnitClass.Cavalry, 3, BuildingId.CavalryStables, 15, 6, 34, 1.00f, 14f, 16, 10, 0.58m, 44, 2, 24, 10, 4, 6, 0),
-                U("heavyCavalry", "Heavy Cavalry", UnitClass.Cavalry, 4, BuildingId.CavalryStables, 20, 14, 64, 0.82f, 2f, 24, 12, 0.90m, 58, 10, 36, 18, 0, 8, 0),
-                U("royalKnights", "Royal Knights", UnitClass.Cavalry, 5, BuildingId.CavalryStables, 24, 18, 80, 0.78f, 2f, 22, 14, 1.05m, 68, 14, 44, 20, 0, 12, 0),
-
-                U("rams", "Rams", UnitClass.Siege, 1, BuildingId.SiegeWorkshop, 8, 7, 96, 0.32f, 2f, 8, 18, 0.55m, 30, 4, 36, 12, 30, 22, 0),
-                U("ballistae", "Ballistae", UnitClass.Siege, 2, BuildingId.SiegeWorkshop, 22, 5, 40, 0.36f, 22f, 6, 16, 0.48m, 34, 2, 30, 8, 20, 10, 8),
-                U("catapults", "Catapults", UnitClass.Siege, 3, BuildingId.SiegeWorkshop, 28, 6, 48, 0.30f, 26f, 6, 20, 0.60m, 32, 3, 28, 10, 24, 18, 10),
-                U("trebuchets", "Trebuchets", UnitClass.Siege, 4, BuildingId.SiegeWorkshop, 36, 7, 56, 0.26f, 32f, 4, 24, 0.72m, 30, 4, 24, 8, 36, 24, 12),
-                U("siegeTowers", "Siege Towers", UnitClass.Siege, 5, BuildingId.SiegeWorkshop, 12, 14, 120, 0.24f, 3f, 10, 28, 0.80m, 36, 8, 40, 16, 40, 30, 8),
-
-                U("cutter", "Cutter", UnitClass.Naval, 1, BuildingId.Harbor, 10, 6, 50, 0.90f, 6f, 40, 12, 0.50m, 36, 2, 20, 8, 16, 8, 0),
-                U("galley", "Galley", UnitClass.Naval, 2, BuildingId.Harbor, 16, 10, 80, 0.70f, 8f, 50, 18, 0.80m, 42, 4, 36, 12, 24, 16, 0),
-                U("warGalley", "War Galley", UnitClass.Naval, 3, BuildingId.Harbor, 24, 14, 110, 0.62f, 12f, 40, 24, 1.10m, 48, 6, 48, 16, 30, 20, 8),
-                U("flagship", "Flagship", UnitClass.Naval, 4, BuildingId.Harbor, 30, 20, 160, 0.50f, 16f, 60, 32, 1.40m, 60, 10, 70, 24, 40, 30, 12)
+                U("swordsman", "Swordsman", UnitClass.Infantry, 1, BuildingId.Barracks, 10, 9, 36, 0.78f, 1.8f, 18, 5, 0.26m, 44, 3, 10, 6, 0, 0, 2),
+                U("spearman", "Spearman", UnitClass.Spear, 1, BuildingId.Barracks, 8, 12, 38, 0.72f, 2.4f, 16, 5, 0.26m, 46, 4, 9, 6, 2, 0, 1),
+                U("archer", "Archer", UnitClass.Ranged, 1, BuildingId.ArcheryRange, 12, 4, 24, 0.70f, 18f, 12, 6, 0.24m, 38, 1, 12, 6, 4, 0, 0),
+                U("cavalry", "Cavalry", UnitClass.Cavalry, 1, BuildingId.CavalryStables, 14, 8, 46, 1.10f, 2f, 28, 8, 0.55m, 48, 4, 20, 12, 0, 0, 4)
             };
             All = list;
             for (int i = 0; i < list.Count; i++)
@@ -254,7 +232,7 @@ namespace CastleWars.Simulation
                 (float)(unit.Attack * mult * terrainMod),
                 (float)(unit.Defense * mult),
                 (float)(unit.Health * mult),
-                unit.Speed * (terrain == Terrain.Swamp && unit.Class != UnitClass.Naval ? 0.85f : 1f),
+                unit.Speed * (terrain == Terrain.Swamp ? 0.85f : 1f),
                 unit.Range,
                 unit.Load,
                 unit.Morale * counterNote,
@@ -272,19 +250,12 @@ namespace CastleWars.Simulation
     {
         public static float Modifier(UnitClass cls, Terrain terrain)
         {
-            if (cls == UnitClass.Naval)
-            {
-                if (terrain == Terrain.Sea) return 1.25f;
-                if (terrain == Terrain.Coast) return 1.05f;
-                return 0.15f;
-            }
-            if (terrain == Terrain.Sea) return 0.05f;
-            if (terrain == Terrain.Coast && cls == UnitClass.Siege) return 0.85f;
             if (terrain == Terrain.Forest && cls == UnitClass.Cavalry) return 0.75f;
             if (terrain == Terrain.Forest && cls == UnitClass.Ranged) return 0.85f;
             if (terrain == Terrain.Hills && cls == UnitClass.Infantry) return 1.10f;
             if (terrain == Terrain.Mountains && cls == UnitClass.Cavalry) return 0.70f;
-            if (terrain == Terrain.Swamp && cls == UnitClass.Siege) return 0.80f;
+            if (terrain == Terrain.Hills && cls == UnitClass.Spear) return 1.10f;
+            if (terrain == Terrain.Swamp && cls == UnitClass.Cavalry) return 0.80f;
             return 1f;
         }
     }
@@ -314,24 +285,24 @@ namespace CastleWars.Simulation
 
         private static float[,] Build()
         {
-            int n = 5;
+            int n = Enum.GetValues(typeof(UnitClass)).Length;
             var table = new float[n, n];
             for (int r = 0; r < n; r++)
             {
                 for (int c = 0; c < n; c++) table[r, c] = 1f;
             }
-            Set(table, UnitClass.Infantry, UnitClass.Cavalry, 0.78f);
-            Set(table, UnitClass.Infantry, UnitClass.Siege, 1.30f);
-            Set(table, UnitClass.Ranged, UnitClass.Infantry, 0.88f);
-            Set(table, UnitClass.Ranged, UnitClass.Cavalry, 1.32f);
-            Set(table, UnitClass.Cavalry, UnitClass.Infantry, 1.34f);
-            Set(table, UnitClass.Cavalry, UnitClass.Ranged, 1.20f);
-            Set(table, UnitClass.Siege, UnitClass.Infantry, 0.48f);
-            Set(table, UnitClass.Siege, UnitClass.Ranged, 0.55f);
-            Set(table, UnitClass.Siege, UnitClass.Cavalry, 0.50f);
-            Set(table, UnitClass.Naval, UnitClass.Naval, 1.10f);
-            Set(table, UnitClass.Naval, UnitClass.Siege, 0.70f);
-            Set(table, UnitClass.Ranged, UnitClass.Naval, 1.15f);
+            // the triangle
+            Set(table, UnitClass.Spear, UnitClass.Cavalry, 1.45f);
+            Set(table, UnitClass.Cavalry, UnitClass.Ranged, 1.45f);
+            Set(table, UnitClass.Ranged, UnitClass.Spear, 1.40f);
+            // and its weak sides
+            Set(table, UnitClass.Cavalry, UnitClass.Spear, 0.70f);
+            Set(table, UnitClass.Ranged, UnitClass.Cavalry, 0.72f);
+            Set(table, UnitClass.Spear, UnitClass.Ranged, 0.78f);
+            // the swordsman is all-round: no big edge and no big weakness
+            Set(table, UnitClass.Infantry, UnitClass.Spear, 1.08f);
+            Set(table, UnitClass.Infantry, UnitClass.Ranged, 1.05f);
+            Set(table, UnitClass.Infantry, UnitClass.Cavalry, 0.95f);
             return table;
         }
 

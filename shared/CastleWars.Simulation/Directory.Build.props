@@ -1,0 +1,7 @@
+<Project>
+  <!-- Keep dotnet build output out of the Unity package folder (Unity would import the DLLs). -->
+  <PropertyGroup>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../../dotnet-out/$(MSBuildProjectName)/bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../dotnet-out/$(MSBuildProjectName)/obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

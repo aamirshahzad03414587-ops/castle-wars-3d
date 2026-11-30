@@ -9,10 +9,9 @@ namespace CastleWars.Simulation
         Striker = 0,
         Warden = 1,
         Marshal = 2,
-        Siege = 3,
+        Breaker = 3,
         Mender = 4,
         Scout = 5,
-        Admiral = 6,
         Castellan = 7
     }
 
@@ -276,10 +275,9 @@ namespace CastleWars.Simulation
             {
                 case HeroRole.Warden: return AbilityType.Shield;
                 case HeroRole.Marshal: return AbilityType.Rally;
-                case HeroRole.Siege: return AbilityType.Sunder;
+                case HeroRole.Breaker: return AbilityType.Sunder;
                 case HeroRole.Mender: return AbilityType.Heal;
                 case HeroRole.Scout: return AbilityType.Strike;
-                case HeroRole.Admiral: return AbilityType.Sunder;
                 case HeroRole.Castellan: return AbilityType.Shield;
                 default: return AbilityType.Strike;
             }
@@ -403,7 +401,7 @@ namespace CastleWars.Simulation
             if (role == HeroRole.Warden || role == HeroRole.Castellan) charter.Defense = Mid(caps.Defense, 75);
             if (role == HeroRole.Marshal) charter.ArmyBoost = Mid(caps.ArmyBoost, 70);
             if (role == HeroRole.Mender) charter.Health = Mid(caps.Health, 70);
-            if (role == HeroRole.Siege || role == HeroRole.Admiral) charter.Damage = Mid(caps.Damage, 70);
+            if (role == HeroRole.Breaker) charter.Damage = Mid(caps.Damage, 70);
             return charter;
         }
 
@@ -594,10 +592,9 @@ namespace CastleWars.Simulation
         {
             string lower = (text ?? string.Empty).ToLowerInvariant();
             if (ContainsAny(lower, "heal", "mend", "mender")) return HeroRole.Mender;
-            if (ContainsAny(lower, "admiral", "fleet", "galley")) return HeroRole.Admiral;
             if (ContainsAny(lower, "scout", "spy")) return HeroRole.Scout;
             if (ContainsAny(lower, "castellan", "steward")) return HeroRole.Castellan;
-            if (ContainsAny(lower, "siege", "ram", "trebuchet")) return HeroRole.Siege;
+            if (ContainsAny(lower, "breaker", "sunder", "smash")) return HeroRole.Breaker;
             if (ContainsAny(lower, "shield", "warden", "bulwark")) return HeroRole.Warden;
             if (ContainsAny(lower, "marshal", "rally", "banner")) return HeroRole.Marshal;
             return HeroRole.Striker;

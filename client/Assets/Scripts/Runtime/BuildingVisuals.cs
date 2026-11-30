@@ -36,7 +36,6 @@ namespace CastleWars.Client
             { BuildingId.Barracks, new Recipe("building_barracks_blue", "building_tower_base_blue", new[] { "weaponrack", "target", "barrel" }) },
             { BuildingId.ArcheryRange, new Recipe("building_archeryrange_blue", "building_home_A_blue", new[] { "target", "bucket_arrows", "target" }) },
             { BuildingId.CavalryStables, new Recipe("building_home_B_blue", "building_lumbermill_blue", new[] { "sack", "wheelbarrow", "bucket_water" }) },
-            { BuildingId.SiegeWorkshop, new Recipe("building_tower_catapult_blue", "building_blacksmith_blue", new[] { "projectile_catapult", "resource_lumber", "crate_long_A" }) },
             { BuildingId.Academy, new Recipe("building_church_blue", "building_home_A_blue", new[] { "crate_open", "barrel", "sack" }) },
             { BuildingId.Hospital, new Recipe("building_home_B_blue", "building_home_A_blue", new[] { "tent", "bucket_water", "crate_B_small" }) },
             { BuildingId.Marketplace, new Recipe("building_market_blue", "building_home_A_blue", new[] { "crate_open", "sack", "barrel" }) },
@@ -57,7 +56,6 @@ namespace CastleWars.Client
             { BuildingId.Prison, new Recipe("building_tower_base_blue", "building_tower_A_blue", new[] { "barrel", "crate_B_big" }) },
             { BuildingId.CityWalls, new Recipe("wall_straight_gate", "building_tower_A_blue", new[] { "flag_blue" }, true, true) },
             { BuildingId.DefensiveTowers, new Recipe("building_tower_catapult_blue", null, new[] { "projectile_catapult" }) },
-            { BuildingId.Harbor, new Recipe("building_watermill_blue", "building_market_blue", new[] { "crate_long_B", "barrel", "sack" }) },
             { BuildingId.Treasury, new Recipe("building_tower_base_blue", "building_well_blue", new[] { "crate_open", "crate_A_big", "barrel" }) }
         };
 

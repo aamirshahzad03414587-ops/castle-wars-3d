@@ -201,7 +201,7 @@ namespace CastleWars.Client
             var req = JsonUtility.FromJson<StackDto>(body ?? "{}");
             var now = Clock();
             ResolveDue(now);
-            if (req == null || !UnitCatalog.TryGet(req.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "Only infantry and archers can be raised in this build.");
+            if (req == null || !UnitCatalog.TryGet(req.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "That troop type does not exist. Train archers, swordsmen, cavalry or spearmen.");
             if (req.count < 1 || req.count > TrainingRules.MaxCount || req.tier < 1 || req.tier > TroopTiers.MaxTier) return Error("bad_request", "Send a company of 1 to 200 at a tier from 1 to 6.");
             var state = CityEngine.Settle(ReadState(), now).State;
             int castle = Level(state, BuildingId.RoyalCastle);
@@ -263,7 +263,7 @@ namespace CastleWars.Client
                 foreach (var s in req.stacks)
                 {
                     if (s == null || s.count <= 0) continue;
-                    if (!UnitCatalog.TryGet(s.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "This march can take infantry and archers only.");
+                    if (!UnitCatalog.TryGet(s.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "That troop type does not exist. March archers, swordsmen, cavalry or spearmen.");
                     wanted.Add(new ArmyStack { UnitId = unit.Id, Tier = s.tier, Count = s.count });
                 }
             }

@@ -13,20 +13,31 @@ namespace CastleWars.Client.EditorTools
         private static readonly string[] Looping =
         {
             "Idle", "Walking_A", "Walking_B", "Walking_C", "Running_A", "Running_B", "2H_Melee_Idle",
-            "Unarmed_Idle", "Blocking", "1H_Ranged_Aiming", "2H_Ranged_Aiming", "Cheer", "Spellcasting", "Sit_Floor_Idle"
+            "Unarmed_Idle", "Blocking", "1H_Ranged_Aiming", "2H_Ranged_Aiming", "Cheer", "Spellcasting", "Sit_Floor_Idle",
+            "Gallop", "Walk", "Idle_2", "Idle_Headlow", "Eating"
         };
+
+        /// <summary>Quaternius models carry flat-colour materials; those are imported as URP materials.</summary>
+        private bool Quaternius => assetPath.Contains("/Animals/") || assetPath.EndsWith("/Weapons/Bow.fbx") || assetPath.EndsWith("/Weapons/Spear.fbx");
+
+        private static string Bare(string clip)
+        {
+            int bar = clip.LastIndexOf('|');
+            return bar >= 0 ? clip.Substring(bar + 1) : clip;
+        }
 
         private void OnPreprocessModel()
         {
             if (!assetPath.StartsWith("Assets/Resources/Art/")) return;
             var model = (ModelImporter)assetImporter;
-            model.materialImportMode = ModelImporterMaterialImportMode.None;
+            model.materialImportMode = Quaternius ? ModelImporterMaterialImportMode.ImportViaMaterialDescription : ModelImporterMaterialImportMode.None;
+            if (Quaternius) model.materialLocation = ModelImporterMaterialLocation.InPrefab;
             model.importCameras = false;
             model.importLights = false;
             model.isReadable = false;
             model.meshCompression = ModelImporterMeshCompression.Medium;
             model.importBlendShapes = false;
-            bool character = assetPath.Contains("/Characters/");
+            bool character = assetPath.Contains("/Characters/") || assetPath.Contains("/Animals/");
             model.importAnimation = character;
             if (character)
             {
@@ -43,11 +54,12 @@ namespace CastleWars.Client.EditorTools
 
         private void OnPreprocessAnimation()
         {
-            if (!assetPath.StartsWith("Assets/Resources/Art/Characters/")) return;
+            if (!assetPath.StartsWith("Assets/Resources/Art/Characters/") && !assetPath.StartsWith("Assets/Resources/Art/Animals/")) return;
             var model = (ModelImporter)assetImporter;
             var clips = model.defaultClipAnimations;
             for (int i = 0; i < clips.Length; i++)
             {
+                clips[i].name = Bare(clips[i].name);
                 clips[i].loopTime = System.Array.IndexOf(Looping, clips[i].name) >= 0;
                 clips[i].lockRootPositionXZ = false;
             }

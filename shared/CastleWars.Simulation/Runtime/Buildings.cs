@@ -9,7 +9,6 @@ namespace CastleWars.Simulation
         Barracks = 1,
         ArcheryRange = 2,
         CavalryStables = 3,
-        SiegeWorkshop = 4,
         Academy = 5,
         Hospital = 6,
         Marketplace = 7,
@@ -30,7 +29,6 @@ namespace CastleWars.Simulation
         Prison = 22,
         CityWalls = 23,
         DefensiveTowers = 24,
-        Harbor = 25,
         Treasury = 26
     }
 
@@ -111,8 +109,6 @@ namespace CastleWars.Simulation
                     Array.Empty<ProductionRule>(), 85, 30, 55, 25, 0, 16),
                 Def(BuildingId.CavalryStables, "Cavalry Stables", "Horses and heavy cavalry. The live game called this the stables.", 2, 2, 2, "stables", false, 2,
                     Array.Empty<ProductionRule>(), 110, 70, 80, 45, 10, 18),
-                Def(BuildingId.SiegeWorkshop, "Siege Workshop", "Rams, engines and towers. Replaces the live game's habit of building rams from the walls.", 2, 2, 4, null, false, 2,
-                    Array.Empty<ProductionRule>(), 140, 40, 110, 80, 20, 22),
                 Def(BuildingId.Academy, "Academy", "The future home of the research tree. No branch can be researched yet.", 2, 2, 3, null, false, 1,
                     Array.Empty<ProductionRule>(), 120, 20, 70, 60, 0, 20),
                 Def(BuildingId.Hospital, "Hospital", "Wounded soldiers will recover here. There is no casualty system yet.", 2, 2, 4, null, false, 1,
@@ -158,8 +154,6 @@ namespace CastleWars.Simulation
                     Array.Empty<ProductionRule>(), 70, 20, 40, 140, 0, 18),
                 Def(BuildingId.DefensiveTowers, "Defensive Towers", "Towers on the curtain wall. They do not shoot in this build.", 1, 1, 5, null, false, 2,
                     Array.Empty<ProductionRule>(), 90, 10, 30, 80, 10, 16),
-                Def(BuildingId.Harbor, "Harbor", "Four ship types will berth here once naval training exists. Requires a high castle.", 3, 3, 15, null, false, 2,
-                    Array.Empty<ProductionRule>(), 200, 40, 140, 100, 20, 28),
                 Def(BuildingId.Treasury, "Treasury", "The purse of the kingdom. It does not mint gold; the mine and the castle tax do that.", 2, 2, 4, null, false, 1,
                     Array.Empty<ProductionRule>(), 150, 10, 40, 60, 0, 18)
             };

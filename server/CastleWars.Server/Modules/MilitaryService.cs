@@ -139,7 +139,7 @@ public static class MilitaryService
             await ResolveDueAsync(db, city, now, cancellationToken);
             if (!UnitCatalog.TryGet(unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class))
             {
-                return Fail("not_trainable", "Only infantry and archers can be raised in this build.");
+                return Fail("not_trainable", "That troop type does not exist. Train archers, swordsmen, cavalry or spearmen.");
             }
             if (count < 1 || count > TrainingRules.MaxCount || tier < 1 || tier > TroopTiers.MaxTier)
             {
@@ -258,7 +258,7 @@ public static class MilitaryService
                     if (stack == null || stack.Count <= 0) continue;
                     if (!UnitCatalog.TryGet(stack.UnitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class))
                     {
-                        return Fail("not_trainable", "This march can take infantry and archers only.");
+                        return Fail("not_trainable", "That troop type does not exist. March archers, swordsmen, cavalry or spearmen.");
                     }
                     wanted.Add(new ArmyStack { UnitId = unit.Id, Tier = stack.Tier, Count = stack.Count });
                 }

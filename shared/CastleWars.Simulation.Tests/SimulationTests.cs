@@ -39,10 +39,10 @@ public class RngTests
 public class BuildingCatalogTests
 {
     [Fact]
-    public void There_are_27_buildings_with_30_levels()
+    public void There_are_25_buildings_with_30_levels()
     {
-        Assert.Equal(27, BuildingCatalog.All.Count);
-        Assert.Equal(27, Enum.GetValues<BuildingId>().Length);
+        Assert.Equal(25, BuildingCatalog.All.Count);
+        Assert.Equal(25, Enum.GetValues<BuildingId>().Length);
         foreach (var def in BuildingCatalog.All)
         {
             Assert.Equal(BuildingCatalog.MaxLevel, def.Levels.Length);
@@ -198,11 +198,11 @@ public class CityEngineTests
     }
 
     [Fact]
-    public void Harbor_waits_on_castle_15_and_the_queue_is_one_mason()
+    public void Trade_center_waits_on_castle_8_and_the_queue_is_one_mason()
     {
         var city = WithResources(CityEngine.CreateNew(T0));
-        var harbor = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Harbor, 0, 0, T0);
-        Assert.Equal(RuleCodes.Prerequisites, harbor.Code);
+        var trade = CityEngine.Place(city, Guid.NewGuid(), BuildingId.TradeCenter, 0, 0, T0);
+        Assert.Equal(RuleCodes.Prerequisites, trade.Code);
 
         var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, 0, 0, T0);
         Assert.True(farm.Ok);
@@ -285,7 +285,7 @@ public class CityEngineTests
         var idle = CityEngine.Settle(city, T0.AddHours(1));
         Assert.Equal(start + 36m, idle.State.Resources[ResourceId.Food]);
 
-        city.Troops.Add(new TroopStack { UnitId = "militia", Tier = 1, Count = 1000 });
+        city.Troops.Add(new TroopStack { UnitId = "swordsman", Tier = 1, Count = 1000 });
         var hungry = CityEngine.Settle(city, T0.AddHours(1));
         Assert.True(hungry.State.Resources[ResourceId.Food] < idle.State.Resources[ResourceId.Food]);
     }
@@ -359,32 +359,54 @@ public class ContinuityRuleTests
     }
 
     [Fact]
-    public void The_roster_matches_the_spec_and_naval_has_four_ships()
+    public void The_roster_is_exactly_four_troop_types_each_with_six_tiers()
     {
-        Assert.Equal(5, UnitCatalog.CountOfClass(UnitClass.Infantry));
-        Assert.Equal(4, UnitCatalog.CountOfClass(UnitClass.Ranged));
-        Assert.Equal(5, UnitCatalog.CountOfClass(UnitClass.Cavalry));
-        Assert.Equal(5, UnitCatalog.CountOfClass(UnitClass.Siege));
-        Assert.Equal(4, UnitCatalog.CountOfClass(UnitClass.Naval));
+        Assert.Equal(4, UnitCatalog.All.Count);
+        Assert.Equal(new[] { "archer", "cavalry", "spearman", "swordsman" }, UnitCatalog.All.Select(u => u.Id).OrderBy(id => id).ToArray());
+        Assert.Equal(1, UnitCatalog.CountOfClass(UnitClass.Infantry));
+        Assert.Equal(1, UnitCatalog.CountOfClass(UnitClass.Ranged));
+        Assert.Equal(1, UnitCatalog.CountOfClass(UnitClass.Cavalry));
+        Assert.Equal(1, UnitCatalog.CountOfClass(UnitClass.Spear));
+        Assert.Equal(4, Enum.GetValues(typeof(UnitClass)).Length);
+        Assert.All(UnitCatalog.All, u => Assert.Equal(1, u.MinTier));
+        Assert.Equal(6, TroopTiers.MaxTier);
         Assert.True(CounterTable.IsComplete());
+        Assert.False(Enum.IsDefined(typeof(BuildingId), "SiegeWorkshop"));
+        Assert.False(Enum.IsDefined(typeof(BuildingId), "Harbor"));
+    }
+
+    [Fact]
+    public void Counter_triangle_spear_beats_cavalry_beats_archer_beats_spear()
+    {
+        Assert.True(UnitMath.Counter(UnitClass.Spear, UnitClass.Cavalry) > 1.3f);
+        Assert.True(UnitMath.Counter(UnitClass.Cavalry, UnitClass.Ranged) > 1.3f);
+        Assert.True(UnitMath.Counter(UnitClass.Ranged, UnitClass.Spear) > 1.3f);
+        Assert.True(UnitMath.Counter(UnitClass.Cavalry, UnitClass.Spear) < 1f);
+        Assert.True(UnitMath.Counter(UnitClass.Ranged, UnitClass.Cavalry) < 1f);
+        Assert.True(UnitMath.Counter(UnitClass.Spear, UnitClass.Ranged) < 1f);
+        foreach (UnitClass other in Enum.GetValues(typeof(UnitClass)))
+        {
+            Assert.InRange(UnitMath.Counter(UnitClass.Infantry, other), 0.9f, 1.1f);
+            Assert.InRange(UnitMath.Counter(other, UnitClass.Infantry), 0.9f, 1.1f);
+        }
     }
 
     [Fact]
     public void Training_gates_use_castle_tier_and_hall_level()
     {
-        Assert.True(UnitCatalog.TryGet("militia", out var militia));
-        Assert.True(UnitMath.CanTrain(1, 1, militia, 1));
-        Assert.False(UnitMath.CanTrain(1, 1, militia, 2));
+        Assert.True(UnitCatalog.TryGet("swordsman", out var sword));
+        Assert.True(UnitMath.CanTrain(1, 1, sword, 1));
+        Assert.False(UnitMath.CanTrain(1, 1, sword, 2));
 
-        Assert.True(UnitCatalog.TryGet("royalGuards", out var guards));
-        Assert.False(UnitMath.CanTrain(24, 6, guards, 6));
-        Assert.False(UnitMath.CanTrain(25, 5, guards, 6));
-        Assert.True(UnitMath.CanTrain(25, 6, guards, 6));
+        Assert.True(UnitCatalog.TryGet("spearman", out var spear));
+        Assert.False(UnitMath.CanTrain(24, 6, spear, 6));
+        Assert.False(UnitMath.CanTrain(25, 5, spear, 6));
+        Assert.True(UnitMath.CanTrain(25, 6, spear, 6));
 
-        Assert.True(UnitCatalog.TryGet("flagship", out var flagship));
-        Assert.Equal(BuildingId.Harbor, flagship.Hall);
-        Assert.False(UnitMath.CanTrain(15, 3, flagship, 4));
-        Assert.True(UnitMath.CanTrain(15, 4, flagship, 4));
+        Assert.True(UnitCatalog.TryGet("cavalry", out var horse));
+        Assert.Equal(BuildingId.CavalryStables, horse.Hall);
+        Assert.False(UnitMath.CanTrain(15, 3, horse, 4));
+        Assert.True(UnitMath.CanTrain(15, 4, horse, 4));
     }
 
     [Fact]
@@ -394,18 +416,18 @@ public class ContinuityRuleTests
         Assert.Equal(1.6d, TroopTiers.Multiplier(2));
         Assert.Equal(4.5d, TroopTiers.Multiplier(5));
         Assert.Equal(6.0d, TroopTiers.Multiplier(6));
-        var stats = UnitMath.Effective(UnitCatalog.All.Single(u => u.Id == "militia"), 2, Terrain.Plains);
-        Assert.Equal(8f * 1.6f, stats.Attack);
+        var stats = UnitMath.Effective(UnitCatalog.All.Single(u => u.Id == "swordsman"), 2, Terrain.Plains);
+        Assert.Equal(10f * 1.6f, stats.Attack);
     }
 
     [Fact]
     public void Terrain_changes_a_stat_and_is_not_a_battle()
     {
-        var naval = UnitCatalog.All.Single(u => u.Id == "galley");
-        var atSea = UnitMath.Effective(naval, 1, Terrain.Sea);
-        var inland = UnitMath.Effective(naval, 1, Terrain.Plains);
-        Assert.True(atSea.Attack > inland.Attack);
-        Assert.Equal(1.34f, UnitMath.Counter(UnitClass.Cavalry, UnitClass.Infantry));
+        var horse = UnitCatalog.All.Single(u => u.Id == "cavalry");
+        var forest = UnitMath.Effective(horse, 1, Terrain.Forest);
+        var plains = UnitMath.Effective(horse, 1, Terrain.Plains);
+        Assert.True(forest.Attack < plains.Attack);
+        Assert.Equal(1.45f, UnitMath.Counter(UnitClass.Spear, UnitClass.Cavalry));
     }
 
     [Fact]
@@ -534,7 +556,7 @@ public class ContinuityRuleTests
         Assert.InRange(healer.Power, 186, 210);
         var blank = HeroForge.FromDescription("   ", HeroRarity.Rare, Array.Empty<AbilitySignature>());
         Assert.InRange(blank.Power, 92, 110);
-        Assert.Equal(8, Commanders.Categories.Count);
+        Assert.Equal(7, Commanders.Categories.Count);
         Assert.False(Commanders.SkillTreesImplemented);
     }
 
@@ -595,11 +617,11 @@ public class PresentationTests
     [Fact]
     public void World_lists_are_the_spec_and_they_do_not_apply_effects()
     {
-        Assert.Equal(6, Civilizations.All.Length);
-        Assert.Contains(Civilizations.All, c => c.Name == "Aurelian Dominion");
-        Assert.Contains(Civilizations.All, c => c.Name == "Qinzhar Dynasty");
+        Assert.Single(Civilizations.All);
+        Assert.Equal("human", Civilizations.All[0].Id);
+        Assert.Same(Civilizations.Human, Civilizations.All[0]);
         Assert.False(Civilizations.AppliesModifiers);
-        Assert.Equal(13, ResearchBranches.All.Length);
+        Assert.Equal(11, ResearchBranches.All.Length);
         Assert.False(ResearchBranches.EffectsImplemented);
         Assert.Equal(6, Formations.All.Length);
         Assert.False(Formations.EffectsImplemented);

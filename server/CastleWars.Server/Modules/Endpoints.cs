@@ -271,7 +271,7 @@ public static class ModuleList
         Mod("City", "active", "One city per account. The client reads it; it does not invent it."),
         Mod("Economy", "active", "Timestamp accrual, storage caps, protected stock, collect, and the ledger."),
         Mod("Construction", "active", "Server-timestamp build and upgrade queues."),
-        Mod("Research", "planned", "Thirteen branches are named. None have effects or endpoints."),
+        Mod("Research", "planned", "Eleven branches are named. None have effects or endpoints."),
         Mod("Military", "active", "Infantry and archers train on server timers. One commander can be appointed."),
         Mod("Combat", "active", "Battles against NPC camps are resolved on the server. The client only replays the report."),
         Mod("WorldMap", "active", "Three NPC camps are seeded per city. Player-versus-player marches are not built."),

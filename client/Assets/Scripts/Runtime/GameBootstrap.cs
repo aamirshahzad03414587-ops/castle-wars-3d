@@ -102,6 +102,10 @@ namespace CastleWars.Client
 
         private void CreateLights()
         {
+            foreach (var old in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (old.type == LightType.Directional) Destroy(old.gameObject);
+            }
             var sunGo = new GameObject("Sun");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -197,7 +201,7 @@ namespace CastleWars.Client
         /// <summary>Starts (or resumes) the single-player kingdom saved on this device.</summary>
         public void PlayOffline()
         {
-            Api.Offline = new OfflineRealm();
+            if (Api.Offline == null) Api.Offline = new OfflineRealm();
             Hud.ShowStatus("Opening your kingdom...");
             Api.Guest(_deviceId, Hud.NameField != null ? Hud.NameField.text : "", SignedIn, Fail);
         }
@@ -340,6 +344,13 @@ namespace CastleWars.Client
                 ShowBuilding(b);
                 return;
             }
+        }
+
+        /// <summary>Opens the build strip for an empty plot, as a tap on the ground does.</summary>
+        public void OpenPlot(int x, int y, string previewKind = null)
+        {
+            OnClick(null, x, y);
+            if (!string.IsNullOrEmpty(previewKind)) Preview(previewKind);
         }
 
         private void ShowBuilding(BuildingDto building)

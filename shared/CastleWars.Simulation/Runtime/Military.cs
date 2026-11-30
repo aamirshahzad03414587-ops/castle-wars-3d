@@ -36,7 +36,7 @@ namespace CastleWars.Simulation
 
         public static bool IsDrillClass(UnitClass cls)
         {
-            return cls == UnitClass.Infantry || cls == UnitClass.Ranged;
+            return cls == UnitClass.Infantry || cls == UnitClass.Ranged || cls == UnitClass.Cavalry || cls == UnitClass.Spear;
         }
 
         public static int QueueSlots(int hallLevel)
@@ -133,9 +133,9 @@ namespace CastleWars.Simulation
         {
             return new List<NpcCamp>
             {
-                Camp("broken-toll", "Broken Toll", 8, 2, Terrain.Plains, 1, Stack("militia", 1, 2)),
-                Camp("ash-camp", "Ash Camp", 14, 10, Terrain.Hills, 2, Stack("spearmen", 1, 6), Stack("bowmen", 1, 4)),
-                Camp("river-watch", "River Watch", -6, 16, Terrain.Forest, 3, Stack("bowmen", 1, 10), Stack("militia", 1, 8))
+                Camp("broken-toll", "Broken Toll", 8, 2, Terrain.Plains, 1, Stack("swordsman", 1, 2)),
+                Camp("ash-camp", "Ash Camp", 14, 10, Terrain.Hills, 2, Stack("spearman", 1, 6), Stack("archer", 1, 4)),
+                Camp("river-watch", "River Watch", -6, 16, Terrain.Forest, 3, Stack("archer", 1, 10), Stack("cavalry", 1, 4), Stack("swordsman", 1, 6))
             };
         }
 

@@ -10,22 +10,21 @@ namespace CastleWars.Simulation
     }
 
     /// <summary>
-    /// The six civilizations. None of them change stats in this build.
-    /// A flag that is false on purpose is better than a silent bonus.
+    /// One civilization: a single human medieval kingdom of knights, archers and townsfolk.
+    /// It is the frame every city belongs to, so it carries no bonus over anyone.
     /// </summary>
     public static class Civilizations
     {
         public const bool AppliesModifiers = false;
 
-        public static readonly Civilization[] All = new[]
+        public static readonly Civilization Human = new Civilization
         {
-            new Civilization { Id = "aurelian", Name = "Aurelian Dominion", Summary = "Imperial law, stone roads and heavy infantry." },
-            new Civilization { Id = "veyrath", Name = "Veyrath Clans", Summary = "Hill clans who fight from the horse and the ridge." },
-            new Civilization { Id = "sahrevan", Name = "Sahrevan Sultanate", Summary = "Desert courts, caravans and patient sieges." },
-            new Civilization { Id = "elarith", Name = "Elarith Confederacy", Summary = "Forest leagues, longbows and a distrust of crowns." },
-            new Civilization { Id = "thalassar", Name = "Thalassar League", Summary = "Harbour cities bound by tide and treaty." },
-            new Civilization { Id = "qinzhar", Name = "Qinzhar Dynasty", Summary = "A river empire of walls, granaries and examiners." }
+            Id = "human",
+            Name = "Human Kingdom",
+            Summary = "A medieval realm of stone keeps, knights, bowmen and townsfolk."
         };
+
+        public static readonly Civilization[] All = new[] { Human };
     }
 
     public static class ResearchBranches
@@ -41,12 +40,10 @@ namespace CastleWars.Simulation
             "Military",
             "Ranged",
             "Cavalry",
-            "Siege",
-            "Naval",
             "Economy",
             "Fortification",
             "Leadership",
-            "Arcana"
+            "Horsemanship"
         };
     }
 
