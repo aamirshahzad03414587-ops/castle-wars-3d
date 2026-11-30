@@ -127,6 +127,13 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Tests: sim 115/115, server 21/21, EditMode 12/12. APK /workspace/castlewars3d/apk/castle-wars-3d.apk built 23:49 Dubai from 29cad6c, apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
 - Skipped: the chapter-II title card shot (the shot fixture stalls at s_speed).
 
+## 2026-12-01 00:25 Dubai (UTC+4) — t87u part 2 (d) state map + (f) battle (feel-m8: aa5666f, 244127b, e4e5464)
+- (d) State map: pulsing shield domes on protected keeps, nameplates with level badges, the field's bandit camps (humans only) with an ATTACK card through the real Field.March, dashed march lines plus a walking column.
+- (f) Battle: archers loose arcing arrows that stick for 2.5 s and make their target flinch, charge dust at runners' feet, a dust burst where each soldier falls. Primitives only; the outcome still comes from the server/offline battle report.
+- Shots: shots_map/120–122 (map), 130–133 (battle charge, arrows, falls, result).
+- Tests: sim 115/115, server 21/21, EditMode 12/12. APK /workspace/castlewars3d/apk/castle-wars-3d.apk (74.8 MB) built 00:24 Dubai from e4e5464, apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
+- Still open: unique models for academy, hospital, tavern and the remaining generic buildings; a river through the castle grounds; 4 continents on a bigger state map; chapter-II card shot (fixture stalls at s_speed).
+
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
 - Castle exterior changes shape per level: small house at level 1 growing into a big castle.
