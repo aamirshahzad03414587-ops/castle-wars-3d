@@ -122,7 +122,7 @@ namespace CastleWars.Client
             var q = _game.Tracker != null ? _game.Tracker.Current : null;
             bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
             if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
-            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp;
+            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen);
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
             if (!_card.gameObject.activeSelf) { _card.gameObject.SetActive(true); _slide = 0f; }
             if (q.stepId != _lastStep)
@@ -144,7 +144,10 @@ namespace CastleWars.Client
             // the strip and the figure slide up a little whenever the line changes
             _slide = Mathf.Min(1f, _slide + Time.unscaledDeltaTime / 0.3f);
             float e = 1f - (1f - _slide) * (1f - _slide);
-            _card.anchoredPosition = new Vector2(430f, Mathf.Lerp(-40f, 18f, e));
+            // with the build menu or a hall card open the strip rides above it instead of covering it
+            bool menu = _game.Hud.BuildRoot.activeSelf || _game.Hud.DetailRoot.activeSelf;
+            float baseY = menu ? 520f : 18f, baseX = menu ? 300f : 430f;
+            _card.anchoredPosition = new Vector2(baseX, Mathf.Lerp(baseY - 58f, baseY, e));
             _portraitRt.anchoredPosition = new Vector2(-6f, Mathf.Lerp(-60f, 4f, e));
             _group.alpha = Mathf.Lerp(0.2f, 1f, e);
             if (lord) { _arrowOn = false; _ringTarget = null; }
@@ -216,8 +219,16 @@ namespace CastleWars.Client
                 var name = BuildingCatalog.Get((BuildingId)System.Enum.Parse(typeof(BuildingId), kind)).Name;
                 if (hud.BuildRoot.activeSelf)
                 {
-                    Hint = "Choose <color=#EEC261>" + name + "</color> in the list, then confirm it on the plot.";
-                    _ringTarget = Find(hud.BuildList, kind);
+                    if (hud.SelectedBuildKind == kind)
+                    {
+                        Hint = "Good. Press <color=#EEC261>BUILD</color> and the masons start on the plot.";
+                        _ringTarget = Find(hud.BuildRoot.transform, "BuildConfirm");
+                    }
+                    else
+                    {
+                        Hint = "Choose <color=#EEC261>" + name + "</color> in the list.";
+                        _ringTarget = Find(hud.BuildList, kind) ?? Find(hud.BuildRoot.transform, "TAB_" + CityHud.TabFor(kind));
+                    }
                 }
                 else
                 {
@@ -297,6 +308,13 @@ namespace CastleWars.Client
         public static int Number(int band) => Mathf.Clamp(band <= 1 ? 1 : band, 1, Titles.Length);
         public static string Title(int n) => Titles[Mathf.Clamp(n, 1, Titles.Length) - 1];
         public static string Numeral(int n) => Roman[Mathf.Clamp(n, 1, Roman.Length) - 1];
+
+        /// <summary>The chain index of a chapter's first step.</summary>
+        public static int FirstIndex(int n)
+        {
+            for (int i = 0; i < Campaign.Steps.Count; i++) if (Number(Campaign.Steps[i].Band) == n) return i;
+            return 0;
+        }
 
         /// <summary>The steps of the starter chain that belong to a chapter.</summary>
         public static List<CampaignStep> Steps(int n)

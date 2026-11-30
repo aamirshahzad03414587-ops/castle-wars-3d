@@ -126,7 +126,7 @@ namespace CastleWars.Client
                 _claim.interactable = true; _claimLabel.text = "QUESTS";
                 return;
             }
-            _head.text = "QUEST " + (c.index + 1) + "/" + c.total + "  ·  KEEP " + c.band;
+            _head.text = "QUEST " + (c.index + 1) + "/" + c.total + "  ·  CHAPTER " + Chapters.Numeral(Chapters.Number(c.band));
             _title.text = c.title;
             _goal.text = c.goal;
             float pct = c.target > 0 ? Mathf.Clamp01(c.value / (float)c.target) : 0f;

@@ -123,6 +123,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "menus") { yield return MenuShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -739,6 +740,44 @@ namespace CastleWars.Client
             yield return Capture("82_feel_collect_icons");
             yield return Real(0.35f);
             yield return Capture("82b_feel_collect_icons");
+        }
+
+        /// <summary>t87u screens: the bottom-half build menu with tabs, the hall info pane, the chapter widget and its task list.</summary>
+        private IEnumerator MenuShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var keep = Find(city, "RoyalCastle");
+            Mut(realm, "/api/city/buildings/" + keep.id + "/upgrade", "{}", city);
+            realm.FastForward(TimeSpan.FromMinutes(5));
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            game.Tracker.Refresh(true);
+            yield return Wait(() => game.Tracker.Current != null && game.Tracker.Current.done, 8f);
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 6f, 35f, 46f);
+            yield return Real(1f);
+            yield return Capture("100_chapter_widget");
+            game.Chapter.Open();
+            yield return Real(1f);
+            yield return Capture("101_chapter_tasks_claim");
+            game.Chapter.Close();
+            bool ok = false; game.Tracker.Claim(() => ok = true);
+            yield return Wait(() => ok, 6f);
+            CloseSplashes();
+            game.Refresh();
+            yield return Settle(20);
+            game.OpenPlot(6, 6);
+            yield return Real(1.5f);
+            yield return Capture("102_build_menu_resources");
+            game.Hud.SelectBuild("Farm");
+            yield return Real(2.5f);
+            yield return Capture("103_build_info_farm");
+            game.Hud.SelectBuild("Barracks");
+            yield return Real(2.5f);
+            yield return Capture("104_build_menu_military");
+            game.Deselect();
+            game.Hud.SetBuildChoices(null, null, null);
         }
 
         /// <summary>t87u tutorial: the chapter card, the lord's line, Maerith's instruction under the golden gauntlet.</summary>

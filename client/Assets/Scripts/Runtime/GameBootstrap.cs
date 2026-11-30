@@ -30,6 +30,7 @@ namespace CastleWars.Client
         public ChatPanel Chat { get; private set; }
         public QuestTracker Tracker { get; private set; }
         public KingGuide Guide { get; private set; }
+        public ChapterPanel Chapter { get; private set; }
         public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
         public CityPayloadDto City => _city;
@@ -132,6 +133,7 @@ namespace CastleWars.Client
             Tracker.Rewarded = RewardSplash;
             Tracker.OpenDetails = () => Kingdom.Open(Tracker.Current != null && Tracker.Current.finished ? "QUESTS" : "CAMPAIGN");
             Guide = KingGuide.Create(this);
+            Chapter = ChapterPanel.Create(this);
             WorldMap = gameObject.AddComponent<WorldMapPresenter>();
             WorldMap.Bind(Api, Cam, Hud, Alliance);
             Alliance.OpenMap = view => WorldMap.Open(view);
@@ -612,7 +614,7 @@ namespace CastleWars.Client
         public void OpenPlot(int x, int y, string previewKind = null)
         {
             OnClick(null, x, y);
-            if (!string.IsNullOrEmpty(previewKind)) Preview(previewKind);
+            if (!string.IsNullOrEmpty(previewKind)) Hud.SelectBuild(previewKind);
         }
 
         private void ShowBuilding(BuildingDto building)

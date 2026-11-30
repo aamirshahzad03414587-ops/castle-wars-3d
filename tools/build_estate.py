@@ -333,8 +333,31 @@ def gauntlet():
     cyl(0.38, 0.08, 0.2, 0.03, 1.62, trim, 16, 'cuff rim')
     cyl(0.29, 0.06, 0.2, 0.03, 1.2, trim, 16, 'wrist band')
 
+def chest(open_=False):
+    """t87u: the chapter reward chest, timber with iron bands and gold corners (about 1.2 m wide); faces -Y."""
+    w, d, h = 1.2, 0.8, 0.62
+    gold = flat_mat('MI_GuideGold', (0.98, 0.70, 0.20), 0.35)
+    box(w, d, h, 0, 0, 0, Wood(), 'chest body')
+    for x in (-0.38, 0.38):
+        box(0.08, d + 0.04, h + 0.02, x, 0, -0.01, Iron(), 'band')
+    for x in (-w / 2, w / 2):
+        for y in (-d / 2, d / 2): box(0.12, 0.12, h + 0.04, x, y, -0.02, gold, 'corner')
+    box(0.18, 0.06, 0.2, 0, -d / 2 - 0.03, h - 0.24, gold, 'lock')
+    if not open_:
+        hcyl(d / 2, w, (0, 0, h), 'x', Wood(), 16, 'lid')
+        for x in (-0.38, 0.38): hcyl(d / 2 + 0.03, 0.08, (x, 0, h), 'x', Iron(), 16, 'lid band')
+    else:
+        # the lid thrown back, a heap of coin and a jewel inside
+        lid = hcyl(d / 2, w, (0, 0, 0), 'x', Wood(), 16, 'lid')
+        transform(lid, Matrix.Translation((0, d / 2 + 0.05, h + 0.3)) @ Matrix.Rotation(math.radians(-70), 4, 'X'))
+        ico(0.5, 0, 0, h - 0.05, gold, 1.0, 0.6, 0.45, 2, 'coins', 0.06, 5)
+        for k in range(9):
+            a = k * 0.7
+            cyl(0.07, 0.02, math.cos(a) * 0.35, math.sin(a) * 0.22, h + 0.08 + (k % 3) * 0.04, gold, 10, 'coin')
+        ico(0.09, 0.12, -0.05, h + 0.2, flat_mat('MI_Jewel', (0.75, 0.08, 0.12), 0.2), 1, 1, 1, 1, 'jewel')
+
 BUILDS = {
-    'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
+    'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Chest': chest, 'Estate_ChestOpen': lambda: chest(True), 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
 }
 

@@ -305,21 +305,57 @@ namespace CastleWars.Client
             UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
             DetailRoot.SetActive(false);
 
-            // Build strip
-            var strip = UiSkin.Rect(CityRoot.transform, "Build", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-180f, 24f), new Vector2(-460f, 330f));
+            // t87u build menu: the bottom half of the screen, tabs (Resources / Military / Other), a scrolling row of hall
+            // cards and an info pane with a turning 3D preview, cost lines with checkmarks, the build time and BUILD.
+            var strip = UiSkin.Rect(CityRoot.transform, "Build", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-200f, 18f), new Vector2(-440f, 480f));
             BuildRoot = strip.gameObject;
             UiSkin.Image(strip, UiSkin.Panel);
-            var stripHead = UiSkin.Rect(strip, "Head", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(-60f, 50f));
-            UiSkin.Text(stripHead, "RAISE A HALL ON THIS PLOT", 30f, UiSkin.Gold, TextAlignmentOptions.Left, true);
-            BuildList = UiSkin.Rect(strip, "List", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
-            BuildList.offsetMin = new Vector2(24f, 18f);
-            BuildList.offsetMax = new Vector2(-24f, -64f);
+            var stripHead = UiSkin.Rect(strip, "Head", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-110f, -14f), new Vector2(560f, 48f));
+            UiSkin.Text(stripHead, "RAISE A HALL ON THIS PLOT", 26f, UiSkin.Gold, TextAlignmentOptions.Right, true);
+            UiSkin.Button(strip, "X", new Vector2(1f, 1f), new Vector2(-48f, -40f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
+            for (int i = 0; i < Tabs.Length; i++)
+            {
+                var tab = Tabs[i];
+                var tb = UiSkin.Button(strip, tab.ToUpperInvariant(), new Vector2(0f, 1f), new Vector2(130f + i * 236f, -40f), new Vector2(224f, 64f), () => { _tab = tab; FillBuild(); }, false, 24f);
+                tb.name = "TAB_" + tab;
+                _tabButtons[tab] = tb;
+            }
+            var viewport = UiSkin.Rect(strip, "Cards", new Vector2(0f, 0f), new Vector2(0.62f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            viewport.offsetMin = new Vector2(22f, 18f); viewport.offsetMax = new Vector2(-10f, -84f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            UiSkin.Image(viewport, null, new Color(0f, 0f, 0f, 0.001f));
+            BuildList = UiSkin.Rect(viewport, "List", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
             var layout = BuildList.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 16f;
+            layout.spacing = 14f;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = true;
             layout.childControlWidth = false;
             layout.childControlHeight = true;
+            BuildList.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.content = BuildList; scroll.vertical = false; scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 40f;
+
+            var info = UiSkin.Rect(strip, "Info", new Vector2(0.62f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            info.offsetMin = new Vector2(6f, 18f); info.offsetMax = new Vector2(-20f, -84f);
+            UiSkin.Image(info, UiSkin.Panel);
+            _infoRoot = info.gameObject;
+            var prev = UiSkin.Rect(info, "Preview", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(8f, -6f), new Vector2(230f, 230f));
+            _preview = prev.gameObject.AddComponent<Turntable>();
+            _preview.Image = UiSkin.Image(prev, null); _preview.Image.preserveAspect = true; _preview.Image.raycastTarget = false;
+            var nm = UiSkin.Rect(info, "Name", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(246f, -14f), new Vector2(-258f, 44f));
+            _infoName = UiSkin.Text(nm, "", 30f, UiSkin.Gold, TextAlignmentOptions.TopLeft, true);
+            _infoName.enableAutoSizing = true; _infoName.fontSizeMin = 18f; _infoName.fontSizeMax = 30f;
+            var sm = UiSkin.Rect(info, "Summary", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(246f, -60f), new Vector2(-258f, 80f));
+            _infoSummary = UiSkin.Text(sm, "", 20f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            _infoSummary.textWrappingMode = TextWrappingModes.Normal; _infoSummary.enableAutoSizing = true; _infoSummary.fontSizeMin = 14f; _infoSummary.fontSizeMax = 20f;
+            var tm = UiSkin.Rect(info, "Time", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(246f, -146f), new Vector2(-258f, 34f));
+            _infoTime = UiSkin.Text(tm, "", 22f, UiSkin.Muted, TextAlignmentOptions.TopLeft, true);
+            _costRows = UiSkin.Rect(info, "Costs", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(12f, 12f), new Vector2(-224f, 108f));
+            var grid = _costRows.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(150f, 50f); grid.spacing = new Vector2(6f, 4f);
+            _buildButton = UiSkin.Button(info, "BUILD", new Vector2(1f, 0f), new Vector2(-104f, 52f), new Vector2(188f, 84f), () => { if (_selected != null) _confirm?.Invoke(_selected); }, true, 32f);
+            _buildButton.name = "BuildConfirm";
+            _infoRoot.SetActive(false);
             BuildRoot.SetActive(false);
             CityRoot.SetActive(false);
         }
@@ -375,6 +411,7 @@ namespace CastleWars.Client
 
         public void ShowCity(CityPayloadDto city)
         {
+            _city = city;
             LoginRoot.SetActive(false);
             CityRoot.SetActive(true);
             _lordName.text = city.displayName;
@@ -415,52 +452,173 @@ namespace CastleWars.Client
             DetailRoot.SetActive(false);
         }
 
+        public static readonly string[] Tabs = { "Resources", "Military", "Other" };
+        private readonly Dictionary<string, Button> _tabButtons = new Dictionary<string, Button>();
+        private string _tab = "Resources";
+        private BuildOptionDto[] _options;
+        private Action<string> _pick, _confirm;
+        private string _selected;
+        private CityPayloadDto _city;
+        private GameObject _infoRoot;
+        private Turntable _preview;
+        private TextMeshProUGUI _infoName, _infoSummary, _infoTime;
+        private RectTransform _costRows;
+        private Button _buildButton;
+        public string SelectedBuildKind => BuildRoot.activeSelf ? _selected : null;
+
+        /// <summary>Which build-menu tab lists a hall.</summary>
+        public static string TabFor(string kind)
+        {
+            switch (kind)
+            {
+                case "Farm": case "LumberMill": case "StoneQuarry": case "IronMine": case "GoldMine": case "Warehouse": case "Marketplace": case "TradeCenter":
+                    return "Resources";
+                case "Barracks": case "ArcheryRange": case "CavalryStables": case "TrainingGrounds": case "Watchtower": case "DefensiveTowers":
+                case "CityWalls": case "Hospital": case "HeroHall": case "Blacksmith": case "Prison":
+                    return "Military";
+                default: return "Other";
+            }
+        }
+
         public void SetBuildChoices(BuildOptionDto[] options, Action<string> pick, Action<string> confirm)
         {
-            for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
+            _options = options; _pick = pick; _confirm = confirm; _selected = null;
             if (options == null)
             {
+                for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
                 BuildRoot.SetActive(false);
                 return;
             }
             DetailRoot.SetActive(false);
             BuildRoot.SetActive(true);
-            var sorted = new List<BuildOptionDto>(options);
+            // open on the tab that has something to build, the current tab first
+            bool any = false;
+            foreach (var o in options) if (o.available && TabFor(o.kind) == _tab) any = true;
+            if (!any) foreach (var t in Tabs) { foreach (var o in options) if (o.available && TabFor(o.kind) == t) { _tab = t; any = true; break; } if (any) break; }
+            FillBuild();
+        }
+
+        private void FillBuild()
+        {
+            for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
+            foreach (var pair in _tabButtons)
+            {
+                bool on = pair.Key == _tab;
+                pair.Value.GetComponent<Image>().sprite = on ? UiSkin.ButtonGold : UiSkin.ButtonSteel;
+            }
+            if (_options == null) return;
+            var sorted = new List<BuildOptionDto>();
+            foreach (var o in _options) if (TabFor(o.kind) == _tab && !(!o.available && o.blockCode == RuleCodes.Duplicate)) sorted.Add(o);
             sorted.Sort((a, b) => (b.available ? 1 : 0).CompareTo(a.available ? 1 : 0));
-            int shown = 0;
             foreach (var option in sorted)
             {
-                if (shown >= 7) break;
-                if (!option.available && option.blockCode == RuleCodes.Duplicate) continue;
-                shown++;
-                var card = UiSkin.Rect(BuildList, option.kind, Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(232f, 0f));
-                var img = UiSkin.Image(card, option.available ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled);
+                var card = UiSkin.Rect(BuildList, option.kind, Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(214f, 0f));
+                var img = UiSkin.Image(card, option.kind == _selected ? UiSkin.ButtonGold : option.available ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled);
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = img;
                 var kind = option.kind;
-                b.onClick.AddListener(() => pick(kind));
-                var iconRt = UiSkin.Rect(card, "Icon", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(150f, 130f));
+                b.onClick.AddListener(() => SelectBuild(kind));
+                var iconRt = UiSkin.Rect(card, "Icon", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(170f, 170f));
                 var icon = UiSkin.Image(iconRt, BuildingIcon(option.kind));
-                icon.preserveAspect = true;
-                icon.raycastTarget = false;
+                icon.preserveAspect = true; icon.raycastTarget = false;
                 if (!option.available) icon.color = new Color(0.6f, 0.6f, 0.6f, 0.8f);
-                var nameRt = UiSkin.Rect(card, "Name", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 46f), new Vector2(-12f, 44f));
+                var nameRt = UiSkin.Rect(card, "Name", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(-12f, 44f));
                 var n = UiSkin.Text(nameRt, option.name, 24f, option.available ? UiSkin.Parchment : UiSkin.Muted, TextAlignmentOptions.Center, true);
-                n.textWrappingMode = TextWrappingModes.NoWrap;
-                n.enableAutoSizing = true;
-                n.fontSizeMin = 16f;
-                n.fontSizeMax = 24f;
-                var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-12f, 40f));
-                var c = UiSkin.Text(costRt, option.available ? ShortCost(option.costs) : Short(option.blockMessage), 20f, option.available ? UiSkin.Gold : UiSkin.Bad, TextAlignmentOptions.Center);
-                c.textWrappingMode = TextWrappingModes.NoWrap;
-                c.enableAutoSizing = true;
-                c.fontSizeMin = 14f;
-                c.fontSizeMax = 20f;
-                if (option.available)
-                {
-                    var go = UiSkin.Button(card, "BUILD", new Vector2(1f, 1f), new Vector2(-50f, -26f), new Vector2(92f, 44f), () => confirm(kind), true, 18f);
-                }
+                n.textWrappingMode = TextWrappingModes.NoWrap; n.enableAutoSizing = true; n.fontSizeMin = 16f; n.fontSizeMax = 24f;
+                var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-12f, 48f));
+                var c = UiSkin.Text(costRt, option.available ? ShortCost(option.costs) : Short(option.blockMessage), 20f, option.available ? (Affordable(option) ? UiSkin.Gold : UiSkin.Bad) : UiSkin.Bad, TextAlignmentOptions.Center);
+                c.textWrappingMode = TextWrappingModes.Normal; c.enableAutoSizing = true; c.fontSizeMin = 13f; c.fontSizeMax = 20f;
             }
+            if (_selected != null && TabFor(_selected) != _tab) _selected = null;
+            if (_selected == null && sorted.Count > 0 && sorted[0].available) ShowInfo(sorted[0]); // the first hall's details, not yet picked
+            else if (_selected == null) _infoRoot.SetActive(false);
+        }
+
+        public void SelectBuild(string kind)
+        {
+            _selected = kind;
+            _tab = TabFor(kind);
+            _pick?.Invoke(kind);
+            BuildOptionDto o = null;
+            if (_options != null) foreach (var x in _options) if (x.kind == kind) o = x;
+            FillBuild();
+            if (o != null) ShowInfo(o);
+        }
+
+        private float Have(string id)
+        {
+            if (_city == null || _city.resources == null) return 0f;
+            foreach (var r in _city.resources) if (r.id == id) return r.amount;
+            return 0f;
+        }
+
+        private bool Affordable(BuildOptionDto o)
+        {
+            if (o.costs == null) return true;
+            foreach (var c in o.costs) if (Have(c.id) + 0.001f < c.amount) return false;
+            return true;
+        }
+
+        private void ShowInfo(BuildOptionDto o)
+        {
+            _infoRoot.SetActive(true);
+            _infoName.text = o.name;
+            string summary = "";
+            if (Enum.TryParse<BuildingId>(o.kind, out var id) && BuildingCatalog.TryGet(o.kind, out var def)) summary = def.Summary;
+            _infoSummary.text = o.available ? summary : "<color=#E07A5F>" + o.blockMessage + "</color>";
+            _infoTime.text = o.seconds > 0 ? "BUILD TIME  " + GameBootstrap.FormatSpan(TimeSpan.FromSeconds(o.seconds)) : "";
+            _preview.Show(ModelFor(o.kind));
+            for (int i = _costRows.childCount - 1; i >= 0; i--) Destroy(_costRows.GetChild(i).gameObject);
+            bool ok = o.available;
+            if (o.costs != null)
+                foreach (var c in o.costs)
+                {
+                    bool enough = Have(c.id) + 0.001f >= c.amount;
+                    ok &= enough;
+                    var row = UiSkin.Rect(_costRows, c.id, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+                    var ic = UiSkin.Rect(row, "Icon", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(48f, 48f));
+                    var ii = UiSkin.Image(ic, IconFactory.Resource(c.id)); ii.preserveAspect = true; ii.raycastTarget = false;
+                    var tx = UiSkin.Rect(row, "Amount", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+                    tx.offsetMin = new Vector2(52f, 0f); tx.offsetMax = new Vector2(-40f, 0f);
+                    var t = UiSkin.Text(tx, Short(Mathf.FloorToInt(Have(c.id))) + "<color=#A89F8C>/" + Short(c.amount) + "</color>", 22f, enough ? UiSkin.Parchment : UiSkin.Bad, TextAlignmentOptions.MidlineLeft, true);
+                    t.enableAutoSizing = true; t.fontSizeMin = 14f; t.fontSizeMax = 22f;
+                    var ck = UiSkin.Rect(row, "Check", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
+                    UiSkin.Image(ck, Mark(enough)).raycastTarget = false;
+                }
+            bool chosen = _selected == o.kind;
+            _buildButton.interactable = ok && chosen;
+            _buildButton.GetComponent<Image>().sprite = ok && chosen ? UiSkin.ButtonGold : UiSkin.ButtonDisabled;
+            _buildButton.GetComponentInChildren<TextMeshProUGUI>().text = chosen ? "BUILD" : "CHOOSE";
+        }
+
+        private static Sprite _tick, _cross;
+
+        /// <summary>A drawn green tick or red cross for the cost lines.</summary>
+        public static Sprite Mark(bool ok)
+        {
+            if (ok && _tick != null) return _tick;
+            if (!ok && _cross != null) return _cross;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = ok ? "Tick" : "Cross" };
+            var px = new Color32[n * n];
+            var col = ok ? new Color32(110, 210, 90, 255) : new Color32(220, 80, 60, 255);
+            void Seg(Vector2 a, Vector2 b, float w)
+            {
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        var p = new Vector2(x, y); var ab = b - a;
+                        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                        float d = Vector2.Distance(p, a + ab * t);
+                        if (d < w) px[y * n + x] = d < w - 3f ? col : new Color32(30, 20, 10, 255);
+                    }
+            }
+            if (ok) { Seg(new Vector2(10, 32), new Vector2(26, 14), 8f); Seg(new Vector2(26, 14), new Vector2(54, 50), 8f); }
+            else { Seg(new Vector2(14, 14), new Vector2(50, 50), 8f); Seg(new Vector2(14, 50), new Vector2(50, 14), 8f); }
+            tex.SetPixels32(px); tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+            if (ok) _tick = sp; else _cross = sp;
+            return sp;
         }
 
         public static string ResourceName(string id)
@@ -473,7 +631,9 @@ namespace CastleWars.Client
         }
 
         /// <summary>Card/list icons rendered from the same models the city uses (estate halls, castle kit, village houses).</summary>
-        public static Sprite BuildingIcon(string kind)
+        public static Sprite BuildingIcon(string kind) => IconFactory.Model(ModelFor(kind), null, 35f);
+
+        public static string ModelFor(string kind)
         {
             string m;
             switch (kind)
@@ -497,7 +657,7 @@ namespace CastleWars.Client
                 case "CityWalls": m = "Castle/Castle_Gate"; break;
                 default: m = "Village/Cottage"; break;
             }
-            return IconFactory.Model(m, null, 35f);
+            return m;
         }
 
         public static string CostLine(CostDto[] costs, CityPayloadDto city)
@@ -542,6 +702,35 @@ namespace CastleWars.Client
             if (n >= 1000000) return (n / 1000000f).ToString(n >= 10000000 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + "M";
             if (n >= 10000) return (n / 1000f).ToString(n >= 100000 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + "K";
             return n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+}
+
+namespace CastleWars.Client
+{
+    /// <summary>A turning 3D preview: the model rendered at 16 headings (one per frame, cached) and played as a turntable.</summary>
+    public sealed class Turntable : MonoBehaviour
+    {
+        public Image Image;
+        private readonly List<Sprite> _frames = new List<Sprite>();
+        private string _model;
+        private int _made;
+        private float _t;
+        private const int Frames = 16;
+
+        public void Show(string model)
+        {
+            if (model == _model) return;
+            _model = model; _frames.Clear(); _made = 0;
+            Image.sprite = IconFactory.Model(model, null, 35f, 24f, 256);
+        }
+
+        private void Update()
+        {
+            if (_model == null) return;
+            if (_made < Frames) { _frames.Add(IconFactory.Model(_model, null, 35f + _made * 360f / Frames, 24f, 256)); _made++; return; }
+            _t += Time.unscaledDeltaTime;
+            Image.sprite = _frames[(int)(_t * 6f) % Frames];
         }
     }
 }

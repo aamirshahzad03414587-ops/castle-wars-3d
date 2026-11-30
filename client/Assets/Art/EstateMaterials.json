@@ -53,6 +53,45 @@
    "roughness": 0.5
   },
   {
+   "name": "MI_WoodTrim_Wear",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Iron",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.16,
+    0.16,
+    0.17,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Jewel",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.75,
+    0.08,
+    0.12,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.2
+  },
+  {
    "name": "MI_CastleBlocks",
    "base": "T_CastleBlocks_BaseColor",
    "normal": "T_CastleBlocks_Normal",
@@ -183,19 +222,6 @@
    "roughness": 0.85
   },
   {
-   "name": "MI_WoodTrim_Wear",
-   "base": "T_WoodTrim_BaseColor",
-   "normal": "T_WoodTrim_Normal",
-   "tint": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "roughness": 0.5
-  },
-  {
    "name": "MI_SailCloth",
    "base": "",
    "normal": "",
@@ -220,19 +246,6 @@
    ],
    "metallic": 0.0,
    "roughness": 0.1
-  },
-  {
-   "name": "MI_Iron",
-   "base": "",
-   "normal": "",
-   "tint": [
-    0.16,
-    0.16,
-    0.17,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.5
   },
   {
    "name": "MI_RockFace",
