@@ -304,8 +304,11 @@ namespace CastleWars.Client
             if (_placing != null && PlacementGrid.Instance != null && PlacementGrid.Instance.OverlayVisible && Camera.main != null)
             {
                 // the X / check / turn buttons ride just south of the footprint on screen
-                var sp = Camera.main.WorldToScreenPoint(PlacementGrid.Instance.OverlayAnchor);
-                Hud.PlacementAt(new Vector2(sp.x, sp.y), _placeOk, _placeNote);
+                var cam = Camera.main;
+                var sp = cam.WorldToScreenPoint(PlacementGrid.Instance.OverlayAnchor);
+                // the camera may draw into a target smaller than the screen (shots, render scale): back to screen pixels
+                float kx = cam.pixelWidth > 0 ? Screen.width / (float)cam.pixelWidth : 1f, ky = cam.pixelHeight > 0 ? Screen.height / (float)cam.pixelHeight : 1f;
+                Hud.PlacementAt(new Vector2(sp.x * kx, sp.y * ky), _placeOk, _placeNote);
             }
             if (Time.unscaledTime > _nextPoll && !Field.IsOpen)
             {
