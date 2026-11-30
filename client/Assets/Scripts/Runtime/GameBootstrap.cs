@@ -23,6 +23,7 @@ namespace CastleWars.Client
         public DayNightCycle Day { get; private set; }
         public FieldPresenter Field { get; private set; }
         public CitizenPool Citizens { get; private set; }
+        public CityLife Life { get; private set; }
         public KingdomPanel Kingdom { get; private set; }
         public AlliancePanel Alliance { get; private set; }
         public ShopPanel Shop { get; private set; }
@@ -89,6 +90,7 @@ namespace CastleWars.Client
             CreateCamera();
 
             Citizens = CitizenPool.Create();
+            Life = CityLife.Create();
             Api = gameObject.AddComponent<CityApi>();
             Api.BaseUrl = LoadServerUrl();
             Hud = CityHud.Create();
@@ -563,6 +565,7 @@ namespace CastleWars.Client
             var gate = CityTerrain.CellCenter(castle.x, castle.y, castle.width, castle.height);
             var facing = Quaternion.Euler(0f, BuildingVisuals.FacingYaw, 0f) * Vector3.forward;
             Citizens.PlaceGuards(gate + facing * (castle.width * CityTerrain.Cell * 0.5f + 2.2f), BuildingVisuals.FacingYaw);
+            Life.Rebuild(city, _views);
         }
 
         private static string Signature(CityPayloadDto city)

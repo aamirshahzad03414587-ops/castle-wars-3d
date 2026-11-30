@@ -120,6 +120,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -735,6 +736,51 @@ namespace CastleWars.Client
             yield return Capture("82_feel_collect_icons");
             yield return Real(0.35f);
             yield return Capture("82b_feel_collect_icons");
+        }
+
+        /// <summary>t87u living city: a lord some days in, the city left to run for a few seconds, then framed close.</summary>
+        private IEnumerator LifeShots(GameBootstrap game, OfflineRealm realm)
+        {
+            Progress(realm, 6);
+            realm.FastForward(TimeSpan.FromHours(8));
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            yield return Real(6f);
+            CloseSplashes();
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Note("life: " + game.Life.transform.childCount + " actor(s)");
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(0f, 0f, -2f), ZoomBands.CityDefault - 4f, 35f, 42f);
+            yield return Real(1.5f);
+            yield return Capture("90_life_city");
+            var farm = Find(city, "Farm");
+            if (farm != null)
+            {
+                View(game, CityTerrain.CellCenter(farm.x, farm.y, farm.width, farm.height), 26f, 35f, 34f);
+                yield return Real(1.5f);
+                yield return Capture("91_life_farm_sheep");
+            }
+            var mill = Find(city, "LumberMill");
+            if (mill != null)
+            {
+                View(game, Vector3.Lerp(CityTerrain.CellCenter(mill.x, mill.y, mill.width, mill.height), keep0, 0.5f), 24f, 35f, 34f);
+                yield return Real(1.5f);
+                yield return Capture("92_life_carriers");
+            }
+            var smith = Find(city, "Blacksmith");
+            if (smith != null)
+            {
+                View(game, CityTerrain.CellCenter(smith.x, smith.y, smith.width, smith.height), 26f, 35f, 30f);
+                yield return Real(1.5f);
+                yield return Capture("93_life_forge_smoke");
+            }
+            View(game, IntroCinematic.RoadPoint(0.5f), 30f, 35f, 34f);
+            yield return Real(1.5f);
+            yield return Capture("94_life_road_cart");
         }
 
         private IEnumerator EstateShots(GameBootstrap game)

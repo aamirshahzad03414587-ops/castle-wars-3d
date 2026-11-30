@@ -1,6 +1,32 @@
 {
  "items": [
   {
+   "name": "MI_Wool",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.86,
+    0.82,
+    0.72,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_SheepFace",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.12,
+    0.1,
+    0.09,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  {
    "name": "MI_CastleBlocks",
    "base": "T_CastleBlocks_BaseColor",
    "normal": "T_CastleBlocks_Normal",

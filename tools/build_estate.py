@@ -290,8 +290,31 @@ def smithy():
     box(0.5, 0.3, 0.5, 3.4, -1.6, 0, Wood(), 'block'); box(0.7, 0.25, 0.25, 3.4, -1.6, 0.5, Iron(), 'anvil')
     cyl(0.45, 0.7, 4.4, -1.4, 0, Wood(), 12, 'quench tub'); cyl(0.4, 0.05, 4.4, -1.4, 0.66, Water(), 12, 'quench water')
 
+def ico(r, x, y, z, mat, sx=1.0, sy=1.0, sz=1.0, sub=2, name='ico', jitter=0.0, seed=0):
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+    rnd = random.Random(seed)
+    for v in bm.verts:
+        k = 1.0 + (rnd.uniform(-jitter, jitter) if jitter else 0.0)
+        v.co = Vector((v.co.x * sx * k + x, v.co.y * sy * k + y, v.co.z * sz * k + z))
+    return obj_from_bm(bm, name, mat, 'box')
+
+def sheep():
+    """t87u: a woolly sheep for the farm pens (about 1.1 m long), lumpy fleece, dark face and legs; faces -Y."""
+    wool = flat_mat('MI_Wool', (0.86, 0.82, 0.72), 0.95)
+    face = flat_mat('MI_SheepFace', (0.12, 0.10, 0.09), 0.8)
+    ico(0.42, 0, 0.05, 0.62, wool, 1.0, 1.35, 0.85, 2, 'fleece', 0.07, 3)
+    for i, (dx, dy, dz) in enumerate([(0.18, -0.25, 0.78), (-0.2, -0.05, 0.82), (0.15, 0.3, 0.8), (-0.12, 0.42, 0.72), (0.0, 0.1, 0.9)]):
+        ico(0.2, dx, dy, dz, wool, 1, 1, 1, 1, 'tuft', 0.1, 10 + i)
+    ico(0.15, 0, -0.62, 0.78, face, 0.8, 1.25, 0.95, 2, 'head')
+    ico(0.13, 0, -0.5, 0.88, wool, 1.1, 0.9, 0.8, 1, 'cap', 0.05, 7)
+    box(0.16, 0.05, 0.07, 0.16, -0.55, 0.86, face, 'ear'); box(0.16, 0.05, 0.07, -0.16, -0.55, 0.86, face, 'ear')
+    for x in (-0.18, 0.18):
+        for y in (-0.32, 0.36):
+            cyl(0.055, 0.42, x, y, 0.0, face, 8, 'leg')
+    ico(0.09, 0, 0.62, 0.66, wool, 1, 1, 1, 1, 'tail')
+
 BUILDS = {
-    'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
+    'Estate_Sheep': sheep, 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
 }
 
