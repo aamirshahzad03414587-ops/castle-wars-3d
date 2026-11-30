@@ -78,12 +78,30 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Views: CastleView/NodeView.continent, WorldView.mapSize + continents (keeps, lords, yours).
 - Client: board tiles coloured per continent (snow/sand plain ground, marsh/jungle tinted grass), marsh pools with lilies, bridge tiles in the straits, procedural low-poly props built in code (snow pines, cacti, palms, reeds; cached meshes, shadows off), snowfall over Frostmark and rain over the Mirelands (≤700 mesh particles), and a minimap of the whole state with your dot and the drawn area. Draw limits unchanged: 72 nearest keeps + 48 sites.
 - Tests: sim 114 (4 new ContinentTests: 1,000 keeps 240–260 per continent on land, random landing 80 newcomers on all 4, relayout keeps everyone, view summary + draw limits), server 21 (world view asserts mapSize 400, 4 continents, your continent), EditMode 12 (props are real meshes, minimap shows 4 continents).
-- Shots: scratch/cont/21b_continent_{snow,desert,marsh,jungle}.png (CW_SHOTS_ONLY=continents). These are landscape frames; they get re-shot in portrait (t78u).
+- Shots: scratch/cont/21b_continent_{snow,desert,marsh,jungle}.png (CW_SHOTS_ONLY=continents). Landscape frames (the game stays landscape, t85u).
 
-## 2026-11-30 20:56 Dubai (UTC+4) — t78u / t80u owner decisions (top priority before t75u steps 4–5)
-- t78u: the game goes PORTRAIT 9:16 (locked). HUD/panels reworked for portrait with safe areas (resources on top, actions at the bottom, panels as full-width bottom sheets), cameras/FOV for city, map and battle adjusted; all shots re-taken at 1080×2400. Own commit.
+## 2026-11-30 20:56 → 21:15 Dubai (UTC+4) — t78u / t80u / t85u owner decisions
+- t78u asked for PORTRAIT 9:16; **t85u (21:15) revoked it: the game stays LANDSCAPE.** The portrait work was reverted before it was committed (kept only as `git stash` "portrait t78u (reverted per t85u)" and /workspace/castlewars3d/patches/portrait-t78u-reverted.patch). Useful fixes are kept in landscape: HUD caps autosize/short form, compact quest strip.
 - Story/tutorial addendum saved at /workspace/castlewars3d/spec/ADDENDUM_LAST_BANNER.md for later; the owner's level-0 keep and 4-resource starter purse override its starter numbers.
 - t80u: KEEP the current art style. No restyle, no AI image-to-3D. Only swap obvious clashing cartoon KayKit leftovers for the existing realistic/stone assets.
+
+## 2026-11-30 21:24 Dubai (UTC+4) — t83u real-device fixes (commit df0c9f3)
+- **Cause of the flat yellow tops:** the KayKit stacked-hex mountain_*_grass models around the valley sample UV (0.043, 0.418) of hexagons_medieval.png = the lime swatch #D3D945, untinted; they only show when zoomed out, which phones did at start. Removed; the valley is closed by terrain ridges.
+- Device safety: URP was stripping fog variants (fog is enabled only at runtime; m_FogStripping auto) and instancing variants while the terrain drew instanced. Now m_FogStripping=1 (custom, keep), m_InstancingStripping=2 (keep all), terrain drawInstanced=false.
+- City camera opens at 30 m / pitch 50 on the keep, clamped to 85 m and pitch ≥ 42, focus clamped every frame to the valley box: no void at any zoom or pan (shots 50/51/51b).
+- Night: moon 1.05, ambient 0.85 (was ~0.3). Quest card → compact foldable strip (680×118, + to expand, remembered).
+- Caps clipping ("/2,8") came from the older v0.8 APK; current HUD shows 120/2.8K with autosize.
+
+## 2026-11-30 21:35 Dubai (UTC+4) — t84u ground + intro + King's guide (commits 33f9ef2, 7934829)
+- Ground: the city valley is now a textured mesh (Poly Haven CC0 aerial_grass_rock / rocky_trail / cobblestone_floor_08) on device-safe copies of the KayKit Lit material, with marching-squares dirt paths and cobbled streets that follow the halls; the Unity terrain renderer only keeps the heights. Rocky crowns only on high ridges.
+- Intro (~16 s, skippable, once per device): a hay cart with a mounted escort and four survivors rolls up the road to the ruined keep, letterbox + subtitles (narrator, then Maerith, the King's advisor), camera behind → alongside → crane to the keep. Presentation only, no state change.
+- King's guide: Maerith's card says what to do for the current starter quest; a gold arrow bobs over the thing to tap (the keep, the best free plot for the next hall) and a halo pulses on the button (UPGRADE, the hall in the build list, SHOP, FIELD, CLAIM). HIDE turns it off. Shots 54–58.
+
+## 2026-11-30 21:50 Dubai (UTC+4) — t86u region screen polish (commit 9db13be)
+- Hex boards (region and state map) are textured prisms (grass/trail/rock/sand tops, bevel, earth sides, batched per material) instead of KayKit hex_grass: same lime-top cause as the city. Rim crags replace the KayKit grass mountains.
+- Region camera opens framed on the island (88 m, left of the panel), max 100 m, pitch ≥ 38, pan clamped to the island; the sea is 4 km wide with fog 120–320 m, so it melts into haze instead of ending at an edge; clouds sit far over the sea.
+- Messages: one toast over the board (replaces, never stacks); the log keeps 3 lines and never repeats a line. With nobody at home the marches are greyed out with a hint and GO TO BARRACKS (back to the city on the barracks, or a hint to build one).
+- Panel tightened: 2×2 large troop buttons with unit portraits, commander row, march section, log below everything. Shots 60–63.
 
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
