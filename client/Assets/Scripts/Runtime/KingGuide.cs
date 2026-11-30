@@ -258,7 +258,7 @@ namespace CastleWars.Client
 
         private void Point(Vector3 at) { _arrowOn = true; _arrowAt = at; }
 
-        private static Vector3 Keep() => CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+        private static Vector3 Keep() => CityTerrain.KeepCenter;
 
         private static RectTransform Find(Transform root, string name)
         {
@@ -281,15 +281,22 @@ namespace CastleWars.Client
             if (city == null || city.buildings == null) return false;
             var def = BuildingCatalog.Get((BuildingId)System.Enum.Parse(typeof(BuildingId), kind));
             int w = def.Width, h = def.Height;
-            var taken = new bool[CityGrid.Size, CityGrid.Size];
+            // M10c: the unlocked land of the 128 frame, off the river (shared CityGrid rules), a tile clear of every hall
+            int size = city.grid != null && city.grid.size > 0 ? city.grid.size : CityGrid.StartSize;
+            int lo = CityGrid.Offset(size), hi = lo + CityGrid.ClampSize(size);
+            var taken = new bool[CityGrid.Frame, CityGrid.Frame];
             foreach (var b in city.buildings)
-                for (int y = Mathf.Max(0, b.y - 1); y < Mathf.Min(CityGrid.Size, b.y + b.height + 1); y++)
-                    for (int x = Mathf.Max(0, b.x - 1); x < Mathf.Min(CityGrid.Size, b.x + b.width + 1); x++) taken[x, y] = true;
+            {
+                int pad = b.kind == "Road" || b.kind == "Decoration" ? 0 : 1;
+                for (int y = Mathf.Max(0, b.y - pad); y < Mathf.Min(CityGrid.Frame, b.y + b.height + pad); y++)
+                    for (int x = Mathf.Max(0, b.x - pad); x < Mathf.Min(CityGrid.Frame, b.x + b.width + pad); x++) taken[x, y] = true;
+            }
             float best = float.MaxValue;
-            var target = new Vector2(CityGrid.CastleX + 1.5f, CityGrid.CastleY - 3f);
-            for (int y = 1; y + h < CityGrid.Size - 1; y++)
-                for (int x = 1; x + w < CityGrid.Size - 1; x++)
+            var target = new Vector2(CityGrid.CastleX + 3f, CityGrid.CastleY - 4f);
+            for (int y = lo + 1; y + h < hi; y++)
+                for (int x = lo + 1; x + w < hi; x++)
                 {
+                    if (!CityGrid.Buildable(x, y, w, h)) continue;
                     bool free = true;
                     for (int yy = y; yy < y + h && free; yy++) for (int xx = x; xx < x + w && free; xx++) free = !taken[xx, yy];
                     if (!free) continue;

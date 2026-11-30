@@ -26,23 +26,32 @@ namespace CastleWars.Client
     /// </summary>
     public sealed class CityTerrain : MonoBehaviour
     {
-        public const float Cell = 3f;
-        /// <summary>Half the width of the building grid in metres.</summary>
-        public static float Half => CityGrid.Size * Cell * 0.5f;
-        /// <summary>t88u: metres of castle grounds between the grid's south edge and the south wall, where the river winds.</summary>
-        public const float SouthBand = 24f;
+        /// <summary>M10c (spec CASTLE_INTERIOR): one interior tile is 4 m (CityGrid.TileMeters).</summary>
+        public const float Cell = CityGrid.TileMeters;
+        /// <summary>M10c: the side of the unlocked land in tiles (from the city payload); the valley is rebuilt when it grows.</summary>
+        public static int LandSize = CityGrid.StartSize;
+        /// <summary>The first frame tile of the land, and the land's edges in metres.</summary>
+        public static int LandOffset => CityGrid.Offset(LandSize);
+        public static float LandMin => LandOffset * Cell;
+        public static float LandMax => (LandOffset + CityGrid.ClampSize(LandSize)) * Cell;
+        /// <summary>Half the width of the unlocked land in metres.</summary>
+        public static float Half => CityGrid.ClampSize(LandSize) * Cell * 0.5f;
+        /// <summary>t88u: metres of castle grounds between the land's south edge and the south wall, where the river winds.</summary>
+        public const float SouthBand = 36f;
         /// <summary>The south wall's line (the gate and the road out sit on it).</summary>
-        public static float SouthWallZ => -(SouthBand - 2f);
-        /// <summary>The river's mean line inside the walls.</summary>
-        public static float RiverZ => -11f;
-        /// <summary>Half-width of the river's valley (banks included).</summary>
-        public const float RiverValley = 7.5f;
+        public static float SouthWallZ => LandMin - (SouthBand - 2f);
+        /// <summary>The river's mean line (the shared CityGrid river, so its water tiles match the sim's terrain rule).</summary>
+        public static float RiverZ => (float)CityGrid.RiverMeanRow * Cell;
+        /// <summary>Half-width of the river's valley (banks included); inside CityGrid.RiverHalfWidth tiles, so buildable tiles stay flat.</summary>
+        public const float RiverValley = 6.5f;
         /// <summary>Where the high street crosses the river on the stone bridge.</summary>
-        public static float BridgeX => Center.x - 1.5f;
-        public const float Size = 260f;
+        public static float BridgeX => (BuildingVisuals.StreetX + 0.5f) * Cell;
+        /// <summary>The terrain square: the land plus hills all round.</summary>
+        public static float Size => Mathf.Max(260f, CityGrid.ClampSize(LandSize) * Cell + 200f);
         public const float BaseDepth = 3f;
         public const float HeightRange = 34f;
-        public static readonly Vector3 Center = new Vector3(CityGrid.Size * Cell * 0.5f, 0f, CityGrid.Size * Cell * 0.5f);
+        /// <summary>The middle of the 128-tile frame (the keep's centre), fixed for every land size.</summary>
+        public static readonly Vector3 Center = new Vector3(CityGrid.Frame * Cell * 0.5f, 0f, CityGrid.Frame * Cell * 0.5f);
         public static CityTerrain Instance { get; private set; }
 
         private UnityEngine.Terrain _terrain;
@@ -52,6 +61,21 @@ namespace CastleWars.Client
         private int _alphaRes;
         private Transform _clouds;
 
+        /// <summary>M10c: rebuilds the valley for a new land size (a land unlock, or the first city payload).</summary>
+        public static void SetLand(int size)
+        {
+            size = CityGrid.ClampSize(size);
+            if (size == LandSize && Instance != null) return;
+            LandSize = size;
+            if (Instance == null) return;
+            var parent = Instance.transform.parent;
+            Destroy(Instance.gameObject);
+            Instance = null;
+            var fresh = Create();
+            if (parent != null) fresh.transform.SetParent(parent, false);
+            if (PlacementGrid.Instance != null) PlacementGrid.Instance.Refresh();
+        }
+
         public static CityTerrain Create()
         {
             var root = new GameObject("Valley");
@@ -60,6 +84,9 @@ namespace CastleWars.Client
             world.Build();
             return world;
         }
+
+        /// <summary>The centre of the 6x6 keep plot (M10c).</summary>
+        public static Vector3 KeepCenter => CellCenter(CityGrid.CastleX, CityGrid.CastleY, 6, 6);
 
         public static Vector3 CellCenter(int x, int y, int width, int height)
         {
@@ -156,7 +183,9 @@ namespace CastleWars.Client
         public static float RiverCenterZ(float x)
         {
             float dx = x - Center.x;
-            float z = RiverZ + Mathf.Sin(dx * 0.085f + 0.6f) * 3f;
+            // M10c: inside the walls the river follows the shared tile rule (CityGrid.RiverCenter), so the tiles the sim
+            // refuses as water are the tiles drawn as water
+            float z = (float)CityGrid.RiverCenter(x / Cell) * Cell;
             float outside = Mathf.Max(0f, Mathf.Abs(dx) - (Half + 10f));
             return z - outside * 0.5f;
         }
@@ -230,14 +259,15 @@ namespace CastleWars.Client
             int midY = castle.y + castle.height / 2 - 1;
             // streets are one cell (3 m) wide with soft edges; lanes to the halls are packed earth
             int south = Mathf.FloorToInt(SouthWallZ / Cell);
+            int lo = LandOffset, n = CityGrid.ClampSize(LandSize), hi = lo + n;
             Stamp(alpha, origin, new RectInt(midX, south, 1, castle.y - south), 2, 0.9f, 0.35f);
-            Stamp(alpha, origin, new RectInt(0, midY, CityGrid.Size, 1), 2, 0.85f, 0.35f);
-            Stamp(alpha, origin, new RectInt(midX, castle.y + castle.height, 1, CityGrid.Size - castle.y - castle.height), 2, 0.8f, 0.35f);
+            Stamp(alpha, origin, new RectInt(lo, midY, n, 1), 2, 0.85f, 0.35f);
+            Stamp(alpha, origin, new RectInt(midX, castle.y + castle.height, 1, hi - castle.y - castle.height), 2, 0.8f, 0.35f);
             // a packed-earth ring lane just inside the walls
-            Stamp(alpha, origin, new RectInt(0, 0, CityGrid.Size, 1), 1, 0.55f, 0.4f);
-            Stamp(alpha, origin, new RectInt(0, CityGrid.Size - 1, CityGrid.Size, 1), 1, 0.55f, 0.4f);
-            Stamp(alpha, origin, new RectInt(0, 0, 1, CityGrid.Size), 1, 0.55f, 0.4f);
-            Stamp(alpha, origin, new RectInt(CityGrid.Size - 1, 0, 1, CityGrid.Size), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(lo, lo, n, 1), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(lo, hi - 1, n, 1), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(lo, lo, 1, n), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(hi - 1, lo, 1, n), 1, 0.55f, 0.4f);
             foreach (var f in footprints)
             {
                 if (f.Equals(castle)) continue;
@@ -377,8 +407,8 @@ namespace CastleWars.Client
             _clouds.SetParent(transform, false);
             for (int i = 0; i < 9; i++)
             {
-                float x = Center.x + (float)(rng.NextDouble() - 0.5) * 220f;
-                float z = Center.z + (float)(rng.NextDouble() - 0.5) * 220f;
+                float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.85f;
+                float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.85f;
                 var c = ArtLibrary.Spawn("Nature/" + (i % 2 == 0 ? "cloud_big" : "cloud_small"), _clouds, new Vector3(x, 46f + (float)rng.NextDouble() * 10f, z), 7f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
                 foreach (var rr in c.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -392,7 +422,7 @@ namespace CastleWars.Client
                 var c = _clouds.GetChild(i);
                 var p = c.localPosition;
                 p.x += Time.deltaTime * (0.6f + i * 0.05f);
-                if (p.x > Center.x + 130f) p.x = Center.x - 130f;
+                if (p.x > Center.x + Size * 0.5f) p.x = Center.x - Size * 0.5f;
                 c.localPosition = p;
             }
         }
@@ -467,43 +497,34 @@ namespace CastleWars.Client
     }
 
     /// <summary>
-    /// Invisible click surface over the 24x24 building grid. The grid lines only show while the player
-    /// is choosing a plot, together with a gold footprint marker.
+    /// Invisible click surface over the unlocked land (M10c: the centred square of the 128-tile frame, 4 m tiles). The grid
+    /// lines show only while a plot is being chosen, with the placement overlay: a green (free) or red (blocked) footprint
+    /// with four corner arrows, like spec/ref_placement.png; the X / check buttons are on the HUD (CityHud.ShowPlacement).
     /// </summary>
     public sealed class PlacementGrid : MonoBehaviour
     {
         public static PlacementGrid Instance { get; private set; }
         private MeshRenderer _lines;
+        private MeshFilter _lineMesh;
+        private BoxCollider _collider;
         private Transform _marker;
         private Renderer _markerRenderer;
+        private Transform _overlay;
+        private Renderer[] _overlayParts;
+        private static Material _green, _red, _greenEdge, _redEdge;
 
         public static PlacementGrid Create()
         {
             var root = new GameObject("Placement Grid");
             var grid = root.AddComponent<PlacementGrid>();
             Instance = grid;
-            var mesh = new Mesh { name = "Placement Grid" };
-            var vertices = new List<Vector3>();
-            var triangles = new List<int>();
-            float y = 0.06f;
-            float thin = 0.035f;
-            for (int i = 0; i <= CityGrid.Size; i++)
-            {
-                AddLine(vertices, triangles, new Vector3(0f, y, i * CityTerrain.Cell), new Vector3(CityGrid.Size * CityTerrain.Cell, y, i * CityTerrain.Cell), thin);
-                AddLine(vertices, triangles, new Vector3(i * CityTerrain.Cell, y, 0f), new Vector3(i * CityTerrain.Cell, y, CityGrid.Size * CityTerrain.Cell), thin);
-            }
-            mesh.SetVertices(vertices);
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            root.AddComponent<MeshFilter>().sharedMesh = mesh;
+            grid._lineMesh = root.AddComponent<MeshFilter>();
             grid._lines = root.AddComponent<MeshRenderer>();
             grid._lines.sharedMaterial = ArtLibrary.Material("PlotGold");
             grid._lines.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             grid._lines.enabled = false;
-            var collider = root.AddComponent<BoxCollider>();
-            collider.center = new Vector3(CityGrid.Size * CityTerrain.Cell * 0.5f, 0f, CityGrid.Size * CityTerrain.Cell * 0.5f);
-            collider.size = new Vector3(CityGrid.Size * CityTerrain.Cell, 0.2f, CityGrid.Size * CityTerrain.Cell);
+            grid._collider = root.AddComponent<BoxCollider>();
+            grid.Refresh();
 
             var marker = GameObject.CreatePrimitive(PrimitiveType.Quad);
             marker.name = "Plot marker";
@@ -515,7 +536,91 @@ namespace CastleWars.Client
             grid._markerRenderer.sharedMaterial = ArtLibrary.Material("PlotGold");
             grid._markerRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             marker.SetActive(false);
+            grid.BuildOverlay();
             return grid;
+        }
+
+        /// <summary>Lines and the click surface over the current land.</summary>
+        public void Refresh()
+        {
+            var mesh = new Mesh { name = "Placement Grid" };
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            float y = 0.06f, thin = 0.04f;
+            float c = CityTerrain.Cell, lo = CityTerrain.LandMin, hi = CityTerrain.LandMax;
+            int n = CityGrid.ClampSize(CityTerrain.LandSize);
+            for (int i = 0; i <= n; i++)
+            {
+                AddLine(vertices, triangles, new Vector3(lo, y, lo + i * c), new Vector3(hi, y, lo + i * c), thin);
+                AddLine(vertices, triangles, new Vector3(lo + i * c, y, lo), new Vector3(lo + i * c, y, hi), thin);
+            }
+            mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _lineMesh.sharedMesh = mesh;
+            _collider.center = new Vector3((lo + hi) * 0.5f, 0f, (lo + hi) * 0.5f);
+            _collider.size = new Vector3(hi - lo, 0.2f, hi - lo);
+        }
+
+        private static Material Tint(Color c)
+        {
+            var m = new Material(ArtLibrary.Material("PlotGold")) { name = "Placement " + c };
+            m.color = c;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            return m;
+        }
+
+        /// <summary>The footprint fill, its rim and four outward corner arrows (unit size; scaled to the footprint).</summary>
+        private void BuildOverlay()
+        {
+            if (_green == null)
+            {
+                _green = Tint(new Color(0.35f, 1f, 0.3f, 0.42f)); _greenEdge = Tint(new Color(0.55f, 1f, 0.45f, 0.85f));
+                _red = Tint(new Color(1f, 0.25f, 0.2f, 0.42f)); _redEdge = Tint(new Color(1f, 0.45f, 0.4f, 0.85f));
+            }
+            _overlay = new GameObject("Placement overlay").transform;
+            _overlay.SetParent(transform, false);
+            var parts = new List<Renderer>();
+            var fill = new GameObject("Fill");
+            fill.transform.SetParent(_overlay, false);
+            fill.AddComponent<MeshFilter>().sharedMesh = Quad(new[] { new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f) });
+            parts.Add(fill.AddComponent<MeshRenderer>());
+            var rim = new GameObject("Rim");
+            rim.transform.SetParent(_overlay, false);
+            var rv = new List<Vector3>(); var rt = new List<int>();
+            var corners = new[] { new Vector3(-0.5f, 0.01f, -0.5f), new Vector3(-0.5f, 0.01f, 0.5f), new Vector3(0.5f, 0.01f, 0.5f), new Vector3(0.5f, 0.01f, -0.5f) };
+            for (int i = 0; i < 4; i++) AddLine(rv, rt, corners[i], corners[(i + 1) % 4], 0.02f);
+            var rimMesh = new Mesh { name = "Rim" }; rimMesh.SetVertices(rv); rimMesh.SetTriangles(rt, 0); rimMesh.RecalculateNormals();
+            rim.AddComponent<MeshFilter>().sharedMesh = rimMesh;
+            parts.Add(rim.AddComponent<MeshRenderer>());
+            for (int i = 0; i < 4; i++)
+            {
+                // an arrow head just outside each corner, pointing away from the footprint (it can be dragged that way)
+                var arrow = new GameObject("Arrow " + i);
+                arrow.transform.SetParent(_overlay, false);
+                var dir = new Vector3(corners[i].x, 0f, corners[i].z).normalized;
+                var side = Vector3.Cross(dir, Vector3.up);
+                var tip = dir * 0.95f; var b = dir * 0.72f;
+                arrow.AddComponent<MeshFilter>().sharedMesh = Quad(new[] { b - side * 0.16f, tip, tip, b + side * 0.16f }, 0.02f);
+                parts.Add(arrow.AddComponent<MeshRenderer>());
+            }
+            foreach (var r in parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _overlayParts = parts.ToArray();
+            _overlay.gameObject.SetActive(false);
+        }
+
+        private static Mesh Quad(Vector3[] v, float lift = 0f)
+        {
+            var m = new Mesh { name = "Overlay quad" };
+            var lifted = new Vector3[v.Length];
+            for (int i = 0; i < v.Length; i++) lifted[i] = v[i] + Vector3.up * lift;
+            m.vertices = lifted;
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
         }
 
         public void ShowPlot(int x, int y, int w, int h, bool ok)
@@ -527,17 +632,37 @@ namespace CastleWars.Client
             _markerRenderer.sharedMaterial = ArtLibrary.Material(ok ? "PlotGold" : "PlotRed");
         }
 
+        /// <summary>The placement overlay over a footprint (exactly its logical tiles): green when it may stand there, red when not.</summary>
+        public void ShowPlacement(int x, int y, int w, int h, bool ok)
+        {
+            _lines.enabled = true;
+            _marker.gameObject.SetActive(false);
+            _overlay.gameObject.SetActive(true);
+            float c = CityTerrain.Cell;
+            float ground = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(CityTerrain.CellCenter(x, y, w, h)) : 0f;
+            _overlay.localPosition = new Vector3((x + w * 0.5f) * c, Mathf.Max(0.1f, ground + 0.1f), (y + h * 0.5f) * c);
+            _overlay.localScale = new Vector3(w * c, 1f, h * c);
+            for (int i = 0; i < _overlayParts.Length; i++) _overlayParts[i].sharedMaterial = i == 0 ? (ok ? _green : _red) : (ok ? _greenEdge : _redEdge);
+        }
+
+        /// <summary>World position of the overlay's near (south) edge, for the HUD buttons.</summary>
+        public Vector3 OverlayAnchor => _overlay != null ? _overlay.position - new Vector3(0f, 0f, _overlay.localScale.z * 0.5f + 1f) : Vector3.zero;
+
+        public bool OverlayVisible => _overlay != null && _overlay.gameObject.activeSelf;
+
         public void Hide()
         {
             if (_lines != null) _lines.enabled = false;
             if (_marker != null) _marker.gameObject.SetActive(false);
+            if (_overlay != null) _overlay.gameObject.SetActive(false);
         }
 
         public bool TryCell(Vector3 world, out int x, out int y)
         {
             x = Mathf.FloorToInt(world.x / CityTerrain.Cell);
             y = Mathf.FloorToInt(world.z / CityTerrain.Cell);
-            return x >= 0 && y >= 0 && x < CityGrid.Size && y < CityGrid.Size;
+            int lo = CityTerrain.LandOffset, hi = lo + CityGrid.ClampSize(CityTerrain.LandSize);
+            return x >= lo && y >= lo && x < hi && y < hi;
         }
 
         private static void AddLine(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, float width)
@@ -565,5 +690,6 @@ namespace CastleWars.Client
         public int Stage;
         public int CellX;
         public int CellY;
+        public int Rotation;
     }
 }

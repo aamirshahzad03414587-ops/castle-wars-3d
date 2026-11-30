@@ -27,7 +27,11 @@ namespace CastleWars.Client
 
         private void Dress(IList<RectInt> footprints, RectInt castle)
         {
-            int n = CityGrid.Size;
+            // M10c: arrays span the 128-tile frame; only the unlocked land [lo, hi) is dressed
+            int n = CityGrid.Frame;
+            int lo = CityTerrain.LandOffset, hi = lo + CityGrid.ClampSize(CityTerrain.LandSize);
+            // a bigger estate keeps the same number of props, spread thinner (phone budget)
+            float density = Mathf.Min(1f, 1024f / ((hi - lo) * (hi - lo)));
             float cell = CityTerrain.Cell;
             var used = new bool[n, n];
             var lane = new bool[n, n];
@@ -35,10 +39,10 @@ namespace CastleWars.Client
             Mark(used, castle, 0);
             int midX = castle.x + castle.width / 2 - 1;
             int midY = castle.y + castle.height / 2 - 1;
-            for (int i = 0; i < n; i++)
+            for (int i = lo; i < hi; i++)
             {
                 lane[midX, i] = true; lane[i, midY] = true;
-                lane[i, 0] = true; lane[i, n - 1] = true; lane[0, i] = true; lane[n - 1, i] = true;
+                lane[i, lo] = true; lane[i, hi - 1] = true; lane[lo, i] = true; lane[hi - 1, i] = true;
             }
             foreach (var f in footprints)
             {
@@ -59,7 +63,7 @@ namespace CastleWars.Client
                     if (x >= 0 && x < n && y >= 0 && y < n) used[x, y] = true;
 
             // lamp posts every few cells along both cobbled streets, alternating sides
-            for (int i = 1; i < n - 1; i += 3)
+            for (int i = lo + 1; i < hi - 1; i += 3)
             {
                 if (i < castle.y - 2 || i > castle.y + castle.height)
                 {
@@ -79,12 +83,13 @@ namespace CastleWars.Client
             Spawn("Estate/Estate_FlowerBed2", new Vector3((castle.x + castle.width + 0.5f) * cell, 0f, (castle.y + 0.5f) * cell), 90f);
 
             // every free cell: by a hall, goods; along a lane, a fence; elsewhere gardens, bushes and trees, some left as lawn
-            for (int x = 0; x < n; x++)
+            for (int x = lo; x < hi; x++)
             {
-                for (int y = 0; y < n; y++)
+                for (int y = lo; y < hi; y++)
                 {
                     if (used[x, y] || lane[x, y]) continue;
                     int h = Hash(x * 131 + y * 7919);
+                    if (density < 1f && (h >> 3) % 1000 >= density * 1000f) continue;
                     var c = new Vector3((x + 0.5f) * cell, 0f, (y + 0.5f) * cell);
                     var jitter = new Vector3(((h >> 4) % 100 - 50) * 0.01f, 0f, ((h >> 11) % 100 - 50) * 0.01f);
                     bool byHall = Near(used, x, y);
@@ -116,7 +121,7 @@ namespace CastleWars.Client
         /// <summary>Willows and bushes along both banks, benches and lamps by the water, keeping the bridges and road clear.</summary>
         private void RiverGrounds()
         {
-            float min = -CityRampart.Margin + 2f, max = CityGrid.Size * CityTerrain.Cell + CityRampart.Margin - 2f;
+            float min = CityTerrain.LandMin - CityRampart.Margin + 2f, max = CityTerrain.LandMax + CityRampart.Margin - 2f;
             int k = 0;
             for (float x = min; x < max; x += 3.4f, k++)
             {
@@ -125,7 +130,7 @@ namespace CastleWars.Client
                 int h = Hash(k * 977 + 13);
                 // north bank: between the river and the halls
                 float zn = rz + CityTerrain.RiverValley + 1.2f + (h % 30) * 0.03f;
-                if (zn < -0.8f)
+                if (zn < CityTerrain.LandMin - 0.8f && CityGrid.TerrainAt(Mathf.FloorToInt(x / CityTerrain.Cell), Mathf.FloorToInt(zn / CityTerrain.Cell)) != "water")
                 {
                     if (h % 5 == 0) Spawn("Estate/Estate_Bench", new Vector3(x, 0f, zn), 180f);
                     else if (h % 5 == 1) Spawn("Estate/Estate_LampPost", new Vector3(x, 0f, zn), 90f);

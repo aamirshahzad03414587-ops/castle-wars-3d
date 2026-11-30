@@ -126,6 +126,7 @@ namespace CastleWars.Client
             Training = TrainingPanel.Create(this);
             Speed = SpeedUpPanel.Create(this);
             Hud.OnTrain += () => { if (TrainingPanel.IsDrillHall(SelectedKind)) Training.Open(SelectedKind); };
+            Hud.OnExpand += ExpandLand;
             if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
             Kingdom.Status = message => Hud.ShowStatus(message);
@@ -261,13 +262,20 @@ namespace CastleWars.Client
             // and their fields, and never tilt so low that the horizon (and the void past the terrain) shows
             Cam.MaxDistance = CityMaxDistance;
             Cam.MinPitch = CityMinPitch;
-            Cam.PanMin = new Vector2(CityTerrain.Center.x - 48f, CityTerrain.Center.z - 56f);
-            Cam.PanMax = new Vector2(CityTerrain.Center.x + 48f, CityTerrain.Center.z + 48f);
+            SetPanLimits();
             Cam.Clicked += OnClick;
             Cam.BandChanged += band => { if (Hud != null) Hud.Band.text = BandName(band); };
             Cam.Focus = CastleFocus();
             Cam.Distance = CityStartDistance;
             Cam.Pitch = 50f;
+        }
+
+        /// <summary>M10c: the camera pans over the unlocked land, the walls and the river grounds south of them.</summary>
+        private void SetPanLimits()
+        {
+            float half = CityTerrain.Half;
+            Cam.PanMin = new Vector2(CityTerrain.Center.x - half - 12f, CityTerrain.Center.z - half - CityTerrain.SouthBand - 8f);
+            Cam.PanMax = new Vector2(CityTerrain.Center.x + half + 12f, CityTerrain.Center.z + half + 12f);
         }
 
         /// <summary>The city opens close on the keep; the farthest zoom still shows only the walls and the fields around them.</summary>
@@ -285,14 +293,20 @@ namespace CastleWars.Client
 
         private static Vector3 CastleFocus()
         {
-            return CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
+            return CityTerrain.KeepCenter;
         }
 
         // ---------------- loop ----------------
 
         private void Update()
         {
-                        if (_city == null || Hud == null) return;
+            if (_city == null || Hud == null) return;
+            if (_placing != null && PlacementGrid.Instance != null && PlacementGrid.Instance.OverlayVisible && Camera.main != null)
+            {
+                // the X / check / turn buttons ride just south of the footprint on screen
+                var sp = Camera.main.WorldToScreenPoint(PlacementGrid.Instance.OverlayAnchor);
+                Hud.PlacementAt(new Vector2(sp.x, sp.y), _placeOk, _placeNote);
+            }
             if (Time.unscaledTime > _nextPoll && !Field.IsOpen)
             {
                 _nextPoll = Time.unscaledTime + (Api.IsOffline ? 5f : 20f);
@@ -425,6 +439,14 @@ namespace CastleWars.Client
             {
                 _serverNow = serverNow.ToUniversalTime();
                 _receivedAt = DateTime.UtcNow;
+            }
+            // M10c: the valley, walls and click grid follow the unlocked land
+            int land = city.grid != null && city.grid.size > 0 ? city.grid.size : CityGrid.StartSize;
+            if (land != CityTerrain.LandSize)
+            {
+                CityTerrain.SetLand(land);
+                _layoutSignature = null;
+                if (Cam != null) SetPanLimits();
             }
             Hud.ShowCity(city);
             if (Citizens != null) Citizens.SetMood(MoodOf(city));
@@ -564,12 +586,14 @@ namespace CastleWars.Client
             foreach (var bar in FxLayer.GetComponentsInChildren<BuildBar>(true)) Destroy(bar.gameObject);
             var doors = new List<Vector3>();
             var footprints = new List<RectInt>();
-            var castle = new RectInt(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
+            var castle = new RectInt(CityGrid.CastleX, CityGrid.CastleY, 6, 6);
             if (city.buildings != null)
             {
                 foreach (var b in city.buildings)
                 {
-                    var view = BuildingVisuals.Create(_buildings, b.id, b.kind, b.level, b.x, b.y, b.width, b.height, b.bespokeMesh, b.busy);
+                    var size = CityGrid.Rotated(b.width, b.height, b.rotation);
+                    var view = BuildingVisuals.Create(_buildings, b.id, b.kind, b.level, b.x, b.y, size.w, size.h, b.bespokeMesh, b.busy, false, b.rotation);
+                    view.Rotation = b.rotation;
                     _views[b.id] = view;
                     if (b.busy && DateTime.TryParse(b.finishesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var done))
                     {
@@ -577,10 +601,10 @@ namespace CastleWars.Client
                         float left = (float)(finish - ServerNow).TotalSeconds;
                         BuildBar.Create(FxLayer, view.transform, ArtLibrary.LocalBounds(view.gameObject).size.y + 1.5f, finish, Mathf.Max(left, b.nextSeconds), () => ServerNow);
                     }
-                    var rect = new RectInt(b.x, b.y, b.width, b.height);
+                    var rect = new RectInt(b.x, b.y, size.w, size.h);
                     footprints.Add(rect);
                     if (b.kind == "RoyalCastle") castle = rect;
-                    doors.Add(CityTerrain.CellCenter(b.x, b.y, b.width, b.height));
+                    if (!BuildingVisuals.IsTile(b.kind)) doors.Add(CityTerrain.CellCenter(b.x, b.y, b.width, b.height));
                 }
             }
             int wallLevel = 0;
@@ -602,13 +626,21 @@ namespace CastleWars.Client
         {
             if (city.buildings == null) return "";
             var sb = new System.Text.StringBuilder();
-            foreach (var b in city.buildings) sb.Append(b.id).Append(':').Append(b.level).Append(b.busy ? "b" : "").Append(';');
+            foreach (var b in city.buildings) sb.Append(b.id).Append(':').Append(b.level).Append(b.busy ? "b" : "").Append('@').Append(b.x).Append(',').Append(b.y).Append('r').Append(b.rotation).Append(';');
+            if (city.grid != null) sb.Append("land").Append(city.grid.size);
             return sb.ToString();
         }
 
         private void OnClick(BuildingView view, int x, int y)
         {
             if (Field.IsOpen) return;
+            if (_placing != null)
+            {
+                // M10c: while placing, a tap anywhere on the land moves the footprint there (snapped to the tile)
+                if (view != null) { x = view.CellX; y = view.CellY; }
+                MovePlacement(x, y);
+                return;
+            }
             if (view != null)
             {
                 ClearGhost();
@@ -698,6 +730,26 @@ namespace CastleWars.Client
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
                 building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.busy || building.canUpgrade || building.kind == "RoyalCastle");
             Hud.ShowTrain(TrainingPanel.IsDrillHall(building.kind) && building.level >= 1);
+            if (building.kind == "RoyalCastle" && _city?.grid != null)
+            {
+                var g = _city.grid;
+                string landLine = "Land " + g.size + "×" + g.size + " tiles (4 m)";
+                if (g.nextSize > 0) landLine += " · next " + g.nextSize + "×" + g.nextSize + " at keep " + g.nextKeepLevel + ": " + CityHud.CostLine(g.nextCosts, _city);
+                Hud.Detail.text = landLine + "\n" + Hud.Detail.text;
+                Hud.ShowExpand(g.nextSize > 0, g.nextSize > 0 && _city.castleLevel >= g.nextKeepLevel);
+            }
+        }
+
+        /// <summary>M10c: buy the next ring of land (server-checked: keep level and cost).</summary>
+        private void ExpandLand()
+        {
+            _pending++;
+            Api.UnlockLand("land-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                Hud.ShowStatus("Your grounds now reach " + (city.grid != null ? city.grid.size + "×" + city.grid.size : "further") + " tiles.");
+                ApplyCity(city);
+            }, message => { _pending--; Fail(message); });
         }
 
         private void ShowCell(int x, int y)
@@ -714,7 +766,7 @@ namespace CastleWars.Client
             var option = FindOption(kind);
             if (option == null || _cellX < 0) return;
             _pickedKind = kind;
-            bool ok = option.available && _cellX >= 0 && _cellY >= 0 && _cellX + option.width <= CityGrid.Size && _cellY + option.height <= CityGrid.Size && !Overlaps(_cellX, _cellY, option.width, option.height);
+            bool ok = option.available && LocalCheck(option, _cellX, _cellY, 0) == "";
             PlacementGrid.Instance.ShowPlot(_cellX, _cellY, option.width, option.height, ok);
             _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, 1, _cellX, _cellY, option.width, option.height, option.bespokeMesh, false, true).gameObject;
             _ghost.name = "Preview " + option.kind;
@@ -725,8 +777,124 @@ namespace CastleWars.Client
         {
             if (_city == null || _city.buildings == null) return false;
             var r = new RectInt(x, y, w, h);
-            foreach (var b in _city.buildings) if (r.Overlaps(new RectInt(b.x, b.y, b.width, b.height))) return true;
+            foreach (var b in _city.buildings)
+            {
+                var size = CityGrid.Rotated(b.width, b.height, b.rotation);
+                if (r.Overlaps(new RectInt(b.x, b.y, size.w, size.h))) return true;
+            }
             return false;
+        }
+
+        /// <summary>
+        /// M10c: the same ground rule the server runs (CityEngine.CheckGround), on the client's copy, for the overlay's colour:
+        /// "" when free, else out_of_bounds, terrain or overlap. The server still decides.
+        /// </summary>
+        private string LocalCheck(BuildOptionDto option, int x, int y, int rotation)
+        {
+            if (option == null) return RuleCodes.UnknownBuilding;
+            var size = CityGrid.Rotated(option.width, option.height, rotation);
+            int land = _city?.grid != null && _city.grid.size > 0 ? _city.grid.size : CityGrid.StartSize;
+            if (!CityGrid.InPlay(land, x, y, size.w, size.h)) return RuleCodes.OutOfBounds;
+            if (!CityGrid.Buildable(x, y, size.w, size.h)) return RuleCodes.Terrain;
+            if (Overlaps(x, y, size.w, size.h)) return RuleCodes.Overlap;
+            return "";
+        }
+
+        private static string GroundNote(string code)
+        {
+            if (code == RuleCodes.OutOfBounds) return "Outside your land";
+            if (code == RuleCodes.Terrain) return "Not in the river";
+            if (code == RuleCodes.Overlap) return "Ground taken";
+            return "";
+        }
+
+        // ---------------- M10c placement mode ----------------
+
+        private string _placing;
+        private int _placeX, _placeY, _placeRot;
+
+        /// <summary>The footprint, ghost and X / check / turn buttons for a hall picked in the build menu.</summary>
+        private void BeginPlacement(string kind, int x, int y)
+        {
+            var option = FindOption(kind);
+            if (option == null) return;
+            Hud.SetBuildChoices(null, null, null);
+            Hud.HideHall();
+            _placing = kind;
+            _placeRot = 0;
+            // start on the tapped tile, or the nearest free plot when that one is blocked
+            if (LocalCheck(option, x, y, 0) != "" && KingGuide.FreeCell(_city, kind, out int fx, out int fy) && (Mathf.Abs(fx - x) + Mathf.Abs(fy - y) < 12 || LocalCheck(option, x, y, 0) == RuleCodes.OutOfBounds)) { x = fx; y = fy; }
+            Hud.ShowPlacement(true, ConfirmPlacement, CancelPlacement, RotatePlacement);
+            MovePlacement(x, y);
+        }
+
+        private void MovePlacement(int x, int y)
+        {
+            var option = FindOption(_placing);
+            if (option == null) { CancelPlacement(); return; }
+            var size = CityGrid.Rotated(option.width, option.height, _placeRot);
+            // the tap is the footprint's centre tile for bigger halls
+            _placeX = x - (size.w - 1) / 2; _placeY = y - (size.h - 1) / 2;
+            string why = option.available ? LocalCheck(option, _placeX, _placeY, _placeRot) : option.blockCode;
+            if (_ghost != null) Destroy(_ghost);
+            _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, 1, _placeX, _placeY, size.w, size.h, option.bespokeMesh, false, true, _placeRot).gameObject;
+            _ghost.name = "Preview " + option.kind;
+            foreach (var c in _ghost.GetComponentsInChildren<Collider>()) c.enabled = false;
+            PlacementGrid.Instance.ShowPlacement(_placeX, _placeY, size.w, size.h, why == "");
+            _placeOk = why == "";
+            _placeNote = why == "" ? option.name + " · " + size.w + "×" + size.h : option.available ? GroundNote(why) : option.blockMessage;
+        }
+
+        private bool _placeOk;
+        private string _placeNote = "";
+
+        private void RotatePlacement()
+        {
+            if (_placing == null) return;
+            _placeRot = (_placeRot + 90) % 360;
+            var option = FindOption(_placing);
+            var size = option != null ? CityGrid.Rotated(option.width, option.height, _placeRot) : (w: 1, h: 1);
+            MovePlacement(_placeX + (size.w - 1) / 2, _placeY + (size.h - 1) / 2);
+        }
+
+        private void CancelPlacement()
+        {
+            _placing = null;
+            Hud.ShowPlacement(false);
+            Deselect();
+        }
+
+        private void ConfirmPlacement()
+        {
+            if (_placing == null) return;
+            if (!_placeOk) { Hud.ShowStatus(_placeNote, 2.5f); return; }
+            string kind = _placing;
+            var option = FindOption(kind);
+            int x = _placeX, y = _placeY, rot = _placeRot;
+            _pending++;
+            Api.Place(kind, x, y, rot, "place-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                ApplyCity(city);
+                var again = FindOption(kind);
+                // roads and planters: keep laying, one tile further on
+                if (option != null && option.instant && again != null && again.available)
+                {
+                    Hud.ShowStatus(option.name + " laid.");
+                    MovePlacement(x + (rot == 90 || rot == 270 ? 0 : 1), y + (rot == 90 || rot == 270 ? 1 : 0));
+                    return;
+                }
+                _placing = null;
+                Hud.ShowPlacement(false);
+                ClearGhost();
+                PlacementGrid.Instance.Hide();
+                _cellX = -1;
+                Hud.ShowStatus("Masons are raising the " + (option != null ? option.name : kind) + ".");
+            }, message =>
+            {
+                _pending--;
+                Fail(message);
+            });
         }
 
         public void PlaceAt(string kind, int x, int y, Action done = null)
@@ -736,7 +904,22 @@ namespace CastleWars.Client
             BuildSelected(kind, done);
         }
 
-        private void BuildSelected(string kind) => BuildSelected(kind, null);
+        /// <summary>BUILD in the menu opens the placement overlay (move, turn, then the check button places it).</summary>
+        private void BuildSelected(string kind)
+        {
+            if (_cellX < 0) return;
+            BeginPlacement(kind, _cellX, _cellY);
+        }
+
+        /// <summary>The shots and the guide: open the placement overlay on a tile and confirm it at once.</summary>
+        public void PlaceWithOverlay(string kind, int x, int y, int rotation = 0)
+        {
+            _cellX = x; _cellY = y;
+            BeginPlacement(kind, x, y);
+            for (int r = 0; r < rotation; r += 90) RotatePlacement();
+        }
+
+        public void ConfirmPlacementForShots() => ConfirmPlacement();
 
         private void BuildSelected(string kind, Action done)
         {
@@ -805,6 +988,7 @@ namespace CastleWars.Client
 
         public void Deselect()
         {
+            if (_placing != null) { _placing = null; Hud.ShowPlacement(false); }
             _selectedId = null;
             _cellX = -1;
             ClearGhost();

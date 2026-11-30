@@ -51,7 +51,7 @@ namespace CastleWars.Client
         /// <summary>The road the cart takes: in through the south gate, over the river bridge and north to the keep (t88u).</summary>
         public static Vector3 RoadPoint(float t)
         {
-            var gate = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3) + new Vector3(0f, 0f, -9f);
+            var gate = CityTerrain.KeepCenter + new Vector3(0f, 0f, -14f);
             float z = Mathf.Lerp(CityTerrain.SouthWallZ - 6f, gate.z, t);
             float road = z < CityTerrain.SouthWallZ ? CityTerrain.Center.x + Mathf.Sin(z * 0.05f) * 3f * Mathf.Clamp01((CityTerrain.SouthWallZ - z) / 6f) : CityTerrain.BridgeX;
             float x = Mathf.Lerp(road, gate.x, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.7f) / 0.3f)));
@@ -145,7 +145,7 @@ namespace CastleWars.Client
         {
             var cam = _game.Cam;
             var cart = _cart.position;
-            var keep = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep = CityTerrain.KeepCenter;
             if (t < 5f) { cam.Focus = cart + Vector3.up * 1.2f; cam.Distance = 14f; cam.Pitch = 12f; cam.Yaw = 200f - t * 4f; }
             else if (t < 10.5f) { float k = (t - 5f) / 5.5f; cam.Focus = cart + Vector3.up; cam.Distance = 16f + k * 4f; cam.Pitch = 16f + k * 6f; cam.Yaw = 270f - k * 40f; }
             else { float k = Mathf.SmoothStep(0f, 1f, (t - 10.5f) / 5.5f); cam.Focus = Vector3.Lerp(cart, keep, k); cam.Distance = Mathf.Lerp(20f, 30f, k); cam.Pitch = Mathf.Lerp(22f, 50f, k); cam.Yaw = Mathf.Lerp(230f, 395f, k); }

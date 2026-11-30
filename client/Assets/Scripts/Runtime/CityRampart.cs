@@ -31,8 +31,8 @@ namespace CastleWars.Client
         private void Raise(int wallLevel)
         {
             int stage = wallLevel <= 0 ? 0 : CastleWars.Simulation.BuildingCatalog.VisualStage(wallLevel);
-            float size = CastleWars.Simulation.CityGrid.Size * CityTerrain.Cell;
-            float min = -Margin, max = size + Margin;
+            // M10c: the ring follows the unlocked land and moves out with every land unlock
+            float min = CityTerrain.LandMin - Margin, max = CityTerrain.LandMax + Margin;
             // t88u: the south wall stands beyond the river grounds; the river passes the east and west walls under water gates
             float south = CityTerrain.SouthWallZ;
             // t91u: always one closed ring of matched segments (no ruined gaps), a tower on every corner, one gatehouse;

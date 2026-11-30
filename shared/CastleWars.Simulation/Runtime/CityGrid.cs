@@ -97,10 +97,13 @@ namespace CastleWars.Simulation
         // ---------------- terrain ----------------
 
         /// <summary>The river's centre line (in tiles, continuous) at frame column <paramref name="x"/> (also continuous).</summary>
-        public static double RiverCenter(double x) => 44.5 + Math.Sin(x * 0.085 + 0.6) * 1.2;
+        public static double RiverCenter(double x) => RiverMeanRow + Math.Sin(x * 0.085 + 0.6) * 1.2;
 
-        /// <summary>Half the river's width in tiles: a tile whose centre is closer than this to the centre line is water.</summary>
-        public const double RiverHalfWidth = 1.6;
+        /// <summary>The river's mean row: 3.5 tiles south of the starting land's edge (tile 48).</summary>
+        public const double RiverMeanRow = 44.5;
+
+        /// <summary>Half the river's width in tiles (banks included): a tile whose centre is closer than this is water.</summary>
+        public const double RiverHalfWidth = 2.0;
 
         public static bool IsWater(int x, int y) => Math.Abs(y + 0.5 - RiverCenter(x + 0.5)) < RiverHalfWidth;
 

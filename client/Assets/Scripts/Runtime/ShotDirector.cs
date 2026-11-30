@@ -143,7 +143,7 @@ namespace CastleWars.Client
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 8f, 35f, 50f);
             yield return Settle(40);
             yield return Capture("00c_new_player_start");
@@ -171,7 +171,7 @@ namespace CastleWars.Client
                 yield break;
             }
 
-            var castle = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var castle = CityTerrain.KeepCenter;
             View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault, 35f, 50f);
             yield return Settle(30);
             yield return Capture("01_city_standard");
@@ -369,7 +369,7 @@ namespace CastleWars.Client
             var labels = new List<GameObject>();
             foreach (var t in FindObjectsByType<TMPro.TextMeshPro>(FindObjectsSortMode.None)) if (t.gameObject.activeSelf) { labels.Add(t.gameObject); t.gameObject.SetActive(false); }
             canvas.enabled = false;
-            var castle = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
+            var castle = CityTerrain.KeepCenter;
             View(game, castle + new Vector3(0f, 2.6f, 0f), 15f, 35f, 24f);
             yield return Settle(20);
             var rt = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
@@ -639,7 +639,7 @@ namespace CastleWars.Client
             game.Cam.Focus = new Vector3(500f, 0f, 500f);
             yield return Settle(90);
             yield return Capture("51b_city_max_zoom_far_corner");
-            var keep = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep = CityTerrain.KeepCenter;
             game.Day.Phase = 0.0f;
             View(game, keep + new Vector3(1f, 0f, 3f), 60f, 35f, 46f);
             yield return Settle(40);
@@ -710,7 +710,7 @@ namespace CastleWars.Client
         /// <summary>t87u feel: every effect below is triggered by a real route (upgrade, finish, collect, claim), never staged.</summary>
         private IEnumerator FeelShots(GameBootstrap game, OfflineRealm realm)
         {
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             var keep = Find(city, "RoyalCastle");
             Mut(realm, "/api/city/buildings/" + keep.id + "/upgrade", "{}", city);
@@ -791,7 +791,7 @@ namespace CastleWars.Client
             CloseSplashes();
             game.Tracker.Refresh(true);
             yield return Wait(() => game.Tracker.Current != null && game.Tracker.Current.done, 8f);
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 6f, 35f, 46f);
             yield return Real(1f);
             yield return Capture("100_chapter_widget");
@@ -878,7 +878,7 @@ namespace CastleWars.Client
             PlayerPrefs.DeleteKey(KingGuide.ChapterSeenKey);
             KingGuide.SuppressChapterCards = false;
             game.Guide.Replay();
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 6f, 35f, 46f);
             game.Tracker.Refresh(true);
             yield return Wait(() => ChapterCard.Showing, 10f);
@@ -908,7 +908,7 @@ namespace CastleWars.Client
             CloseSplashes();
             var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("life: " + game.Life.transform.childCount + " actor(s)");
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(0f, 0f, -2f), ZoomBands.CityDefault - 4f, 35f, 42f);
             yield return Real(1.5f);
             yield return Capture("90_life_city");
@@ -1096,7 +1096,7 @@ namespace CastleWars.Client
             yield return Settle(20);
             var c2 = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("thirsty: happiness " + c2.happiness + " mood " + c2.mood + " bubbles " + game.Citizens.Mood);
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(0f, 0f, -12f), 24f, 20f, 30f);
             yield return Real(2.5f);
             yield return Capture("173_thirsty_villagers");
@@ -1117,7 +1117,7 @@ namespace CastleWars.Client
             var decor = UnityEngine.Object.FindFirstObjectByType<CityDecor>();
             Note("decor: " + (decor != null ? decor.transform.childCount : -1) + " prop(s)");
             game.Cam.PanMin = new Vector2(-200f, -200f); game.Cam.PanMax = new Vector2(200f, 200f); game.Cam.MaxDistance = 140f; game.Cam.MinPitch = 15f;
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(0f, 0f, -2f), ZoomBands.CityDefault - 4f, 35f, 42f);
             yield return Real(1.5f);
             yield return Capture("150_city_dressed");
@@ -1432,7 +1432,7 @@ namespace CastleWars.Client
             game.Tracker.Refresh(true);
             yield return Wait(() => game.Tracker.Current != null && game.Tracker.Current.done, 10f);
             Note("tracker: " + (game.Tracker.Current != null ? game.Tracker.Current.stepId + " done=" + game.Tracker.Current.done : "none"));
-            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var keep0 = CityTerrain.KeepCenter;
             View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 4f, 35f, 50f);
             yield return Settle(30);
             yield return Capture("30_quest_tracker_claim");

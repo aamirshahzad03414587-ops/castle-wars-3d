@@ -43,6 +43,48 @@ namespace CastleWars.Client
         public static Sprite Shade => Get("shade", () => Gradient(8, 64, new Color(0f, 0f, 0f, 0.0f), new Color(0f, 0f, 0f, 0.72f)));
         public static Sprite ShadeTop => Get("shadeTop", () => Gradient(8, 64, new Color(0f, 0f, 0f, 0.62f), new Color(0f, 0f, 0f, 0.0f)));
         public static Sprite Arrow => Get("arrow", ArrowUp);
+        /// <summary>M10c placement buttons (spec/ref_placement.png): a red disc with an X, a green disc with a check, a steel disc with a turn arrow.</summary>
+        public static Sprite CircleRed => Get("circleRed", () => Disc(128, new Color(0.78f, 0.2f, 0.16f), new Color(0.42f, 0.08f, 0.06f), Gold, GoldDark));
+        public static Sprite CircleGreen => Get("circleGreen", () => Disc(128, new Color(0.3f, 0.72f, 0.26f), new Color(0.1f, 0.36f, 0.1f), Gold, GoldDark));
+        public static Sprite GlyphCross => Get("glyphCross", () => Glyph(96, new[] { new Vector4(0.25f, 0.25f, 0.75f, 0.75f), new Vector4(0.25f, 0.75f, 0.75f, 0.25f) }, 0f));
+        public static Sprite GlyphCheck => Get("glyphCheck", () => Glyph(96, new[] { new Vector4(0.2f, 0.52f, 0.42f, 0.3f), new Vector4(0.42f, 0.3f, 0.8f, 0.74f) }, 0f));
+        public static Sprite GlyphTurn => Get("glyphTurn", () => Glyph(96, new[] { new Vector4(0.62f, 0.78f, 0.8f, 0.66f), new Vector4(0.62f, 0.78f, 0.56f, 0.58f) }, 0.3f));
+
+        /// <summary>Thick cream strokes (x0, y0, x1, y1 in 0..1) with a dark outline; ring &gt; 0 adds a 3/4 circle of that radius.</summary>
+        private static Sprite Glyph(int size, Vector4[] strokes, float ring)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[size * size];
+            float w = 0.075f, edge = 0.03f;
+            var fill = new Color(1f, 0.96f, 0.84f, 1f);
+            var outline = new Color(0.16f, 0.1f, 0.05f, 1f);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                    float d = 9f;
+                    foreach (var st in strokes)
+                    {
+                        var a = new Vector2(st.x, st.y); var b = new Vector2(st.z, st.w);
+                        var ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
+                        d = Mathf.Min(d, Vector2.Distance(p, a + ab * t));
+                    }
+                    if (ring > 0f)
+                    {
+                        var q = p - new Vector2(0.5f, 0.5f);
+                        float ang = Mathf.Atan2(q.y, q.x) * Mathf.Rad2Deg;
+                        if (ang < 0f) ang += 360f;
+                        if (ang > 20f && ang < 290f) d = Mathf.Min(d, Mathf.Abs(q.magnitude - ring));
+                    }
+                    Color c = new Color(0f, 0f, 0f, 0f);
+                    if (d < w) c = fill;
+                    else if (d < w + edge) c = outline;
+                    px[y * size + x] = c;
+                }
+            tex.SetPixels(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
 
         private static Sprite Get(string key, System.Func<Sprite> make)
         {

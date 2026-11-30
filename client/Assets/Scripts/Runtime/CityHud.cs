@@ -51,6 +51,9 @@ namespace CastleWars.Client
         public Action OnField;
         public Action OnUpgrade;
         public Action OnTrain;
+        /// <summary>M10c: buy the next ring of land (on the keep's card).</summary>
+        public Action OnExpand;
+        public Button ExpandButton;
         public Button TrainButton;
         private RectTransform _detailBody;
         public Action<string> OnBuild;
@@ -308,6 +311,9 @@ namespace CastleWars.Client
             TrainButton = UiSkin.Button(card, "TRAIN", new Vector2(1f, 0f), new Vector2(-170f, 186f), new Vector2(300f, 96f), () => OnTrain?.Invoke(), false, 36f);
             TrainButton.name = "HallTrain";
             TrainButton.gameObject.SetActive(false);
+            ExpandButton = UiSkin.Button(card, "EXPAND LAND", new Vector2(1f, 0f), new Vector2(-170f, 186f), new Vector2(300f, 96f), () => OnExpand?.Invoke(), false, 30f);
+            ExpandButton.name = "HallExpand";
+            ExpandButton.gameObject.SetActive(false);
             _detailBody = bodyRt;
             UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
             DetailRoot.SetActive(false);
@@ -460,15 +466,80 @@ namespace CastleWars.Client
         }
 
         /// <summary>The TRAIN button on a drill hall's card (barracks, archery range, stables).</summary>
+        public void ShowExpand(bool on, bool canPress)
+        {
+            ExpandButton.gameObject.SetActive(on);
+            ExpandButton.interactable = canPress;
+            ExpandButton.GetComponent<Image>().sprite = canPress ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled;
+            if (on) _detailBody.offsetMax = new Vector2(-330f, -92f);
+        }
+
         public void ShowTrain(bool on)
         {
             TrainButton.gameObject.SetActive(on);
+            if (ExpandButton != null) ExpandButton.gameObject.SetActive(false);
             _detailBody.offsetMax = new Vector2(on ? -330f : -26f, -92f);
         }
 
         public void HideHall()
         {
             DetailRoot.SetActive(false);
+        }
+
+        // ---------------- M10c placement buttons (spec/ref_placement.png) ----------------
+
+        private RectTransform _placeRoot;
+        private Image _placeOkImage;
+        private TextMeshProUGUI _placeNote;
+        private Action _placeConfirm, _placeCancel, _placeRotate;
+
+        /// <summary>The red X, green check and turn buttons that follow the placement overlay (mobile sized: 120 px discs).</summary>
+        public void ShowPlacement(bool on, Action confirm = null, Action cancel = null, Action rotate = null)
+        {
+            _placeConfirm = confirm; _placeCancel = cancel; _placeRotate = rotate;
+            if (_placeRoot == null && on)
+            {
+                _placeRoot = UiSkin.Rect(CityRoot.transform, "Placement buttons", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(420f, 190f));
+                Disc(_placeRoot, "Cancel", new Vector2(-140f, -60f), UiSkin.CircleRed, UiSkin.GlyphCross, () => _placeCancel?.Invoke());
+                _placeOkImage = Disc(_placeRoot, "Confirm", new Vector2(0f, -60f), UiSkin.CircleGreen, UiSkin.GlyphCheck, () => _placeConfirm?.Invoke());
+                Disc(_placeRoot, "Rotate", new Vector2(140f, -60f), UiSkin.Circle, UiSkin.GlyphTurn, () => _placeRotate?.Invoke());
+                var noteRt = UiSkin.Rect(_placeRoot, "Note", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 6f), new Vector2(160f, 40f));
+                _placeNote = UiSkin.Text(noteRt, "", 24f, UiSkin.Parchment, TextAlignmentOptions.Center, true);
+                _placeNote.outlineWidth = 0.25f; _placeNote.raycastTarget = false;
+            }
+            if (_placeRoot != null) _placeRoot.gameObject.SetActive(on);
+        }
+
+        public bool PlacementShown => _placeRoot != null && _placeRoot.gameObject.activeSelf;
+
+        /// <summary>Moves the buttons under the overlay (a screen point) and dims the check while the plot is blocked.</summary>
+        public void PlacementAt(Vector2 screen, bool ok, string note)
+        {
+            if (_placeRoot == null) return;
+            var parent = (RectTransform)_placeRoot.parent;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, null, out var local))
+            {
+                var half = parent.rect.size * 0.5f;
+                local.x = Mathf.Clamp(local.x, -half.x + 220f, half.x - 220f);
+                local.y = Mathf.Clamp(local.y, -half.y + 330f, half.y - 120f);
+                _placeRoot.anchoredPosition = local;
+            }
+            _placeOkImage.color = ok ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.85f);
+            _placeNote.text = note ?? "";
+            _placeNote.color = ok ? UiSkin.Parchment : UiSkin.Bad;
+        }
+
+        private static Image Disc(RectTransform parent, string name, Vector2 pos, Sprite disc, Sprite glyph, Action click)
+        {
+            var rt = UiSkin.Rect(parent, name, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), pos, new Vector2(120f, 120f));
+            var img = UiSkin.Image(rt, disc);
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.onClick.AddListener(() => click());
+            var g = UiSkin.Rect(rt, "Glyph", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
+            var gi = UiSkin.Image(g, glyph);
+            gi.raycastTarget = false;
+            return img;
         }
 
         public static readonly string[] Tabs = { "Resources", "Military", "Other" };

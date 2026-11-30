@@ -308,7 +308,7 @@ namespace CastleWars.Client
     public static class StreetRoutes
     {
         private static int RingMin => CastleWars.Simulation.CityGrid.CastleX - 1;
-        private static int RingMax => CastleWars.Simulation.CityGrid.CastleX + 4;
+        private static int RingMax => CastleWars.Simulation.CityGrid.CastleX + 6; // M10c: round the 6x6 keep
 
         private static Vector3 W(int x, int y) => CityTerrain.CellCenter(x, y, 1, 1);
 
