@@ -45,3 +45,11 @@ sudo docker run -d --name cw-api --network host -e PORT=18080 \
   -e Hosting__BehindProxy=true castlewars-api:m4
 python3 tools/smoke_api.py http://127.0.0.1:18080   # prints SMOKE_OK
 ```
+
+## Live (approved 30 Nov 2026)
+
+- Web: `castlewars-api` srv-dc6mpudg1s2s73d3g1s0, free, frankfurt, Docker from github.com/aamirshahzad03414587-ops/castle-wars-3d (master), auto-deploy off → https://castlewars-api.onrender.com
+- DB: `castlewars-db` dpg-dc6mpc7lk1mc73f9kggg-a, free Postgres 16, frankfurt, db `castlewars_db`, created 2026-11-30 12:31 UTC (16:31 Dubai), **expires 2026-12-30 12:31 UTC (16:31 Dubai)**, then 14-day grace before deletion.
+- Blueprint: exs-dc6mpsflk1mc73f9lufg (autoSync off; it adopted the database and created the web service).
+- Key Value: not deployed (in-process rate limiter).
+- The workspace already runs 3 other free web services (castle-wars-api, live-games-3d, fortune-live); all share the 750 free instance hours per month.
