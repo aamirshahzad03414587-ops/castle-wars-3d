@@ -85,6 +85,8 @@ namespace CastleWars.Client
             n.rectTransform.sizeDelta = new Vector2(3f, 3f);
             n.textWrappingMode = TextWrappingModes.NoWrap;
             go.AddComponent<Billboard>();
+            // M10: plates never pile up; the lord's own keep and the bigger keeps win the space
+            LabelDeclutter.Add(go, (text.StartsWith("YOU") ? 1000f : 0f) + level, w, h, cx);
             return go.transform;
         }
 

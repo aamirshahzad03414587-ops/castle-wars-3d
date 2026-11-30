@@ -52,7 +52,7 @@ def add(bm, m, bone):
     me.materials.append(m); PARTS.append((o, bone))
     return o
 
-def seg(a, b, r1, r2, m, bone, sides=6, squash=1.0):
+def seg(a, b, r1, r2, m, bone, sides=8, squash=1.0):
     """A faceted tapered limb from a to b."""
     a, b = Vector(a), Vector(b); d = b - a; L = d.length
     bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r1, radius2=r2, depth=L)
@@ -67,7 +67,7 @@ def blk(c, s, m, bone, bevel=0.012):
     if bevel: bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect='EDGES', profile=0.5)
     return add(bm, m, bone)
 
-def ball(c, r, m, bone, s=(1, 1, 1), sub=1):
+def ball(c, r, m, bone, s=(1, 1, 1), sub=2):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
     for v in bm.verts: v.co = Vector((v.co.x * s[0] + c[0], v.co.y * s[1] + c[1], v.co.z * s[2] + c[2]))
     return add(bm, m, bone)
@@ -89,13 +89,20 @@ def body(o):
         hd = (Vector(P('Hand_' + s)) - Vector(P('LowerArm_' + s))).normalized()
         hc = Vector(P('Hand_' + s)) + hd * 0.055
         ball(hc, 0.05, o.get('hands', LEATHER()), 'Hand_' + s, (0.9, 0.9, 1.15))
+        # joint caps: elbows, knees and shoulders stay closed when the limbs bend
+        ball(P('LowerArm_' + s), 0.052, o.get('arms', o['torso']), 'LowerArm_' + s)
+        ball(P('LowerLeg_' + s), 0.066, o.get('legs', HOSE()), 'LowerLeg_' + s)
+        ball(P('UpperArm_' + s), 0.065, o.get('arms', o['torso']), 'UpperArm_' + s)
+        ball(P('UpperLeg_' + s, dz=0.01), 0.085, o.get('legs', HOSE()), 'UpperLeg_' + s)
         if o.get('pauldrons'): ball(P('UpperArm_' + s, dz=0.02), 0.085, o['pauldrons'], 'UpperArm_' + s, (1.1, 1.0, 0.8))
     # hips, torso, neck, head
     blk(P('Hips', dz=-0.02), (0.34, 0.22, 0.2), o.get('belt', LEATHER()), 'Hips')
-    seg(P('Spine', dz=-0.04), P('Chest'), 0.17, 0.18, o['torso'], 'Spine', 8, 0.72)
-    seg(P('Chest'), P('Neck', dz=0.02), 0.185, 0.215, o['torso'], 'Chest', 8, 0.7)
+    seg(P('Spine', dz=-0.04), P('Chest'), 0.17, 0.18, o['torso'], 'Spine', 12, 0.72)
+    seg(P('Chest'), P('Neck', dz=0.02), 0.185, 0.215, o['torso'], 'Chest', 12, 0.7)
+    # rounded shoulders and chest top so the torso is not a can
+    ball(P('Neck', dz=-0.04), 0.2, o['torso'], 'Chest', (1.08, 0.72, 0.45))
     if o.get('tabard'):
-        seg(P('Hips', dz=0.12), P('Hips', dz=-0.15), 0.19, 0.215, o['tabard'], 'Hips', 8, 0.75)
+        seg(P('Hips', dz=0.12), P('Hips', dz=-0.15), 0.19, 0.215, o['tabard'], 'Hips', 12, 0.75)
         blk(P('Chest', dy=-0.118, dz=0.06), (0.24, 0.025, 0.34), o['tabard'], 'Chest', 0.008)
     seg(P('Neck', dz=-0.02), P('Head', dz=0.02), 0.055, 0.05, SKIN(), 'Neck', 6)
     ball(P('Head', dz=0.12), 0.115, SKIN(), 'Head', (0.92, 1.0, 1.08))

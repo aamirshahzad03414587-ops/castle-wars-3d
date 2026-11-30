@@ -673,6 +673,8 @@ namespace CastleWars.Client
             t.rectTransform.sizeDelta = new Vector2(40f, 3f);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             go.AddComponent<Billboard>();
+            var size = t.GetPreferredValues(text, 60f, 4f);
+            LabelDeclutter.Add(go, y < 6f ? 500f : -10f, size.x + 0.6f, 2.2f, 0f);
         }
 
         private static float Noise(int q, int r, int salt)
