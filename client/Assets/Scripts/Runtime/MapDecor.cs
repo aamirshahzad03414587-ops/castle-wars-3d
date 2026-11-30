@@ -51,7 +51,10 @@ namespace CastleWars.Client
         }
 
         /// <summary>A billboard nameplate: dark plate, the name, and a coloured level badge on its left.</summary>
-        public static Transform Plate(Transform root, string text, Color color, float y, int level, Color badge)
+        public static Transform Plate(Transform root, string text, Color color, float y, int level, Color badge) => Plate(root, text, color, y, level, badge, text.StartsWith("YOU"));
+
+        /// <summary>A plate; <paramref name="pinned"/> ones (your keep, your alliance, landmarks) are always drawn.</summary>
+        public static Transform Plate(Transform root, string text, Color color, float y, int level, Color badge, bool pinned)
         {
             if (_plate == null) { _plate = new Material(Clear(new Color(0.06f, 0.045f, 0.03f, 0.8f))) { name = "Map plate", renderQueue = 2950 }; }
             var go = new GameObject("Nameplate");
@@ -86,7 +89,7 @@ namespace CastleWars.Client
             n.textWrappingMode = TextWrappingModes.NoWrap;
             go.AddComponent<Billboard>();
             // M10: plates never pile up; the lord's own keep and the bigger keeps win the space
-            LabelDeclutter.Add(go, (text.StartsWith("YOU") ? 1000f : 0f) + level, w, h, cx);
+            LabelDeclutter.Add(go, (text.StartsWith("YOU") ? 1000f : 0f) + level, w, h, cx, pinned);
             return go.transform;
         }
 

@@ -685,7 +685,8 @@ namespace CastleWars.Client
                 string tag = string.IsNullOrEmpty(c.allianceTag) ? "" : "[" + c.allianceTag + "] ";
                 var color = c.you ? new Color(0.55f, 0.75f, 1f) : c.ally ? new Color(0.6f, 0.8f, 1f) : c.enemy ? new Color(1f, 0.5f, 0.42f) : new Color(0.96f, 0.91f, 0.8f);
                 var badge = c.you || c.ally ? new Color(0.45f, 0.68f, 1f) : c.enemy ? new Color(0.95f, 0.38f, 0.3f) : new Color(0.95f, 0.76f, 0.32f);
-                MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, size + 4.5f, c.keepLevel, badge);
+                bool mine = c.you || c.ally || (!string.IsNullOrEmpty(c.allianceId) && View?.you != null && c.allianceId == View.you.allianceId);
+                MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, size + 4.5f, c.keepLevel, badge, mine);
             }
         }
 
@@ -700,7 +701,7 @@ namespace CastleWars.Client
             col.size = new Vector3(size, size * 0.6f, size);
             root.GetComponent<MapCastle>().Id = o.id;
             string title = o.kind == WorldObjectKind.StateCapital.ToString() ? "State capital" : o.kind == WorldObjectKind.RegionalCity.ToString() ? "Regional city" : "Alliance fortress";
-            MapDecor.Plate(root, title + "  <size=75%>" + o.x + ":" + o.y + "</size>", new Color(1f, 0.9f, 0.6f), size * 0.55f + 4f, 0, new Color(0.95f, 0.76f, 0.32f));
+            MapDecor.Plate(root, title + "  <size=75%>" + o.x + ":" + o.y + "</size>", new Color(1f, 0.9f, 0.6f), size * 0.55f + 4f, 0, new Color(0.95f, 0.76f, 0.32f), true);
         }
 
         /// <summary>A great keep inside a curtain of towers, shrunk (t104u) into the object's logical footprint (10x10 for the capital).</summary>
@@ -738,7 +739,7 @@ namespace CastleWars.Client
                 plates++;
                 foreach (var r in p.GetComponentsInChildren<Renderer>()) if (r.enabled) { drawn++; break; }
             }
-            return markers + " markers, " + plates + " plates, " + drawn + " drawn";
+            return markers + " markers, " + plates + " plates, " + drawn + " drawn (declutter: " + LabelDeclutter.Registered + " labels, " + LabelDeclutter.Visible + " visible, " + LabelDeclutter.PinnedVisible + " pinned)";
         }
 
         /// <summary>What a castle marker looks like (the pool key): keep or great keep, towers, flag colour.</summary>

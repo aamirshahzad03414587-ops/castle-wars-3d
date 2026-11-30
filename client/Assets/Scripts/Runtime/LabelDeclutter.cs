@@ -12,16 +12,23 @@ namespace CastleWars.Client
     public sealed class LabelDeclutter : MonoBehaviour
     {
         public float Priority, Width, Height, CenterX;
+        /// <summary>v0.13: always drawn (your keep, your alliance, the capital and other landmarks); others make room for it.</summary>
+        public bool Pinned;
         private Renderer[] _renderers;
         private bool _shown = true;
+        private Vector3 _base;
+        private bool _hasBase;
+        private int _lift;
 
         private static readonly List<LabelDeclutter> All = new List<LabelDeclutter>();
         private static Driver _driver;
 
-        public static void Add(GameObject go, float priority, float width, float height, float centerX)
+        public static void Add(GameObject go, float priority, float width, float height, float centerX) => Add(go, priority, width, height, centerX, false);
+
+        public static void Add(GameObject go, float priority, float width, float height, float centerX, bool pinned)
         {
             var d = go.AddComponent<LabelDeclutter>();
-            d.Priority = priority; d.Width = width; d.Height = height; d.CenterX = centerX;
+            d.Priority = priority; d.Width = width; d.Height = height; d.CenterX = centerX; d.Pinned = pinned;
             if (_driver == null) _driver = new GameObject("Label declutter").AddComponent<Driver>();
         }
 
@@ -36,7 +43,19 @@ namespace CastleWars.Client
             foreach (var r in _renderers) if (r != null) r.enabled = on;
         }
 
+        /// <summary>Raises the plate by whole plate heights (0 = its own spot) so a crowded label can sit above its neighbour.</summary>
+        private void Lift(int steps)
+        {
+            if (!_hasBase) { _base = transform.localPosition; _hasBase = true; }
+            if (steps == _lift) return;
+            _lift = steps;
+            var up = transform.parent != null ? transform.parent.InverseTransformVector(Vector3.up) : Vector3.up;
+            transform.localPosition = _base + up.normalized * Height * 1.25f * steps;
+        }
+
         public static int Visible { get; private set; }
+        public static int PinnedVisible { get; private set; }
+        public static int Registered => All.Count;
 
         private sealed class Driver : MonoBehaviour
         {
@@ -68,21 +87,62 @@ namespace CastleWars.Client
                     maxD = Mathf.Max(maxD, dist);
                     _items.Add((l, rect, l.Priority - dist * 0.02f));
                 }
+                // pinned labels first, then by priority (bigger keeps, nearer the middle of the view)
+                var mid = new Vector2(cam.pixelWidth * 0.5f, cam.pixelHeight * 0.5f);
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    var it = _items[i];
+                    float off = (it.r.center - mid).magnitude / Mathf.Max(1f, mid.magnitude);
+                    _items[i] = (it.l, it.r, (it.l.Pinned ? 100000f : 0f) + it.p - off * 6f);
+                }
                 _items.Sort((x, y) => y.p.CompareTo(x.p));
                 _placed.Clear();
-                var screen = new Rect(0f, 0f, Screen.width, Screen.height);
-                int budget = Mathf.Clamp(Screen.width / 110, 8, 26);
-                int shown = 0;
+                // the camera's own pixels (a shot camera may draw into a smaller target than the screen)
+                var screen = new Rect(0f, 0f, cam.pixelWidth, cam.pixelHeight);
+                int budget = Mathf.Clamp(cam.pixelWidth / 90, 8, 30);
+                int shown = 0, pinned = 0;
                 foreach (var it in _items)
                 {
-                    bool on = it.r.Overlaps(screen) && shown < budget;
+                    bool inView = it.r.Overlaps(screen);
+                    if (it.l.Pinned)
+                    {
+                        // always drawn; lifted above an earlier pinned plate when two would cover each other
+                        int lift = 0;
+                        var r = it.r;
+                        for (; lift < 3; lift++)
+                        {
+                            bool hit = false;
+                            foreach (var p in _placed) if (p.Overlaps(r)) { hit = true; break; }
+                            if (!hit) break;
+                            r.y += it.r.height * 1.25f;
+                        }
+                        it.l.Lift(Mathf.Min(lift, 3));
+                        it.l.Show(inView);
+                        if (inView) { _placed.Add(r); pinned++; }
+                        continue;
+                    }
+                    bool on = inView && shown < budget;
                     // LOD: far resource labels drop out first
                     if (on && it.l.Priority < 0f && it.r.width < 40f) on = false;
-                    if (on) foreach (var p in _placed) if (p.Overlaps(it.r)) { on = false; break; }
+                    int up = 0;
+                    if (on)
+                    {
+                        // smarter than hide-on-touch: try the label's own spot, then one plate height above it
+                        var r = it.r;
+                        for (up = 0; up < 2; up++)
+                        {
+                            bool hit = false;
+                            foreach (var p in _placed) if (p.Overlaps(r)) { hit = true; break; }
+                            if (!hit) break;
+                            r.y += it.r.height * 1.25f;
+                        }
+                        if (up >= 2) on = false;
+                        else { it.l.Lift(up); _placed.Add(r); shown++; }
+                    }
                     it.l.Show(on);
-                    if (on) { _placed.Add(it.r); shown++; }
                 }
-                Visible = shown;
+                PinnedVisible = pinned;
+                Visible = shown + pinned;
             }
         }
     }
