@@ -1,17 +1,20 @@
 using System.Collections.Generic;
 using CastleWars.Simulation;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace CastleWars.Client
 {
     /// <summary>
-    /// Pooled walkers. They follow straight paths between building doors.
-    /// There is no NavMesh bake. Replace them with authored citizens later.
+    /// Townsfolk: animated KayKit characters that walk real walk cycles between hall doors,
+    /// pause to work, and carry on. Guards idle at the keep gate.
     /// </summary>
     public sealed class CitizenPool : MonoBehaviour
     {
-        private readonly List<Agent> _agents = new List<Agent>();
-        private const int PoolSize = 12;
+        private readonly List<Walker> _walkers = new List<Walker>();
+        private readonly List<CharacterRig> _guards = new List<CharacterRig>();
+        private const int PoolSize = 14;
 
         public static CitizenPool Create()
         {
@@ -19,105 +22,167 @@ namespace CastleWars.Client
             var pool = root.AddComponent<CitizenPool>();
             for (int i = 0; i < PoolSize; i++)
             {
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                body.name = "TEMPORARY citizen " + (i + 1);
-                body.transform.SetParent(root.transform, false);
-                body.transform.localScale = new Vector3(0.28f, 0.38f, 0.28f);
-                body.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(new Color(0.55f, 0.42f, 0.30f));
-                var collider = body.GetComponent<Collider>();
-                if (collider != null) Object.Destroy(collider);
-                var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                head.transform.SetParent(body.transform, false);
-                head.transform.localPosition = new Vector3(0f, 1.15f, 0f);
-                head.transform.localScale = new Vector3(0.7f, 0.55f, 0.7f);
-                head.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(new Color(0.72f, 0.58f, 0.46f));
-                var headCollider = head.GetComponent<Collider>();
-                if (headCollider != null) Object.Destroy(headCollider);
-                body.AddComponent<TemporaryVisual>().ReplacementNote = "Replace this capsule citizen with an animated character.";
-                var agent = body.AddComponent<Agent>();
-                agent.Pool = pool;
-                body.SetActive(false);
-                pool._agents.Add(agent);
+                var role = i % 4 == 3 ? CharacterRole.CitizenWorker : CharacterRole.Citizen;
+                if (i % 5 == 4) role = CharacterRole.Infantry;
+                var rig = CharacterRig.Create(role, root.transform, Vector3.zero, 1.05f, i);
+                var walker = rig.gameObject.AddComponent<Walker>();
+                walker.Rig = rig;
+                walker.Seed = i * 7919 + 13;
+                rig.gameObject.SetActive(false);
+                pool._walkers.Add(walker);
             }
             return pool;
         }
 
         public void Retarget(IList<Vector3> doors)
         {
-            if (doors == null || doors.Count == 0)
+            if (doors == null || doors.Count == 0) doors = new List<Vector3> { CityTerrain.Center };
+            for (int i = 0; i < _walkers.Count; i++)
             {
-                doors = new List<Vector3> { new Vector3(24f, 0f, 24f), new Vector3(20f, 0f, 22f), new Vector3(28f, 0f, 26f) };
-            }
-            for (int i = 0; i < _agents.Count; i++)
-            {
-                var path = new Vector3[Mathf.Min(4, doors.Count)];
-                for (int p = 0; p < path.Length; p++) path[p] = doors[(i + p) % doors.Count] + new Vector3((i % 3) * 0.3f, 0f, 0f);
-                _agents[i].gameObject.SetActive(true);
-                _agents[i].SetPath(path);
+                var path = new List<Vector3>();
+                int stops = Mathf.Min(4, Mathf.Max(2, doors.Count));
+                for (int p = 0; p < stops; p++)
+                {
+                    var d = doors[(i * 3 + p * 5) % doors.Count];
+                    path.Add(d + new Vector3(((i * 13) % 7 - 3) * 0.35f, 0f, -2.4f + ((i * 5) % 3) * 0.3f));
+                }
+                _walkers[i].gameObject.SetActive(true);
+                _walkers[i].SetPath(path.ToArray(), i * 0.37f);
             }
         }
 
-        private sealed class Agent : MonoBehaviour
+        public void PlaceGuards(Vector3 gate, float yaw)
         {
-            public CitizenPool Pool;
+            foreach (var g in _guards) if (g != null) Destroy(g.gameObject);
+            _guards.Clear();
+            for (int i = 0; i < 2; i++)
+            {
+                var side = Quaternion.Euler(0f, yaw, 0f) * new Vector3(i == 0 ? -1.4f : 1.4f, 0f, 0f);
+                var g = CharacterRig.Create(CharacterRole.Infantry, transform, gate + side, 1.05f, i);
+                g.transform.rotation = Quaternion.Euler(0f, yaw + 180f, 0f);
+                g.Play("Idle", 0f, 1f, i * 0.4f);
+                _guards.Add(g);
+            }
+        }
+
+        public sealed class Walker : MonoBehaviour
+        {
+            public CharacterRig Rig;
+            public int Seed;
             private Vector3[] _path = new Vector3[0];
             private int _index;
             private float _speed;
+            private float _wait;
 
-            public void SetPath(Vector3[] path)
+            public void SetPath(Vector3[] path, float phase)
             {
                 _path = path;
-                _index = 0;
-                _speed = 0.7f + (GetInstanceID() & 7) * 0.08f;
-                if (_path.Length > 0) transform.position = _path[0] + Vector3.up * 0.4f;
+                _index = 1 % Mathf.Max(1, path.Length);
+                _speed = 1.25f + (Seed % 5) * 0.08f;
+                if (_path.Length > 0)
+                {
+                    var a = _path[0];
+                    var b = _path[_index];
+                    transform.position = Ground(Vector3.Lerp(a, b, Mathf.Repeat(phase, 1f)));
+                }
+                Rig.Play("Walking_A", 0f, 1f, Mathf.Repeat(phase * 3f, 1f));
             }
 
             private void Update()
             {
                 if (_path.Length == 0) return;
-                var target = _path[_index] + Vector3.up * 0.4f;
+                if (_wait > 0f)
+                {
+                    _wait -= Time.deltaTime;
+                    if (_wait <= 0f) Rig.Play("Walking_A", 0.25f);
+                    return;
+                }
+                var target = Ground(_path[_index]);
                 var next = Vector3.MoveTowards(transform.position, target, _speed * Time.deltaTime);
-                var flat = next - transform.position;
+                var flat = target - transform.position;
                 flat.y = 0f;
-                if (flat.sqrMagnitude > 0.0001f) transform.rotation = Quaternion.LookRotation(flat);
+                if (flat.sqrMagnitude > 0.0001f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), Time.deltaTime * 8f);
                 transform.position = next;
-                if ((transform.position - target).sqrMagnitude < 0.05f)
+                if ((transform.position - target).sqrMagnitude < 0.04f)
                 {
                     _index = (_index + 1) % _path.Length;
+                    _wait = 1.5f + (Seed + _index) % 4;
+                    Rig.Play((Seed + _index) % 3 == 0 ? "Interact" : ((Seed + _index) % 3 == 1 ? "PickUp" : "Idle"), 0.25f);
                 }
+            }
+
+            private static Vector3 Ground(Vector3 p)
+            {
+                p.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(p) : 0f;
+                return p;
             }
         }
     }
 
+    /// <summary>
+    /// Sun, sky, fog and ambient light over a day. Mornings are warm, nights are moonlit blue,
+    /// and the HDR skybox (CC0 Poly Haven) dims with the sun.
+    /// </summary>
     public sealed class DayNightCycle : MonoBehaviour
     {
         public Light Sun;
+        public Light Moon;
         public float DayLengthSeconds = 480f;
-        private float _time;
+        public float Phase = 0.36f;
+        public bool Frozen;
+        private Material _sky;
 
         public void SetLength(float seconds)
         {
             DayLengthSeconds = Mathf.Max(8f, seconds);
         }
 
+        private void Start()
+        {
+            var sky = Resources.Load<Material>("Materials/SkyDay");
+            if (sky != null)
+            {
+                _sky = new Material(sky);
+                RenderSettings.skybox = _sky;
+            }
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            Apply();
+        }
+
         private void Update()
         {
+            if (!Frozen && DayLengthSeconds > 0f) Phase = Mathf.Repeat(Phase + Time.deltaTime / DayLengthSeconds, 1f);
+            Apply();
+        }
+
+        public void Apply()
+        {
             if (Sun == null) return;
-            _time += Time.deltaTime;
-            float phase = DayLengthSeconds <= 0f ? 0.5f : (_time / DayLengthSeconds) % 1f;
-            var sample = DayNightMath.Evaluate(phase);
-            Sun.transform.rotation = Quaternion.Euler(sample.SunPitchDegrees, 35f, 0f);
-            Sun.color = new Color(sample.AmbientR, sample.AmbientG * 0.95f, sample.AmbientB * 0.8f);
-            Sun.intensity = sample.SunIntensity * 1.3f;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(sample.AmbientR * 0.55f, sample.AmbientG * 0.55f, sample.AmbientB * 0.6f);
-            var camera = Camera.main;
-            if (camera != null)
+            var sample = DayNightMath.Evaluate(Phase);
+            float day = Mathf.Clamp01(sample.SunIntensity);
+            float pitch = Mathf.Max(8f, sample.SunPitchDegrees);
+            float yaw = Mathf.Lerp(-70f, 250f, Phase);
+            Sun.transform.rotation = Quaternion.Euler(sample.IsNight ? 40f : pitch, sample.IsNight ? 200f : yaw, 0f);
+            var warm = new Color(1f, 0.78f, 0.55f);
+            var noon = new Color(1f, 0.96f, 0.88f);
+            var sunColor = Color.Lerp(warm, noon, Mathf.Clamp01((pitch - 10f) / 40f));
+            Sun.color = sample.IsNight ? new Color(0.55f, 0.65f, 0.95f) : sunColor;
+            Sun.intensity = sample.IsNight ? 0.35f : Mathf.Lerp(0.9f, 2.1f, day);
+            Sun.shadowStrength = sample.IsNight ? 0.5f : 0.85f;
+            float amb = sample.IsNight ? 0.25f : Mathf.Lerp(0.55f, 1f, day);
+            RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.88f) * amb;
+            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.62f, 0.55f) * amb;
+            RenderSettings.ambientGroundColor = new Color(0.32f, 0.30f, 0.24f) * amb;
+            var fog = sample.IsNight ? new Color(0.10f, 0.13f, 0.22f) : Color.Lerp(new Color(0.86f, 0.74f, 0.62f), new Color(0.70f, 0.80f, 0.90f), day);
+            RenderSettings.fogColor = fog;
+            RenderSettings.fogStartDistance = 110f;
+            RenderSettings.fogEndDistance = 420f;
+            if (_sky != null)
             {
-                camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = sample.IsNight
-                    ? new Color(0.05f, 0.06f, 0.10f)
-                    : new Color(sample.AmbientR * 0.7f, sample.AmbientG * 0.75f, sample.AmbientB);
+                _sky.SetFloat("_Exposure", sample.IsNight ? 0.12f : Mathf.Lerp(0.55f, 1.05f, day));
+                _sky.SetColor("_Tint", sample.IsNight ? new Color(0.35f, 0.42f, 0.65f) : Color.Lerp(new Color(0.85f, 0.62f, 0.5f), new Color(0.5f, 0.5f, 0.5f), Mathf.Clamp01((pitch - 8f) / 30f)));
             }
         }
     }
@@ -130,11 +195,32 @@ namespace CastleWars.Client
             QualitySettings.lodBias = spec.LodBias;
             QualitySettings.pixelLightCount = spec.PixelLights;
             QualitySettings.shadowDistance = spec.Shadows ? spec.ShadowDistance : 0f;
-            QualitySettings.shadows = spec.Shadows ? ShadowQuality.All : ShadowQuality.Disable;
-            QualitySettings.antiAliasing = spec.AntiAliasing;
+            QualitySettings.shadows = spec.Shadows ? UnityEngine.ShadowQuality.All : UnityEngine.ShadowQuality.Disable;
             QualitySettings.globalTextureMipmapLimit = spec.TextureLimit;
             Application.targetFrameRate = spec.TargetFps;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.shadowDistance = spec.Shadows ? Mathf.Max(60f, spec.ShadowDistance) : 0f;
+                urp.msaaSampleCount = preset >= GraphicsPreset.High ? 2 : 1;
+                urp.renderScale = preset == GraphicsPreset.Low ? 0.75f : preset == GraphicsPreset.Medium ? 0.85f : 1f;
+            }
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var data = cam.GetUniversalAdditionalCameraData();
+                data.renderPostProcessing = preset != GraphicsPreset.Low;
+                data.renderShadows = spec.Shadows;
+            }
             PlayerPrefs.SetInt("castlewars.preset", (int)preset);
+        }
+
+        /// <summary>Phones start on Medium; desktops and the editor start on High.</summary>
+        public static GraphicsPreset DefaultForDevice()
+        {
+            if (!Application.isMobilePlatform) return GraphicsPreset.High;
+            int mem = SystemInfo.systemMemorySize;
+            if (mem < 3500 || SystemInfo.graphicsMemorySize < 1024) return GraphicsPreset.Low;
+            return mem >= 7000 ? GraphicsPreset.High : GraphicsPreset.Medium;
         }
     }
 }

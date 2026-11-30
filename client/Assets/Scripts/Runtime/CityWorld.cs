@@ -4,125 +4,357 @@ using UnityEngine;
 
 namespace CastleWars.Client
 {
-    /// <summary>
-    /// Procedural stand-ins. Every mesh created here is a temporary asset.
-    /// Replace the pieces described in docs/ASSETS.md. Do not ship these meshes.
-    /// </summary>
-    public sealed class TemporaryVisual : MonoBehaviour
-    {
-        public string ReplacementNote;
-    }
-
     public static class CityMaterials
     {
+        private static readonly Dictionary<Color, Material> Cache = new Dictionary<Color, Material>();
+
+        /// <summary>A lit URP material of one color, cloned from the LitBase asset so the shader ships in builds.</summary>
         public static Material Make(Color color)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Diffuse");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            var material = new Material(shader);
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
-            return material;
+            if (Cache.TryGetValue(color, out var m) && m != null) return m;
+            m = new Material(ArtLibrary.Material("LitBase"));
+            m.SetColor("_BaseColor", color);
+            Cache[color] = m;
+            return m;
         }
     }
 
+    /// <summary>
+    /// The valley around the city: a Unity Terrain with CC0 Poly Haven grass, dirt and cobble layers,
+    /// a flat plateau for the 24x24 building grid, rolling hills, a river with a water surface,
+    /// KayKit trees, rocks and mountains, and drifting clouds.
+    /// </summary>
     public sealed class CityTerrain : MonoBehaviour
     {
         public const float Cell = 2f;
+        public const float Size = 260f;
+        public const float BaseDepth = 3f;
+        public const float HeightRange = 34f;
+        public static readonly Vector3 Center = new Vector3(CityGrid.Size * Cell * 0.5f, 0f, CityGrid.Size * Cell * 0.5f);
+        public static CityTerrain Instance { get; private set; }
+
+        private UnityEngine.Terrain _terrain;
+        private TerrainData _data;
+        private float[,,] _baseAlpha;
+        private int _alphaRes;
+        private Transform _clouds;
 
         public static CityTerrain Create()
         {
-            var root = new GameObject("Terrain");
-            var terrain = root.AddComponent<CityTerrain>();
-            var mesh = BuildMesh();
-            var filter = root.AddComponent<MeshFilter>();
-            filter.sharedMesh = mesh;
-            var renderer = root.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = CityMaterials.Make(new Color(0.34f, 0.42f, 0.24f));
-            var collider = root.AddComponent<MeshCollider>();
-            collider.sharedMesh = mesh;
-            var layer = LayerMask.NameToLayer("Terrain");
-            if (layer >= 0) root.layer = layer;
-            root.AddComponent<TemporaryVisual>().ReplacementNote = "Replace this heightfield with authored terrain. It is a deterministic hash, not a finished landscape.";
-            return terrain;
+            var root = new GameObject("Valley");
+            var world = root.AddComponent<CityTerrain>();
+            Instance = world;
+            world.Build();
+            return world;
         }
 
         public static Vector3 CellCenter(int x, int y, int width, int height)
         {
-            return new Vector3((x + width * 0.5f) * Cell, 0.05f, (y + height * 0.5f) * Cell);
+            return new Vector3((x + width * 0.5f) * Cell, 0f, (y + height * 0.5f) * Cell);
         }
 
-        private static Mesh BuildMesh()
+        public float HeightAt(Vector3 world)
         {
-            const int n = 80;
-            const float size = 96f;
-            var vertices = new Vector3[(n + 1) * (n + 1)];
-            var colors = new Color[vertices.Length];
-            var uv = new Vector2[vertices.Length];
-            int v = 0;
-            for (int z = 0; z <= n; z++)
-            {
-                for (int x = 0; x <= n; x++)
-                {
-                    float wx = (x / (float)n - 0.5f) * size + 24f;
-                    float wz = (z / (float)n - 0.5f) * size + 24f;
-                    float dx = (wx - 24f) / 28f;
-                    float dz = (wz - 24f) / 28f;
-                    float bowl = dx * dx + dz * dz;
-                    float height = bowl < 1.1f ? 0f : (bowl - 1.1f) * 3.2f + Noise(x, z) * 1.4f;
-                    vertices[v] = new Vector3(wx, height, wz);
-                    colors[v] = height < 0.2f ? new Color(0.36f, 0.46f, 0.26f) : new Color(0.42f, 0.38f, 0.30f);
-                    uv[v] = new Vector2(x / (float)n, z / (float)n);
-                    v++;
-                }
-            }
-            var triangles = new int[n * n * 6];
-            int t = 0;
-            for (int z = 0; z < n; z++)
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    int i = z * (n + 1) + x;
-                    triangles[t++] = i;
-                    triangles[t++] = i + n + 1;
-                    triangles[t++] = i + 1;
-                    triangles[t++] = i + 1;
-                    triangles[t++] = i + n + 1;
-                    triangles[t++] = i + n + 2;
-                }
-            }
-            var mesh = new Mesh();
-            mesh.name = "TEMPORARY City Heightfield";
-            mesh.vertices = vertices;
-            mesh.colors = colors;
-            mesh.uv = uv;
-            mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
+            return _terrain != null ? _terrain.SampleHeight(world) + _terrain.transform.position.y : 0f;
         }
 
-        private static float Noise(int x, int z)
+        private void Build()
         {
-            int n = x * 374761393 + z * 668265263;
-            n = (n ^ (n >> 13)) * 1274126177;
-            return ((n & 1023) / 1023f) - 0.5f;
+            int res = 257;
+            _alphaRes = 512;
+            _data = new TerrainData();
+            _data.heightmapResolution = res;
+            _data.alphamapResolution = _alphaRes;
+            _data.baseMapResolution = 512;
+            _data.SetDetailResolution(32, 8);
+            _data.size = new Vector3(Size, HeightRange, Size);
+            _data.terrainLayers = new[]
+            {
+                Resources.Load<TerrainLayer>("Art/Terrain/Grass"),
+                Resources.Load<TerrainLayer>("Art/Terrain/Dirt"),
+                Resources.Load<TerrainLayer>("Art/Terrain/Cobble")
+            };
+            var heights = new float[res, res];
+            float baseH = BaseDepth / HeightRange;
+            var origin = new Vector3(Center.x - Size * 0.5f, -BaseDepth, Center.z - Size * 0.5f);
+            for (int zi = 0; zi < res; zi++)
+            {
+                for (int xi = 0; xi < res; xi++)
+                {
+                    float wx = origin.x + xi / (float)(res - 1) * Size;
+                    float wz = origin.z + zi / (float)(res - 1) * Size;
+                    heights[zi, xi] = Mathf.Clamp01(baseH + Elevation(wx, wz) / HeightRange);
+                }
+            }
+            _data.SetHeights(0, 0, heights);
+
+            var go = UnityEngine.Terrain.CreateTerrainGameObject(_data);
+            go.name = "Terrain";
+            go.transform.SetParent(transform, false);
+            go.transform.position = origin;
+            int layer = LayerMask.NameToLayer("Terrain");
+            if (layer >= 0) go.layer = layer;
+            _terrain = go.GetComponent<UnityEngine.Terrain>();
+            _terrain.materialTemplate = ArtLibrary.Material("TerrainLit");
+            _terrain.heightmapPixelError = 6f;
+            _terrain.basemapDistance = 400f;
+            _terrain.drawInstanced = true;
+            _terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            PaintBase(origin);
+            Water(origin);
+            Scenery();
+        }
+
+        /// <summary>Height in metres above the city plateau.</summary>
+        public static float Elevation(float x, float z)
+        {
+            float dx = x - Center.x;
+            float dz = z - Center.z;
+            // Square-ish plateau for the grid, then hills.
+            float edge = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
+            float radial = Mathf.Sqrt(dx * dx + dz * dz);
+            float plateau = Mathf.Max(edge - 30f, radial - 40f);
+            float h = 0f;
+            if (plateau > 0f)
+            {
+                float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(plateau / 50f));
+                float noise = Mathf.PerlinNoise(x * 0.018f + 3.1f, z * 0.018f + 7.7f) * 9f + Mathf.PerlinNoise(x * 0.06f, z * 0.06f) * 2.2f;
+                h = rise * noise + Mathf.Max(0f, plateau - 70f) * 0.35f;
+            }
+            float river = RiverDistance(x, z);
+            if (river < 9f)
+            {
+                float t = 1f - Mathf.Clamp01(river / 9f);
+                h = Mathf.Lerp(h, -2.6f, Mathf.SmoothStep(0f, 1f, t));
+            }
+            return h;
+        }
+
+        /// <summary>The river runs south of the walls from west to east, curving around the city.</summary>
+        public static float RiverDistance(float x, float z)
+        {
+            float riverZ = Center.z - 44f + Mathf.Sin((x - Center.x) * 0.028f) * 7f + Mathf.Max(0f, Mathf.Abs(x - Center.x) - 60f) * 0.45f;
+            return Mathf.Abs(z - riverZ);
+        }
+
+        private void PaintBase(Vector3 origin)
+        {
+            _baseAlpha = new float[_alphaRes, _alphaRes, 3];
+            for (int zi = 0; zi < _alphaRes; zi++)
+            {
+                for (int xi = 0; xi < _alphaRes; xi++)
+                {
+                    float wx = origin.x + (xi + 0.5f) / _alphaRes * Size;
+                    float wz = origin.z + (zi + 0.5f) / _alphaRes * Size;
+                    float dirt = 0f;
+                    float river = RiverDistance(wx, wz);
+                    if (river < 11f) dirt = Mathf.Clamp01((11f - river) / 4f);
+                    // A road from the castle gate to the river ford and on to the region.
+                    float roadX = Center.x - 3f + Mathf.Sin(wz * 0.05f) * 3f;
+                    if (wz < Center.z - 4f && Mathf.Abs(wx - roadX) < 2.2f) dirt = Mathf.Max(dirt, 1f - Mathf.Abs(wx - roadX) / 2.2f);
+                    float patch = Mathf.PerlinNoise(wx * 0.07f, wz * 0.07f);
+                    dirt = Mathf.Max(dirt, Mathf.Clamp01((patch - 0.72f) * 2.5f) * 0.6f);
+                    float h = Elevation(wx, wz);
+                    if (h > 6f) dirt = Mathf.Max(dirt, Mathf.Clamp01((h - 6f) / 5f) * 0.7f);
+                    _baseAlpha[zi, xi, 0] = 1f - dirt;
+                    _baseAlpha[zi, xi, 1] = dirt;
+                    _baseAlpha[zi, xi, 2] = 0f;
+                }
+            }
+            _data.SetAlphamaps(0, 0, _baseAlpha);
+        }
+
+        /// <summary>Paints packed earth under every hall and a cobbled square around the keep.</summary>
+        public void PaintCity(IList<RectInt> footprints, RectInt castle)
+        {
+            if (_data == null) return;
+            var alpha = (float[,,])_baseAlpha.Clone();
+            var origin = _terrain.transform.position;
+            foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.9f, 0.6f);
+            Stamp(alpha, origin, new RectInt(castle.x - 1, castle.y - 1, castle.width + 2, castle.height + 2), 2, 1f, 0.8f);
+            // Lanes between halls: a cross of packed earth through the castle square.
+            Stamp(alpha, origin, new RectInt(castle.x + castle.width / 2, 0, 1, castle.y), 1, 0.75f, 0.5f);
+            Stamp(alpha, origin, new RectInt(0, castle.y + castle.height / 2, CityGrid.Size, 1), 1, 0.6f, 0.5f);
+            _data.SetAlphamaps(0, 0, alpha);
+        }
+
+        private void Stamp(float[,,] alpha, Vector3 origin, RectInt cells, int layer, float strength, float feather)
+        {
+            float x0 = cells.x * Cell - feather, x1 = (cells.x + cells.width) * Cell + feather;
+            float z0 = cells.y * Cell - feather, z1 = (cells.y + cells.height) * Cell + feather;
+            int i0 = Mathf.Clamp(Mathf.FloorToInt((x0 - origin.x) / Size * _alphaRes), 0, _alphaRes - 1);
+            int i1 = Mathf.Clamp(Mathf.CeilToInt((x1 - origin.x) / Size * _alphaRes), 0, _alphaRes - 1);
+            int j0 = Mathf.Clamp(Mathf.FloorToInt((z0 - origin.z) / Size * _alphaRes), 0, _alphaRes - 1);
+            int j1 = Mathf.Clamp(Mathf.CeilToInt((z1 - origin.z) / Size * _alphaRes), 0, _alphaRes - 1);
+            for (int j = j0; j <= j1; j++)
+            {
+                for (int i = i0; i <= i1; i++)
+                {
+                    float wx = origin.x + (i + 0.5f) / _alphaRes * Size;
+                    float wz = origin.z + (j + 0.5f) / _alphaRes * Size;
+                    float dx = Mathf.Max(0f, Mathf.Max(x0 + feather - wx, wx - (x1 - feather)));
+                    float dz = Mathf.Max(0f, Mathf.Max(z0 + feather - wz, wz - (z1 - feather)));
+                    float w = strength * (1f - Mathf.Clamp01(Mathf.Sqrt(dx * dx + dz * dz) / Mathf.Max(0.01f, feather)));
+                    if (w <= 0f) continue;
+                    for (int l = 0; l < 3; l++) alpha[j, i, l] *= 1f - w;
+                    alpha[j, i, layer] += w;
+                }
+            }
+        }
+
+        private void Water(Vector3 origin)
+        {
+            var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            water.name = "River";
+            Destroy(water.GetComponent<Collider>());
+            water.transform.SetParent(transform, false);
+            water.transform.position = new Vector3(Center.x, -1.55f, Center.z - 44f);
+            water.transform.localScale = new Vector3(Size / 10f, 1f, 3.6f);
+            var r = water.GetComponent<Renderer>();
+            r.sharedMaterial = ArtLibrary.Material("Water");
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            water.AddComponent<WaterRipple>();
+        }
+
+        private void Scenery()
+        {
+            var root = new GameObject("Scenery").transform;
+            root.SetParent(transform, false);
+            var rng = new System.Random(1187);
+            string[] groves = { "trees_A_medium", "trees_A_large", "trees_B_medium", "trees_B_large", "trees_A_small", "trees_B_small" };
+            string[] singles = { "tree_single_A", "tree_single_B" };
+            string[] rocks = { "rock_single_A", "rock_single_B", "rock_single_C", "rock_single_D", "rock_single_E" };
+            int placed = 0;
+            for (int attempt = 0; attempt < 2600 && placed < 260; attempt++)
+            {
+                float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.92f;
+                float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.92f;
+                float dx = Mathf.Abs(x - Center.x), dz = Mathf.Abs(z - Center.z);
+                if (dx < 33f && dz < 33f) continue;
+                if (RiverDistance(x, z) < 10f) continue;
+                float roadX = Center.x - 3f + Mathf.Sin(z * 0.05f) * 3f;
+                if (z < Center.z && Mathf.Abs(x - roadX) < 5f) continue;
+                float density = Mathf.PerlinNoise(x * 0.03f + 11f, z * 0.03f + 5f);
+                if (density < 0.42f) continue;
+                float y = Elevation(x, z);
+                bool grove = rng.NextDouble() < 0.6;
+                string name = grove ? groves[rng.Next(groves.Length)] : singles[rng.Next(singles.Length)];
+                float s = (grove ? 3.3f : 3.6f) * (0.85f + (float)rng.NextDouble() * 0.4f);
+                ArtLibrary.Spawn("Nature/" + name, root, new Vector3(x, y - 0.05f, z), s, (float)rng.NextDouble() * 360f);
+                placed++;
+            }
+            // A few trees and rocks just inside the city edge so the plateau is not a bare board.
+            for (int i = 0; i < 26; i++)
+            {
+                float a = i / 26f * Mathf.PI * 2f + (float)rng.NextDouble() * 0.2f;
+                float rad = 31f + (float)rng.NextDouble() * 4f;
+                float x = Center.x + Mathf.Cos(a) * rad;
+                float z = Center.z + Mathf.Sin(a) * rad;
+                if (z < Center.z - 20f && Mathf.Abs(x - Center.x + 3f) < 6f) continue;
+                ArtLibrary.Spawn("Nature/" + singles[i % 2], root, new Vector3(x, Elevation(x, z), z), 3.2f, i * 37f);
+            }
+            for (int i = 0; i < 90; i++)
+            {
+                float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
+                float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
+                if (Mathf.Abs(x - Center.x) < 30f && Mathf.Abs(z - Center.z) < 30f) continue;
+                ArtLibrary.Spawn("Nature/" + rocks[rng.Next(rocks.Length)], root, new Vector3(x, Elevation(x, z) - 0.05f, z), 4f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
+            }
+            // Reeds and lilies along the river.
+            for (int i = 0; i < 40; i++)
+            {
+                float x = Center.x - 90f + i * 4.6f + (float)rng.NextDouble() * 2f;
+                float riverZ = Center.z - 44f + Mathf.Sin((x - Center.x) * 0.028f) * 7f + Mathf.Max(0f, Mathf.Abs(x - Center.x) - 60f) * 0.45f;
+                float side = rng.NextDouble() < 0.5 ? -1f : 1f;
+                float z = riverZ + side * (5.5f + (float)rng.NextDouble() * 1.5f);
+                ArtLibrary.Spawn("Nature/" + (i % 3 == 0 ? "waterplant_B" : "waterplant_C"), root, new Vector3(x, Elevation(x, z) + 0.02f, z), 6f, i * 53f);
+                if (i % 4 == 0) ArtLibrary.Spawn("Nature/waterlily_B", root, new Vector3(x + 1.5f, -1.5f, riverZ + side * 2.8f), 7f, i * 11f);
+            }
+            // Mountains frame the valley.
+            string[] mountains = { "mountain_A_grass_trees", "mountain_B_grass_trees", "mountain_C_grass_trees", "mountain_B_grass", "mountain_C" };
+            for (int i = 0; i < 22; i++)
+            {
+                float a = i / 22f * Mathf.PI * 2f;
+                float rad = 118f + (float)rng.NextDouble() * 12f;
+                float x = Center.x + Mathf.Cos(a) * rad;
+                float z = Center.z + Mathf.Sin(a) * rad;
+                float s = 16f + (float)rng.NextDouble() * 10f;
+                ArtLibrary.Spawn("Nature/" + mountains[i % mountains.Length], root, new Vector3(x, Elevation(x, z) - 2f, z), s, (float)rng.NextDouble() * 360f);
+            }
+            // A ford bridge where the road meets the river.
+            float bx = Center.x - 3f + Mathf.Sin((Center.z - 44f) * 0.05f) * 3f;
+            ArtLibrary.Spawn("Neutral/building_bridge_A", root, new Vector3(bx, -0.15f, Center.z - 44f + Mathf.Sin((bx - Center.x) * 0.028f) * 7f), 5.2f, 0f);
+
+
+            _clouds = new GameObject("Clouds").transform;
+            _clouds.SetParent(transform, false);
+            for (int i = 0; i < 9; i++)
+            {
+                float x = Center.x + (float)(rng.NextDouble() - 0.5) * 220f;
+                float z = Center.z + (float)(rng.NextDouble() - 0.5) * 220f;
+                var c = ArtLibrary.Spawn("Nature/" + (i % 2 == 0 ? "cloud_big" : "cloud_small"), _clouds, new Vector3(x, 46f + (float)rng.NextDouble() * 10f, z), 7f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
+                foreach (var rr in c.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private void Update()
+        {
+            if (_clouds == null) return;
+            for (int i = 0; i < _clouds.childCount; i++)
+            {
+                var c = _clouds.GetChild(i);
+                var p = c.localPosition;
+                p.x += Time.deltaTime * (0.6f + i * 0.05f);
+                if (p.x > Center.x + 130f) p.x = Center.x - 130f;
+                c.localPosition = p;
+            }
         }
     }
 
+    /// <summary>Slowly scrolls the water's smoothness and tint so the river reads as moving water.</summary>
+    public sealed class WaterRipple : MonoBehaviour
+    {
+        private Material _m;
+        private Color _base;
+
+        private void Start()
+        {
+            var r = GetComponent<Renderer>();
+            _m = r.material;
+            _base = _m.GetColor("_BaseColor");
+        }
+
+        private void Update()
+        {
+            if (_m == null) return;
+            float t = Mathf.Sin(Time.time * 0.8f) * 0.5f + 0.5f;
+            _m.SetFloat("_Smoothness", Mathf.Lerp(0.86f, 0.95f, t));
+            _m.SetColor("_BaseColor", Color.Lerp(_base, _base * 1.08f, t));
+        }
+    }
+
+    /// <summary>
+    /// Invisible click surface over the 24x24 building grid. The grid lines only show while the player
+    /// is choosing a plot, together with a gold footprint marker.
+    /// </summary>
     public sealed class PlacementGrid : MonoBehaviour
     {
+        public static PlacementGrid Instance { get; private set; }
+        private MeshRenderer _lines;
+        private Transform _marker;
+        private Renderer _markerRenderer;
+
         public static PlacementGrid Create()
         {
             var root = new GameObject("Placement Grid");
             var grid = root.AddComponent<PlacementGrid>();
-            var mesh = new Mesh { name = "TEMPORARY Placement Grid" };
+            Instance = grid;
+            var mesh = new Mesh { name = "Placement Grid" };
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
-            float y = 0.08f;
-            float thin = 0.025f;
+            float y = 0.06f;
+            float thin = 0.035f;
             for (int i = 0; i <= CityGrid.Size; i++)
             {
                 AddLine(vertices, triangles, new Vector3(0f, y, i * CityTerrain.Cell), new Vector3(CityGrid.Size * CityTerrain.Cell, y, i * CityTerrain.Cell), thin);
@@ -133,12 +365,40 @@ namespace CastleWars.Client
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
-            root.AddComponent<MeshRenderer>().sharedMaterial = CityMaterials.Make(new Color(0.72f, 0.58f, 0.28f, 0.55f));
+            grid._lines = root.AddComponent<MeshRenderer>();
+            grid._lines.sharedMaterial = ArtLibrary.Material("PlotGold");
+            grid._lines.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            grid._lines.enabled = false;
             var collider = root.AddComponent<BoxCollider>();
             collider.center = new Vector3(CityGrid.Size * CityTerrain.Cell * 0.5f, 0f, CityGrid.Size * CityTerrain.Cell * 0.5f);
             collider.size = new Vector3(CityGrid.Size * CityTerrain.Cell, 0.2f, CityGrid.Size * CityTerrain.Cell);
-            root.AddComponent<TemporaryVisual>().ReplacementNote = "The placement grid is a debug overlay. Hide it or replace it with a decal when the city art exists.";
+
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            marker.name = "Plot marker";
+            Destroy(marker.GetComponent<Collider>());
+            marker.transform.SetParent(root.transform, false);
+            marker.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            grid._marker = marker.transform;
+            grid._markerRenderer = marker.GetComponent<Renderer>();
+            grid._markerRenderer.sharedMaterial = ArtLibrary.Material("PlotGold");
+            grid._markerRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            marker.SetActive(false);
             return grid;
+        }
+
+        public void ShowPlot(int x, int y, int w, int h, bool ok)
+        {
+            _lines.enabled = true;
+            _marker.gameObject.SetActive(true);
+            _marker.localPosition = new Vector3((x + w * 0.5f) * CityTerrain.Cell, 0.08f, (y + h * 0.5f) * CityTerrain.Cell);
+            _marker.localScale = new Vector3(w * CityTerrain.Cell * 0.96f, h * CityTerrain.Cell * 0.96f, 1f);
+            _markerRenderer.sharedMaterial = ArtLibrary.Material(ok ? "PlotGold" : "PlotRed");
+        }
+
+        public void Hide()
+        {
+            if (_lines != null) _lines.enabled = false;
+            if (_marker != null) _marker.gameObject.SetActive(false);
         }
 
         public bool TryCell(Vector3 world, out int x, out int y)

@@ -5,19 +5,27 @@ using CastleWars.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace CastleWars.Client
 {
     /// <summary>
-    /// Builds the city scene in code and refuses to invent a castle the server did not send.
+    /// Builds the scene in code: terrain, lights, post-processing, camera, HUD, city and field.
+    /// The city drawn is always the one the realm (online server or the on-device offline realm) returned.
     /// </summary>
     public sealed class GameBootstrap : MonoBehaviour
     {
-        private CityApi _api;
-        private CityHud _hud;
-        private StrategyCamera _camera;
-        private CitizenPool _citizens;
-        private DayNightCycle _day;
+        public static GameBootstrap Instance { get; private set; }
+        public CityApi Api { get; private set; }
+        public CityHud Hud { get; private set; }
+        public StrategyCamera Cam { get; private set; }
+        public DayNightCycle Day { get; private set; }
+        public FieldPresenter Field { get; private set; }
+        public CitizenPool Citizens { get; private set; }
+        public CityPayloadDto City => _city;
+        public bool Busy => _refreshing || _pending > 0;
+
         private Transform _buildings;
         private CityPayloadDto _city;
         private DateTime _serverNow;
@@ -25,10 +33,19 @@ namespace CastleWars.Client
         private string _selectedId;
         private int _cellX = -1;
         private int _cellY = -1;
+        private string _pickedKind;
         private GameObject _ghost;
         private bool _fastDay;
         private bool _refreshing;
+        private int _pending;
+        private float _nextPoll;
         private string _deviceId;
+        private string _layoutSignature = "";
+
+        private void Awake()
+        {
+            Instance = this;
+        }
 
         private void Start()
         {
@@ -38,6 +55,7 @@ namespace CastleWars.Client
                 _deviceId = "device-" + Guid.NewGuid().ToString("N");
                 PlayerPrefs.SetString("castlewars.device", _deviceId);
             }
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
             var events = new GameObject("EventSystem");
             events.AddComponent<EventSystem>();
@@ -47,59 +65,117 @@ namespace CastleWars.Client
             PlacementGrid.Create();
             _buildings = new GameObject("Buildings").transform;
 
-            var lightGo = new GameObject("Sun");
-            var sun = lightGo.AddComponent<Light>();
+            CreateLights();
+            CreateVolume();
+            CreateCamera();
+
+            Citizens = CitizenPool.Create();
+            Api = gameObject.AddComponent<CityApi>();
+            Api.BaseUrl = LoadServerUrl();
+            Hud = CityHud.Create();
+            Hud.ServerField.text = Api.BaseUrl;
+            Hud.OnPlay += PlayOffline;
+            Hud.OnGuest += Guest;
+            Hud.OnLogin += Login;
+            Hud.OnRegister += Register;
+            Hud.OnCollect += Collect;
+            Hud.OnField += OpenField;
+            Hud.OnUpgrade += UpgradeSelected;
+            Hud.OnBuild += BuildSelected;
+            Hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
+            Hud.OnToggleDay += ToggleDay;
+            Hud.OnCloseDetail += Deselect;
+
+            Field = gameObject.AddComponent<FieldPresenter>();
+            Field.Bind(Api, Cam, Hud);
+            Field.Closed += () =>
+            {
+                Cam.FocusOn(CastleFocus(), ZoomBands.CityDefault);
+                Refresh();
+            };
+
+            GraphicsPresetApplier.Apply(PlayerPrefs.HasKey("castlewars.preset") ? (GraphicsPreset)PlayerPrefs.GetInt("castlewars.preset") : GraphicsPresetApplier.DefaultForDevice());
+            Hud.ShowLogin();
+        }
+
+        // ---------------- scene ----------------
+
+        private void CreateLights()
+        {
+            var sunGo = new GameObject("Sun");
+            var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.shadows = LightShadows.Soft;
-            _day = lightGo.AddComponent<DayNightCycle>();
-            _day.Sun = sun;
-
-            var cameraGo = Camera.main != null ? Camera.main.gameObject : new GameObject("Main Camera");
-            if (cameraGo.GetComponent<Camera>() == null) cameraGo.AddComponent<Camera>();
-            cameraGo.tag = "MainCamera";
-            var camera = cameraGo.GetComponent<Camera>();
-            camera.nearClipPlane = 0.3f;
-            camera.farClipPlane = 800f;
-            _camera = cameraGo.GetComponent<StrategyCamera>();
-            if (_camera == null) _camera = cameraGo.AddComponent<StrategyCamera>();
-            var terrainLayer = LayerMask.NameToLayer("Terrain");
-            _camera.CollisionMask = terrainLayer >= 0 ? 1 << terrainLayer : 0;
-            _camera.Clicked += OnClick;
-            _camera.BandChanged += band => { if (_hud != null) _hud.Band.text = BandName(band); };
-            _camera.Focus = new Vector3(CityGrid.CastleX * CityTerrain.Cell, 0f, CityGrid.CastleY * CityTerrain.Cell);
-
-            _citizens = CitizenPool.Create();
-            _api = gameObject.AddComponent<CityApi>();
-            _api.BaseUrl = LoadServerUrl();
-            _hud = CityHud.Create();
-            _hud.ServerField.text = _api.BaseUrl;
-            _hud.OnGuest += Guest;
-            _hud.OnLogin += Login;
-            _hud.OnRegister += Register;
-            _hud.OnCollect += Collect;
-            _hud.OnField += () =>
-            {
-                var field = GetComponent<FieldPresenter>();
-                if (field != null)
-                {
-                    _camera.FocusOn(FieldPresenter.Origin + new Vector3(6f, 0f, 8f));
-                    field.Open();
-                }
-            };
-            var presenter = gameObject.AddComponent<FieldPresenter>();
-            presenter.Bind(_api, _camera);
-            _hud.OnUpgrade += UpgradeSelected;
-            _hud.OnBuild += BuildSelected;
-            _hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
-            _hud.OnToggleDay += ToggleDay;
-            if (PlayerPrefs.HasKey("castlewars.preset")) GraphicsPresetApplier.Apply((GraphicsPreset)PlayerPrefs.GetInt("castlewars.preset"));
-            else GraphicsPresetApplier.Apply(GraphicsPreset.High);
-            _hud.ShowStatus("Sign in to raise the castle. Nothing on this hill is yours until the server says so.");
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
+            var moonGo = new GameObject("Moon");
+            var moon = moonGo.AddComponent<Light>();
+            moon.type = LightType.Directional;
+            moon.shadows = LightShadows.None;
+            moon.intensity = 0f;
+            moon.color = new Color(0.55f, 0.65f, 1f);
+            moonGo.transform.rotation = Quaternion.Euler(60f, 120f, 0f);
+            Day = sunGo.AddComponent<DayNightCycle>();
+            Day.Sun = sun;
+            Day.Moon = moon;
+            RenderSettings.sun = sun;
         }
+
+        private static void CreateVolume()
+        {
+            var profile = Resources.Load<VolumeProfile>("CastleWarsVolume");
+            if (profile == null) return;
+            var go = new GameObject("Post Volume");
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.sharedProfile = profile;
+        }
+
+        private void CreateCamera()
+        {
+            var cameraGo = Camera.main != null ? Camera.main.gameObject : new GameObject("Main Camera");
+            var camera = cameraGo.GetComponent<Camera>();
+            if (camera == null) camera = cameraGo.AddComponent<Camera>();
+            cameraGo.tag = "MainCamera";
+            camera.nearClipPlane = 0.5f;
+            camera.farClipPlane = 900f;
+            camera.fieldOfView = 38f;
+            camera.clearFlags = CameraClearFlags.Skybox;
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+            data.renderShadows = true;
+            if (cameraGo.GetComponent<AudioListener>() == null) cameraGo.AddComponent<AudioListener>();
+            Cam = cameraGo.GetComponent<StrategyCamera>();
+            if (Cam == null) Cam = cameraGo.AddComponent<StrategyCamera>();
+            Cam.CollisionMask = 0;
+            Cam.MinDistance = 9f;
+            Cam.MaxDistance = 300f;
+            Cam.PanMin = new Vector2(-60f, -110f);
+            Cam.PanMax = new Vector2(150f, 150f);
+            Cam.Clicked += OnClick;
+            Cam.BandChanged += band => { if (Hud != null) Hud.Band.text = BandName(band); };
+            Cam.Focus = CityTerrain.Center;
+            Cam.Distance = ZoomBands.CityDefault;
+        }
+
+        private static Vector3 CastleFocus()
+        {
+            return CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
+        }
+
+        // ---------------- loop ----------------
 
         private void Update()
         {
-            if (_city == null || _hud == null || string.IsNullOrEmpty(_selectedId)) return;
+            if (_city == null || Hud == null) return;
+            if (Time.unscaledTime > _nextPoll && !Field.IsOpen)
+            {
+                _nextPoll = Time.unscaledTime + (Api.IsOffline ? 5f : 20f);
+                Refresh();
+            }
+            if (string.IsNullOrEmpty(_selectedId)) return;
             var building = FindBuilding(_selectedId);
             if (building == null || !building.busy || string.IsNullOrEmpty(building.finishesAt)) return;
             if (DateTime.TryParse(building.finishesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var finish))
@@ -108,49 +184,68 @@ namespace CastleWars.Client
                 var left = finish.ToUniversalTime() - now;
                 if (left.TotalSeconds < 0)
                 {
-                    _hud.Detail.text = building.name + " should be finished. Asking the server.";
-                    if (!_refreshing) Refresh();
+                    Hud.Detail.text = "The masons are setting the last stones.";
+                    Refresh();
                     return;
                 }
-                _hud.Detail.text = building.name + " level " + building.level + " — masons finish in " + Format(left) + ".\n" + building.blockMessage;
+                Hud.Detail.text = "Masons at work — level " + building.nextLevel + " in <color=#EEC261>" + FormatSpan(left) + "</color>.";
             }
+        }
+
+        // ---------------- sign-in ----------------
+
+        /// <summary>Starts (or resumes) the single-player kingdom saved on this device.</summary>
+        public void PlayOffline()
+        {
+            Api.Offline = new OfflineRealm();
+            Hud.ShowStatus("Opening your kingdom...");
+            Api.Guest(_deviceId, Hud.NameField != null ? Hud.NameField.text : "", SignedIn, Fail);
         }
 
         private void Guest()
         {
             ApplyServerField();
-            _hud.ShowStatus("Asking the server for a guest castle...");
-            _api.Guest(_deviceId, _hud.NameField.text, SignedIn, Fail);
+            Api.Offline = null;
+            Hud.ShowStatus("Asking the server for a guest castle...");
+            Api.Guest(_deviceId, Hud.NameField.text, SignedIn, Fail);
         }
 
         private void Login()
         {
             ApplyServerField();
-            _hud.ShowStatus("Signing in...");
-            _api.Login(_hud.EmailField.text, _hud.PasswordField.text, SignedIn, Fail);
+            Api.Offline = null;
+            Hud.ShowStatus("Signing in...");
+            Api.Login(Hud.EmailField.text, Hud.PasswordField.text, SignedIn, Fail);
         }
 
         private void Register()
         {
             ApplyServerField();
-            _hud.ShowStatus("Registering...");
-            _api.Register(_hud.EmailField.text, _hud.PasswordField.text, _hud.NameField.text, SignedIn, Fail);
+            Api.Offline = null;
+            Hud.ShowStatus("Registering...");
+            Api.Register(Hud.EmailField.text, Hud.PasswordField.text, Hud.NameField.text, SignedIn, Fail);
         }
 
         private void SignedIn(AuthDto auth)
         {
-            _api.AccessToken = auth.accessToken;
-            PlayerPrefs.SetString("castlewars.access", auth.accessToken);
-            PlayerPrefs.SetString("castlewars.refresh", auth.refreshToken);
-            _hud.ShowStatus("Signed in as " + auth.displayName + ". Loading the city...");
+            Api.AccessToken = auth.accessToken;
+            if (!Api.IsOffline)
+            {
+                PlayerPrefs.SetString("castlewars.access", auth.accessToken);
+                PlayerPrefs.SetString("castlewars.refresh", auth.refreshToken);
+            }
+            Hud.ShowStatus("Welcome, " + auth.displayName + ".");
+            Cam.FocusOn(CastleFocus() + new Vector3(2f, 0f, 2f), ZoomBands.CityDefault);
             Refresh();
         }
 
-        private void Refresh()
+        // ---------------- city ----------------
+
+        public void Refresh()
         {
             if (_refreshing) return;
             _refreshing = true;
-            _api.GetCity(city =>
+            Api.GetCity(city =>
             {
                 _refreshing = false;
                 ApplyCity(city);
@@ -169,37 +264,61 @@ namespace CastleWars.Client
                 _serverNow = serverNow.ToUniversalTime();
                 _receivedAt = DateTime.UtcNow;
             }
-            _hud.ShowCity(ResourceLine(city));
-            _hud.Band.text = BandName(ZoomBands.FromDistance(_camera.Distance));
+            Hud.ShowCity(city);
+            Hud.Band.text = BandName(ZoomBands.FromDistance(Cam.Distance));
             Rebuild(city);
             if (!string.IsNullOrEmpty(_selectedId)) ShowBuilding(FindBuilding(_selectedId));
-            else if (_cellX >= 0) ShowCell(_cellX, _cellY);
         }
 
         private void Rebuild(CityPayloadDto city)
         {
-            for (int i = _buildings.childCount - 1; i >= 0; i--) Destroy(_buildings.GetChild(i).gameObject);
+            var signature = Signature(city);
+            if (signature == _layoutSignature) return;
+            _layoutSignature = signature;
+            for (int i = _buildings.childCount - 1; i >= 0; i--)
+            {
+                var child = _buildings.GetChild(i).gameObject;
+                if (child == _ghost) continue;
+                Destroy(child);
+            }
             var doors = new List<Vector3>();
+            var footprints = new List<RectInt>();
+            var castle = new RectInt(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
             if (city.buildings != null)
             {
-                for (int i = 0; i < city.buildings.Length; i++)
+                foreach (var b in city.buildings)
                 {
-                    var building = city.buildings[i];
-                    BuildingVisuals.Create(_buildings, building.id, building.kind, building.level, building.x, building.y, building.width, building.height, building.bespokeMesh);
-                    doors.Add(CityTerrain.CellCenter(building.x, building.y, building.width, building.height));
+                    BuildingVisuals.Create(_buildings, b.id, b.kind, b.level, b.x, b.y, b.width, b.height, b.bespokeMesh, b.busy);
+                    var rect = new RectInt(b.x, b.y, b.width, b.height);
+                    footprints.Add(rect);
+                    if (b.kind == "RoyalCastle") castle = rect;
+                    doors.Add(CityTerrain.CellCenter(b.x, b.y, b.width, b.height));
                 }
             }
-            _citizens.Retarget(doors);
+            if (CityTerrain.Instance != null) CityTerrain.Instance.PaintCity(footprints, castle);
+            Citizens.Retarget(doors);
+            var gate = CityTerrain.CellCenter(castle.x, castle.y, castle.width, castle.height);
+            var facing = Quaternion.Euler(0f, BuildingVisuals.FacingYaw, 0f) * Vector3.forward;
+            Citizens.PlaceGuards(gate + facing * (castle.width * CityTerrain.Cell * 0.5f + 2.2f), BuildingVisuals.FacingYaw);
+        }
+
+        private static string Signature(CityPayloadDto city)
+        {
+            if (city.buildings == null) return "";
+            var sb = new System.Text.StringBuilder();
+            foreach (var b in city.buildings) sb.Append(b.id).Append(':').Append(b.level).Append(b.busy ? "b" : "").Append(';');
+            return sb.ToString();
         }
 
         private void OnClick(BuildingView view, int x, int y)
         {
-            ClearGhost();
+            if (Field.IsOpen) return;
             if (view != null)
             {
+                ClearGhost();
                 _selectedId = view.InstanceId;
                 _cellX = -1;
-                _camera.FocusOn(view.transform.position);
+                Cam.FocusOn(view.transform.position, Mathf.Min(Cam.Distance, ZoomBands.DefaultDistance(ZoomBand.CloseUp) + 6f));
                 ShowBuilding(FindBuilding(view.InstanceId));
             }
             else
@@ -211,100 +330,179 @@ namespace CastleWars.Client
             }
         }
 
-        private void ShowBuilding(BuildingDto building)
+        public void Select(string kind)
         {
-            _hud.SetBuildChoices(null, null);
-            if (building == null)
+            if (_city == null || _city.buildings == null) return;
+            foreach (var b in _city.buildings)
             {
-                _hud.Detail.text = "That hall is gone. Refreshing.";
+                if (b.kind != kind) continue;
+                _selectedId = b.id;
+                ShowBuilding(b);
                 return;
             }
-            _hud.UpgradeLabel.text = building.level <= 0 ? "Building" : "Upgrade";
-            _hud.UpgradeButton.interactable = building.canUpgrade;
-            _hud.Detail.text = building.name + "  level " + building.level + "  stage " + building.stage
-                + (building.bespokeMesh ? "" : "\nTEMPORARY mesh — this hall has no bespoke model yet.")
-                + "\nNext level " + building.nextLevel + " takes " + building.nextSeconds + "s. " + CostLine(building.costs)
-                + (string.IsNullOrEmpty(building.blockMessage) ? "" : "\n" + building.blockMessage);
+        }
+
+        private void ShowBuilding(BuildingDto building)
+        {
+            Hud.SetBuildChoices(null, null, null);
+            if (building == null)
+            {
+                Deselect();
+                return;
+            }
+            string body;
+            if (building.busy) body = "Masons at work on level " + building.nextLevel + ".";
+            else if (building.level >= BuildingCatalog.MaxLevel) body = "This hall stands at its full height.";
+            else body = "Next: level " + building.nextLevel + " · " + FormatSpan(TimeSpan.FromSeconds(building.nextSeconds)) + (string.IsNullOrEmpty(building.blockMessage) ? "" : "\n<color=#F26B59>" + building.blockMessage + "</color>");
+            string button = building.busy || building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
+            Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
+                building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.canUpgrade);
         }
 
         private void ShowCell(int x, int y)
         {
-            _hud.UpgradeButton.interactable = false;
-            _hud.Detail.text = "Empty plot " + x + ", " + y + ". Choose a hall. The picture is a temporary preview.";
+            Hud.HideHall();
             if (_city == null || _city.buildOptions == null) return;
-            _hud.SetBuildChoices(_city.buildOptions, kind =>
+            PlacementGrid.Instance.ShowPlot(x, y, 2, 2, true);
+            Hud.SetBuildChoices(_city.buildOptions, Preview, BuildSelected);
+        }
+
+        private void Preview(string kind)
+        {
+            ClearGhost();
+            var option = FindOption(kind);
+            if (option == null || _cellX < 0) return;
+            _pickedKind = kind;
+            bool ok = option.available && _cellX >= 0 && _cellY >= 0 && _cellX + option.width <= CityGrid.Size && _cellY + option.height <= CityGrid.Size && !Overlaps(_cellX, _cellY, option.width, option.height);
+            PlacementGrid.Instance.ShowPlot(_cellX, _cellY, option.width, option.height, ok);
+            _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, 1, _cellX, _cellY, option.width, option.height, option.bespokeMesh, false, true).gameObject;
+            _ghost.name = "Preview " + option.kind;
+            foreach (var c in _ghost.GetComponentsInChildren<Collider>()) c.enabled = false;
+        }
+
+        private bool Overlaps(int x, int y, int w, int h)
+        {
+            if (_city == null || _city.buildings == null) return false;
+            var r = new RectInt(x, y, w, h);
+            foreach (var b in _city.buildings) if (r.Overlaps(new RectInt(b.x, b.y, b.width, b.height))) return true;
+            return false;
+        }
+
+        public void PlaceAt(string kind, int x, int y, Action done = null)
+        {
+            _cellX = x;
+            _cellY = y;
+            BuildSelected(kind, done);
+        }
+
+        private void BuildSelected(string kind) => BuildSelected(kind, null);
+
+        private void BuildSelected(string kind, Action done)
+        {
+            if (_cellX < 0) return;
+            _pending++;
+            Api.Place(kind, _cellX, _cellY, "place-" + Guid.NewGuid().ToString("N"), city =>
             {
+                _pending--;
                 ClearGhost();
-                var option = FindOption(kind);
-                if (option == null) return;
-                _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, 1, x, y, option.width, option.height, option.bespokeMesh).gameObject;
-                _ghost.name = "PREVIEW " + option.kind;
+                Hud.SetBuildChoices(null, null, null);
+                PlacementGrid.Instance.Hide();
+                _cellX = -1;
+                Hud.ShowStatus("Masons are raising the " + (FindOption(kind) != null ? FindOption(kind).name : kind) + ".");
+                ApplyCity(city);
+                done?.Invoke();
+            }, message =>
+            {
+                _pending--;
+                Fail(message);
+                done?.Invoke();
             });
         }
 
-        private void BuildSelected(string kind)
+        public void UpgradeKind(string kind, Action done = null)
         {
-            if (_cellX < 0) return;
-            var key = "place-" + Guid.NewGuid().ToString("N");
-            _hud.Detail.text = "Asking the server to raise " + kind + "...";
-            _api.Place(kind, _cellX, _cellY, key, city =>
-            {
-                ClearGhost();
-                ApplyCity(city);
-            }, Fail);
+            Select(kind);
+            UpgradeSelected(done);
         }
 
-        private void UpgradeSelected()
+        private void UpgradeSelected() => UpgradeSelected(null);
+
+        private void UpgradeSelected(Action done)
         {
             if (string.IsNullOrEmpty(_selectedId)) return;
-            var key = "upgrade-" + Guid.NewGuid().ToString("N");
-            _api.Upgrade(_selectedId, key, ApplyCity, Fail);
+            _pending++;
+            Api.Upgrade(_selectedId, "upgrade-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                Hud.ShowStatus("The masons begin the next level.");
+                ApplyCity(city);
+                done?.Invoke();
+            }, message =>
+            {
+                _pending--;
+                Fail(message);
+                done?.Invoke();
+            });
         }
 
         private void Collect()
         {
-            _api.Collect("collect-" + Guid.NewGuid().ToString("N"), ApplyCity, Fail);
+            Api.Collect("collect-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                Hud.ShowStatus("Taxes and harvests counted.");
+                ApplyCity(city);
+            }, Fail);
+        }
+
+        private void OpenField()
+        {
+            Deselect();
+            Field.Open();
+        }
+
+        public void Deselect()
+        {
+            _selectedId = null;
+            _cellX = -1;
+            ClearGhost();
+            Hud.HideHall();
+            Hud.SetBuildChoices(null, null, null);
+            PlacementGrid.Instance.Hide();
         }
 
         private void Fail(string message)
         {
-            if (_city == null) _hud.ShowLogin();
-            _hud.ShowStatus(message);
-            _hud.Detail.text = message;
+            if (_city == null) Hud.ShowLogin();
+            Hud.ShowStatus(message, 5f);
         }
 
         private void ToggleDay()
         {
             _fastDay = !_fastDay;
-            _day.SetLength(_fastDay ? 40f : 480f);
+            Day.SetLength(_fastDay ? 40f : 480f);
+            Hud.ShowStatus(_fastDay ? "Days pass quickly." : "Days pass at their usual pace.");
         }
 
         private void ApplyServerField()
         {
-            if (_hud.ServerField != null && !string.IsNullOrEmpty(_hud.ServerField.text))
+            if (Hud.ServerField != null && !string.IsNullOrEmpty(Hud.ServerField.text))
             {
-                _api.BaseUrl = _hud.ServerField.text.Trim();
-                PlayerPrefs.SetString("castlewars.server", _api.BaseUrl);
+                Api.BaseUrl = Hud.ServerField.text.Trim();
+                PlayerPrefs.SetString("castlewars.server", Api.BaseUrl);
             }
         }
 
         private BuildingDto FindBuilding(string id)
         {
             if (_city == null || _city.buildings == null || string.IsNullOrEmpty(id)) return null;
-            for (int i = 0; i < _city.buildings.Length; i++)
-            {
-                if (_city.buildings[i].id == id) return _city.buildings[i];
-            }
+            foreach (var b in _city.buildings) if (b.id == id) return b;
             return null;
         }
 
         private BuildOptionDto FindOption(string kind)
         {
             if (_city == null || _city.buildOptions == null) return null;
-            for (int i = 0; i < _city.buildOptions.Length; i++)
-            {
-                if (_city.buildOptions[i].kind == kind) return _city.buildOptions[i];
-            }
+            foreach (var o in _city.buildOptions) if (o.kind == kind) return o;
             return null;
         }
 
@@ -312,53 +510,10 @@ namespace CastleWars.Client
         {
             if (_ghost != null) Destroy(_ghost);
             _ghost = null;
+            _pickedKind = null;
         }
 
-        private static string ResourceLine(CityPayloadDto city)
-        {
-            return city.displayName + "  ·  " + city.stateName
-                + "   Food " + Stock(city, "food")
-                + "   Wood " + Stock(city, "wood")
-                + "   Stone " + Stock(city, "stone")
-                + "   Iron " + Stock(city, "iron")
-                + "   Gold " + Stock(city, "gold")
-                + "   Tickets " + Amount(city, "tickets");
-        }
-
-        private static string Stock(CityPayloadDto city, string id)
-        {
-            return Mathf.FloorToInt(Amount(city, id)) + "/" + Mathf.FloorToInt(Cap(city, id));
-        }
-
-        private static float Amount(CityPayloadDto city, string id)
-        {
-            if (city.resources == null) return 0f;
-            for (int i = 0; i < city.resources.Length; i++)
-            {
-                if (city.resources[i].id == id) return city.resources[i].amount;
-            }
-            return 0f;
-        }
-
-        private static float Cap(CityPayloadDto city, string id)
-        {
-            if (city.storage == null) return 0f;
-            for (int i = 0; i < city.storage.Length; i++)
-            {
-                if (city.storage[i].id == id) return city.storage[i].cap;
-            }
-            return 0f;
-        }
-
-        private static string CostLine(CostDto[] costs)
-        {
-            if (costs == null || costs.Length == 0) return "";
-            var text = "Cost";
-            for (int i = 0; i < costs.Length; i++) text += " " + costs[i].amount + " " + costs[i].id;
-            return text;
-        }
-
-        private static string Format(TimeSpan span)
+        public static string FormatSpan(TimeSpan span)
         {
             if (span.TotalHours >= 1d) return (int)span.TotalHours + "h " + span.Minutes + "m";
             if (span.TotalMinutes >= 1d) return span.Minutes + "m " + span.Seconds + "s";
@@ -369,10 +524,10 @@ namespace CastleWars.Client
         {
             switch (band)
             {
-                case ZoomBand.CloseUp: return "Close-up";
-                case ZoomBand.City: return "City";
-                case ZoomBand.Region: return "Region altitude";
-                default: return "World altitude — the map of other castles is not in this build";
+                case ZoomBand.CloseUp: return "CLOSE-UP";
+                case ZoomBand.City: return "CITY";
+                case ZoomBand.Region: return "REGION";
+                default: return "WORLD";
             }
         }
 
@@ -380,18 +535,7 @@ namespace CastleWars.Client
         {
             var saved = PlayerPrefs.GetString("castlewars.server", "");
             if (!string.IsNullOrEmpty(saved)) return saved;
-            var path = System.IO.Path.Combine(Application.streamingAssetsPath, "server.json");
-            if (path.Contains("://")) return "http://127.0.0.1:5088";
-            if (!System.IO.File.Exists(path)) return "http://127.0.0.1:5088";
-            var json = System.IO.File.ReadAllText(path);
-            var marker = "\"baseUrl\"";
-            var index = json.IndexOf(marker, StringComparison.Ordinal);
-            if (index < 0) return "http://127.0.0.1:5088";
-            var start = json.IndexOf('"', index + marker.Length);
-            if (start < 0) return "http://127.0.0.1:5088";
-            var end = json.IndexOf('"', start + 1);
-            if (end < 0) return "http://127.0.0.1:5088";
-            return json.Substring(start + 1, end - start - 1);
+            return "http://127.0.0.1:5088";
         }
     }
 }

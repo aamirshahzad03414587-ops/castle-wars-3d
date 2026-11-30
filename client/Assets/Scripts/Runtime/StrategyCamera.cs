@@ -22,6 +22,9 @@ namespace CastleWars.Client
         public float MinPitch = 22f;
         public float MaxPitch = 78f;
         public LayerMask CollisionMask;
+        public Vector2 PanMin = new Vector2(-10f, -10f);
+        public Vector2 PanMax = new Vector2(70f, 70f);
+        public bool InputEnabled = true;
         public System.Action<ZoomBand> BandChanged;
 
         private float _distance;
@@ -57,6 +60,26 @@ namespace CastleWars.Client
             Distance = ZoomBands.DefaultDistance(ZoomBand.CloseUp);
         }
 
+        /// <summary>Jumps to the target view without smoothing. Used by scene changes and screenshot capture.</summary>
+        public void Snap()
+        {
+            _distance = Distance;
+            _yaw = Yaw;
+            _pitch = Pitch;
+            _focus = Focus;
+            _distanceVelocity = 0f;
+            _yawVelocity = 0f;
+            _pitchVelocity = 0f;
+            _focusVelocity = Vector3.zero;
+            Update();
+        }
+
+        public void FocusOn(Vector3 worldPoint, float distance)
+        {
+            Focus = worldPoint;
+            Distance = distance;
+        }
+
         public void SetBand(ZoomBand band)
         {
             Distance = ZoomBands.DefaultDistance(band);
@@ -64,7 +87,7 @@ namespace CastleWars.Client
 
         private void Update()
         {
-            if (!PointerOverUi())
+            if (InputEnabled && !PointerOverUi())
             {
                 ReadTouch();
                 ReadMouse();
@@ -204,8 +227,8 @@ namespace CastleWars.Client
             var scale = Distance * 0.0022f;
             Focus -= right * screenDelta.x * scale;
             Focus -= forward * screenDelta.y * scale;
-            Focus.x = Mathf.Clamp(Focus.x, -10f, 70f);
-            Focus.z = Mathf.Clamp(Focus.z, -10f, 70f);
+            Focus.x = Mathf.Clamp(Focus.x, PanMin.x, PanMax.x);
+            Focus.z = Mathf.Clamp(Focus.z, PanMin.y, PanMax.y);
         }
 
         private void Click(Vector2 screen)

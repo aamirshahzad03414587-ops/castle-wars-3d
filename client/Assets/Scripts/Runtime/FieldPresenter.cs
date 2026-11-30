@@ -1,408 +1,810 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
+using CastleWars.Simulation;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using CastleWars.Simulation;
+using Terrain = CastleWars.Simulation.Terrain;
 
 namespace CastleWars.Client
 {
     /// <summary>
-    /// Region markers, a representative squad, and a battle playback.
-    /// Positions and the winner come from the server. This view does not resolve combat.
+    /// The region around the city: a hex board built from KayKit tiles, the home keep, enemy camps with their
+    /// real garrison counts, a marching column that walks at the speed the realm reported, and a battle replay
+    /// that plays the realm's round-by-round report with real attack, hit and death animations.
+    /// The view never decides who wins: the winner, damage and losses come from BattleResolver's report.
     /// </summary>
     public sealed class FieldPresenter : MonoBehaviour
     {
-        public const float MapScale = 0.85f;
-        public static readonly Vector3 Origin = new Vector3(0f, 0f, -42f);
+        public static readonly Vector3 RegionOrigin = new Vector3(560f, 0f, 60f);
+        public const float TileScale = 3f;
+        public const float UnitsPerField = 2.4f;
+        public const float SoldierHeight = 1.55f;
+        private const int BoardRadius = 9;
+
+        public bool IsOpen { get; private set; }
+        public bool Playing => _playing;
+        public FieldDto Data => _field;
+        public event Action Closed;
 
         private CityApi _api;
         private StrategyCamera _camera;
-        private Text _log;
+        private CityHud _hud;
         private FieldDto _field;
-        private Canvas _canvas;
-        private Transform _map;
+        private Transform _board;
+        private Transform _sites;
         private Transform _squad;
         private Transform _battle;
+        private Transform _trail;
+        private readonly List<CharacterRig> _marchers = new List<CharacterRig>();
+        private RectTransform _panel;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _body;
+        private TextMeshProUGUI _log;
+        private RectTransform _actions;
         private DateTime _serverNow;
         private DateTime _receivedAt;
         private float _nextPoll;
         private bool _playing;
+        private string _watchedReport = "";
+        private string _sitesSignature = "";
+        private Vector2 _cityPanMin, _cityPanMax;
+        private float _cityPitch;
 
-        public void Bind(CityApi api, StrategyCamera camera)
+        public void Bind(CityApi api, StrategyCamera camera, CityHud hud)
         {
             _api = api;
             _camera = camera;
-            BuildMap();
+            _hud = hud;
+            BuildBoard();
             BuildPanel();
         }
 
+        // ---------------- open / close ----------------
+
         public void Open()
         {
-            if (_canvas != null) _canvas.gameObject.SetActive(true);
+            IsOpen = true;
+            _cityPanMin = _camera.PanMin;
+            _cityPanMax = _camera.PanMax;
+            _cityPitch = _camera.Pitch;
+            _camera.PanMin = new Vector2(RegionOrigin.x - 50f, RegionOrigin.z - 40f);
+            _camera.PanMax = new Vector2(RegionOrigin.x + 70f, RegionOrigin.z + 80f);
+            _camera.Pitch = 50f;
+            _camera.FocusOn(BoardCenter(), 92f);
+            _camera.Snap();
+            if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(false);
+            _panel.gameObject.SetActive(true);
             Refresh();
         }
 
-        public void Refresh()
+        public void Close()
+        {
+            if (_playing) return;
+            IsOpen = false;
+            _panel.gameObject.SetActive(false);
+            _camera.PanMin = _cityPanMin;
+            _camera.PanMax = _cityPanMax;
+            _camera.Pitch = _cityPitch;
+            if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
+            _camera.Snap();
+            Closed?.Invoke();
+        }
+
+        public void Refresh(Action done = null)
         {
             if (_api == null || string.IsNullOrEmpty(_api.AccessToken)) return;
-            _api.Field(Apply, message => { if (_log != null) _log.text = message; });
+            _api.Field(f => { Apply(f); done?.Invoke(); }, message => { Log(message); done?.Invoke(); });
         }
+
+        // ---------------- actions ----------------
+
+        public void Train(string unitId, int count, Action done = null)
+        {
+            _api.Train(unitId, count, 1, "train-" + Guid.NewGuid().ToString("N"), f =>
+            {
+                Apply(f);
+                Log("Drill sergeants take " + count + " recruits for " + UnitName(unitId) + ".");
+                done?.Invoke();
+            }, m => { Log(m); done?.Invoke(); });
+        }
+
+        public void Appoint(Action done = null)
+        {
+            _api.Appoint("a stern warden who guards the ruined gate", "appoint-" + Guid.NewGuid().ToString("N"), f =>
+            {
+                Apply(f);
+                Log("A commander answers the banner: " + f.commander.name + ".");
+                done?.Invoke();
+            }, m => { Log(m); done?.Invoke(); });
+        }
+
+        public void March(string npcId, Action done = null)
+        {
+            if (_field == null || _field.troops == null || _field.troops.Length == 0)
+            {
+                Log("Train soldiers first: nobody is in the barracks.");
+                done?.Invoke();
+                return;
+            }
+            var best = _field.troops[0];
+            foreach (var t in _field.troops) if (t.count > best.count) best = t;
+            var body = "{\"npcId\":\"" + npcId + "\",\"stacks\":[";
+            for (int i = 0; i < _field.troops.Length; i++)
+            {
+                var t = _field.troops[i];
+                if (i > 0) body += ",";
+                body += "{\"unitId\":\"" + t.unitId + "\",\"tier\":" + t.tier + ",\"count\":" + t.count + "}";
+            }
+            body += "]}";
+            _api.MarchRaw(body, "march-" + Guid.NewGuid().ToString("N"), f =>
+            {
+                Apply(f);
+                Log("The column marches on " + f.march.npcName + ".");
+                done?.Invoke();
+            }, m => { Log(m); done?.Invoke(); });
+        }
+
+        public void WatchReport(Action done = null)
+        {
+            if (_field == null || !_field.hasReport || _playing) { done?.Invoke(); return; }
+            StartCoroutine(PlayReport(_field.reportJson, done));
+        }
+
+        // ---------------- loop ----------------
 
         private void Update()
         {
             if (_field == null || _playing) return;
             MoveSquad();
-            if (Time.unscaledTime < _nextPoll || !SomethingDue()) return;
-            _nextPoll = Time.unscaledTime + 2f;
+            if (!IsOpen) return;
+            if (Time.unscaledTime < _nextPoll) return;
+            _nextPoll = Time.unscaledTime + (SomethingDue() ? 1.5f : 6f);
             Refresh();
         }
 
+        private DateTime Now => _serverNow + (DateTime.UtcNow - _receivedAt);
+
         private void MoveSquad()
         {
-            if (!_field.hasMarch || _squad == null) return;
+            if (!_field.hasMarch || _squad == null || !_squad.gameObject.activeSelf) return;
             var npc = Find(_field.march.npcId);
             if (npc == null) return;
-            if (!DateTime.TryParse(_field.march.departsAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var depart)) return;
-            if (!DateTime.TryParse(_field.march.arrivesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var arrive)) return;
-            var now = _serverNow + (DateTime.UtcNow - _receivedAt);
+            if (!TryTime(_field.march.departsAt, out var depart) || !TryTime(_field.march.arrivesAt, out var arrive)) return;
             double span = (arrive - depart).TotalSeconds;
-            float t = span <= 0.01 ? 1f : Mathf.Clamp01((float)((now - depart).TotalSeconds / span));
-            _squad.position = Vector3.Lerp(Marker(0, 0), Marker(npc.x, npc.y), t);
+            float t = span <= 0.01 ? 1f : Mathf.Clamp01((float)((Now - depart).TotalSeconds / span));
+            PlaceSquad(t, npc);
+        }
+
+        public void PlaceSquad(float t, NpcDto npc)
+        {
+            var from = Gate(HomeWorld(), CampWorld(npc));
+            var to = Gate(CampWorld(npc), HomeWorld());
+            var pos = Vector3.Lerp(from, to, t);
+            var dir = (to - from);
+            dir.y = 0f;
+            _squad.position = pos;
+            if (dir.sqrMagnitude > 0.01f) _squad.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
         }
 
         private bool SomethingDue()
         {
-            var now = _serverNow + (DateTime.UtcNow - _receivedAt);
-            if (_field.hasMarch && DateTime.TryParse(_field.march.arrivesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var arrive) && now >= arrive)
-            {
-                return true;
-            }
+            if (_field.hasMarch && TryTime(_field.march.arrivesAt, out var arrive) && Now >= arrive) return true;
             if (_field.training == null) return false;
-            for (int i = 0; i < _field.training.Length; i++)
-            {
-                if (DateTime.TryParse(_field.training[i].finishesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var finish) && now >= finish)
-                {
-                    return true;
-                }
-            }
+            foreach (var o in _field.training) if (TryTime(o.finishesAt, out var f) && Now >= f) return true;
             return false;
         }
 
         private void Apply(FieldDto field)
         {
+            if (field == null) return;
+            bool hadMarch = _field != null && _field.hasMarch;
             _field = field;
-            if (DateTime.TryParse(field.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var server))
+            if (TryTime(field.serverNow, out var server))
             {
-                _serverNow = server.ToUniversalTime();
+                _serverNow = server;
                 _receivedAt = DateTime.UtcNow;
             }
-            RebuildMarkers();
-            if (_field.hasMarch)
-            {
-                _squad.gameObject.SetActive(true);
-            }
-            else _squad.gameObject.SetActive(false);
-            _log.text = Describe(field);
+            RebuildSites();
+            if (field.hasMarch) ShowSquad(field.march);
+            else HideSquad();
+            UpdatePanel();
+            if (hadMarch && !field.hasMarch && field.hasReport && field.reportJson != _watchedReport && IsOpen) Log("Your column has reached the camp. Press WATCH BATTLE.");
         }
 
-        private void RebuildMarkers()
+        // ---------------- board ----------------
+
+        private Vector3 BoardCenter() => RegionOrigin + new Vector3(4f, 0f, 8f) * UnitsPerField;
+
+        public Vector3 HomeWorld() => Snap(RegionOrigin);
+        public Vector3 CampWorld(NpcDto npc) => Snap(RegionOrigin + new Vector3(npc.x, 0f, npc.y) * UnitsPerField);
+        public Vector3 BattleSpot(NpcDto npc) => Gate(CampWorld(npc), HomeWorld());
+
+        private static Vector3 Gate(Vector3 site, Vector3 toward)
         {
-            for (int i = _map.childCount - 1; i >= 0; i--)
-            {
-                if (_map.GetChild(i).name.StartsWith("Camp", StringComparison.Ordinal)) Destroy(_map.GetChild(i).gameObject);
-            }
-            var home = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            home.name = "Camp home";
-            home.transform.SetParent(_map, false);
-            home.transform.position = Marker(0, 0);
-            home.transform.localScale = new Vector3(0.8f, 0.4f, 0.8f);
-            home.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(new Color(0.75f, 0.62f, 0.28f));
-            if (_field.npcs == null) return;
-            for (int i = 0; i < _field.npcs.Length; i++)
-            {
-                var npc = _field.npcs[i];
-                var pin = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                pin.name = "Camp " + npc.campId;
-                pin.transform.SetParent(_map, false);
-                pin.transform.position = Marker(npc.x, npc.y) + Vector3.up * 0.4f;
-                pin.transform.localScale = npc.defeated ? new Vector3(0.4f, 0.2f, 0.4f) : new Vector3(0.7f, 0.9f, 0.7f);
-                pin.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(npc.defeated ? new Color(0.3f, 0.3f, 0.3f) : new Color(0.55f, 0.18f, 0.14f));
-                var label = new GameObject("Name");
-                label.transform.SetParent(pin.transform, false);
-                label.transform.localPosition = new Vector3(0f, 1.2f, 0f);
-                var text = label.AddComponent<TextMesh>();
-                text.text = npc.name;
-                text.characterSize = 0.15f;
-                text.anchor = TextAnchor.MiddleCenter;
-                text.color = Color.white;
-                text.fontSize = 32;
-            }
+            var d = toward - site;
+            d.y = 0f;
+            return site + d.normalized * TileScale * 2.4f;
         }
 
-        private void BuildMap()
+        private static float HexW => 2f * TileScale;
+        private static float HexDz => 1.7320508f * TileScale;
+
+        private static Vector3 HexToWorld(Vector3 center, int q, int r)
         {
-            _map = new GameObject("Region map").transform;
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "TEMPORARY region ground";
-            ground.transform.SetParent(_map, false);
-            ground.transform.position = Origin + new Vector3(6f, 0f, 8f);
-            ground.transform.localScale = new Vector3(4.5f, 1f, 4.5f);
-            ground.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(new Color(0.22f, 0.28f, 0.2f));
-            ground.AddComponent<TemporaryVisual>().ReplacementNote = "Region ground is a flat placeholder. NPC pins are server coordinates.";
-            _squad = new GameObject("Representative squad").transform;
-            _squad.SetParent(_map, false);
-            for (int i = 0; i < 4; i++)
+            return center + new Vector3(HexW * (q + r * 0.5f), 0f, HexDz * r);
+        }
+
+        private Vector3 Snap(Vector3 world)
+        {
+            var c = BoardCenter();
+            float r = (world.z - c.z) / HexDz;
+            float q = (world.x - c.x) / HexW - r * 0.5f;
+            int rq = Mathf.RoundToInt(q), rr = Mathf.RoundToInt(r);
+            return HexToWorld(c, rq, rr);
+        }
+
+        private static int HexDistance(int q, int r) => (Mathf.Abs(q) + Mathf.Abs(r) + Mathf.Abs(q + r)) / 2;
+
+        private static float Noise(int q, int r, int salt)
+        {
+            uint h = (uint)(q * 73856093 ^ r * 19349663 ^ salt * 83492791);
+            h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+            return (h & 0xffff) / 65535f;
+        }
+
+        private static float DistanceToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            var ab = b - a; ab.y = 0f;
+            var ap = p - a; ap.y = 0f;
+            float t = ab.sqrMagnitude < 0.001f ? 0f : Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude);
+            var closest = a + ab * t;
+            closest.y = p.y;
+            return Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(closest.x, 0f, closest.z));
+        }
+
+        private void BuildBoard()
+        {
+            _board = new GameObject("Region board").transform;
+            _sites = new GameObject("Region sites").transform;
+            _trail = new GameObject("March trail").transform;
+            var center = BoardCenter();
+            var home = HomeWorld();
+            var camps = new List<Vector3>();
+            foreach (var c in NpcCamps.ForNewCity()) camps.Add(Snap(RegionOrigin + new Vector3(c.X, 0f, c.Y) * UnitsPerField));
+            var flavours = new List<Terrain>();
+            foreach (var c in NpcCamps.ForNewCity()) flavours.Add(c.Terrain);
+
+            for (int q = -BoardRadius; q <= BoardRadius; q++)
             {
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                body.name = "TEMPORARY squad";
-                body.transform.SetParent(_squad, false);
-                body.transform.localPosition = new Vector3((i % 2) * 0.45f, 0.45f, (i / 2) * 0.45f);
-                body.transform.localScale = new Vector3(0.25f, 0.35f, 0.25f);
-                body.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(new Color(0.25f, 0.35f, 0.55f));
-                var collider = body.GetComponent<Collider>();
-                if (collider != null) Destroy(collider);
-            }
-            _squad.gameObject.SetActive(false);
-            _squad.gameObject.AddComponent<TemporaryVisual>().ReplacementNote = "Four bodies stand in for the whole company. The count is on the server.";
-            _battle = new GameObject("Battle stage").transform;
-            _battle.SetParent(_map, false);
-            _battle.gameObject.SetActive(false);
-        }
-
-        private void BuildPanel()
-        {
-            var canvasGo = new GameObject("Field UI");
-            var canvas = canvasGo.AddComponent<Canvas>();
-            _canvas = canvas;
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 12;
-            canvasGo.SetActive(false);
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            canvasGo.AddComponent<GraphicRaycaster>();
-            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var panel = new GameObject("Panel");
-            panel.transform.SetParent(canvasGo.transform, false);
-            var rect = panel.AddComponent<RectTransform>();
-            rect.anchorMin = new Vector2(1f, 0.5f);
-            rect.anchorMax = new Vector2(1f, 0.5f);
-            rect.pivot = new Vector2(1f, 0.5f);
-            rect.sizeDelta = new Vector2(420f, 640f);
-            rect.anchoredPosition = new Vector2(-16f, 40f);
-            var image = panel.AddComponent<Image>();
-            image.color = new Color(0.08f, 0.07f, 0.06f, 0.9f);
-            var textGo = new GameObject("Log");
-            textGo.transform.SetParent(panel.transform, false);
-            var textRect = textGo.AddComponent<RectTransform>();
-            textRect.anchorMin = new Vector2(0f, 0.35f);
-            textRect.anchorMax = new Vector2(1f, 1f);
-            textRect.offsetMin = new Vector2(12f, 0f);
-            textRect.offsetMax = new Vector2(-12f, -12f);
-            _log = textGo.AddComponent<Text>();
-            _log.font = font;
-            _log.fontSize = 16;
-            _log.color = new Color(0.92f, 0.86f, 0.72f);
-            _log.alignment = TextAnchor.UpperLeft;
-            _log.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _log.verticalOverflow = VerticalWrapMode.Overflow;
-            _log.text = "Field. Train infantry or archers, appoint one commander, then march.";
-            Row(panel.transform, font, "Train militia", -20f, () => Train("militia"));
-            Row(panel.transform, font, "Train archers", -70f, () => Train("bowmen"));
-            Row(panel.transform, font, "Appoint", -120f, Appoint);
-            Row(panel.transform, font, "March", -170f, March);
-            Row(panel.transform, font, "Watch report", -220f, Watch);
-            Row(panel.transform, font, "Back to city", -270f, Close);
-        }
-
-        private void Train(string unit)
-        {
-            _api.Train(unit, 3, 1, "train-" + Guid.NewGuid().ToString("N"), Apply, message => _log.text = message);
-        }
-
-        private void Appoint()
-        {
-            _api.Appoint("a warden of the ruined gate", "appoint-" + Guid.NewGuid().ToString("N"), Apply, message => _log.text = message);
-        }
-
-        private void March()
-        {
-            if (_field == null || _field.npcs == null) return;
-            NpcDto target = null;
-            for (int i = 0; i < _field.npcs.Length; i++)
-            {
-                if (!_field.npcs[i].defeated) { target = _field.npcs[i]; break; }
-            }
-            if (target == null) { _log.text = "No camp left standing."; return; }
-            string unit = null;
-            int send = 0;
-            if (_field.troops != null)
-            {
-                for (int i = 0; i < _field.troops.Length; i++)
+                for (int r = -BoardRadius; r <= BoardRadius; r++)
                 {
-                    var id = _field.troops[i].unitId;
-                    if (_field.troops[i].count > 0 && (id == "militia" || id == "bowmen"))
+                    int d = HexDistance(q, r);
+                    if (d > BoardRadius) continue;
+                    var pos = HexToWorld(center, q, r);
+                    bool water = d == BoardRadius || (d == BoardRadius - 1 && Noise(q, r, 1) < 0.45f);
+                    ArtLibrary.Spawn(water ? "Tiles/hex_water" : "Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    if (water)
                     {
-                        unit = id;
-                        send = _field.troops[i].count;
-                        break;
+                        if (Noise(q, r, 9) < 0.18f) ArtLibrary.Spawn(Noise(q, r, 10) < 0.5f ? "Nature/waterlily_A" : "Nature/waterplant_B", _board, pos + new Vector3(0f, -0.9f, 0f), TileScale, Noise(q, r, 11) * 360f);
+                        continue;
                     }
+                    // keep the home, the camps, the roads and the battle grounds clear
+                    float clear = Vector3.Distance(Flat(pos), Flat(home));
+                    bool reserved = clear < HexW * 1.6f;
+                    float nearest = float.MaxValue;
+                    int nearestCamp = -1;
+                    for (int i = 0; i < camps.Count; i++)
+                    {
+                        float dc = Vector3.Distance(Flat(pos), Flat(camps[i]));
+                        if (dc < nearest) { nearest = dc; nearestCamp = i; }
+                        if (dc < HexW * 1.3f) reserved = true;
+                        if (DistanceToSegment(pos, home, camps[i]) < HexW * 0.75f) reserved = true;
+                    }
+                    if (reserved) continue;
+                    float n = Noise(q, r, 2);
+                    float yaw = Mathf.Floor(Noise(q, r, 3) * 6f) * 60f;
+                    var flavour = nearestCamp >= 0 && nearest < HexW * 3.2f ? flavours[nearestCamp] : Terrain.Plains;
+                    string deco = null;
+                    if (flavour == Terrain.Forest) deco = n < 0.75f ? (n < 0.4f ? "Nature/trees_A_large" : "Nature/trees_B_medium") : null;
+                    else if (flavour == Terrain.Hills) deco = n < 0.6f ? (n < 0.3f ? "Nature/hills_A_trees" : "Nature/hill_single_B") : null;
+                    else if (d >= BoardRadius - 2 && n < 0.45f) deco = n < 0.2f ? "Nature/mountain_A_grass_trees" : (n < 0.32f ? "Nature/mountain_B_grass" : "Nature/hills_B_trees");
+                    else if (n < 0.22f) deco = "Nature/trees_A_medium";
+                    else if (n < 0.32f) deco = "Nature/trees_B_small";
+                    else if (n < 0.37f) deco = "Nature/rock_single_" + (char)('A' + (int)(Noise(q, r, 4) * 4.99f));
+                    else if (n < 0.43f) deco = "Nature/tree_single_A";
+                    if (deco != null) ArtLibrary.Spawn(deco, _board, pos, TileScale, yaw);
                 }
             }
-            if (unit == null || send <= 0) { _log.text = "No infantry or archers are home."; return; }
-            _camera.FocusOn(Marker(target.x, target.y));
-            _api.March(target.id, unit, send, "march-" + Guid.NewGuid().ToString("N"), Apply, message => _log.text = message);
+            // a calm sea under the board so the island edge never shows the sky
+            var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            sea.name = "Region sea";
+            Destroy(sea.GetComponent<Collider>());
+            sea.transform.SetParent(_board, false);
+            sea.transform.position = center + new Vector3(0f, -1.35f, 0f);
+            sea.transform.localScale = new Vector3(60f, 1f, 60f);
+            var seaRenderer = sea.GetComponent<Renderer>();
+            seaRenderer.sharedMaterial = ArtLibrary.Material("Water");
+            seaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sea.AddComponent<WaterRipple>();
+            for (int i = 0; i < 6; i++)
+            {
+                var cloud = ArtLibrary.Spawn(i % 2 == 0 ? "Nature/cloud_big" : "Nature/cloud_small", _board, center + new Vector3(Mathf.Sin(i * 1.7f) * 60f, 26f + i * 2.5f, Mathf.Cos(i * 2.3f) * 55f), TileScale * 2.2f, i * 47f);
+                foreach (var rr in cloud.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                cloud.AddComponent<Drift>().Speed = 0.6f + i * 0.15f;
+            }
+
+            _squad = new GameObject("Marching column").transform;
+            _squad.gameObject.SetActive(false);
+            _battle = new GameObject("Battle").transform;
         }
 
-        private void Watch()
+        private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        private void RebuildSites()
         {
-            if (_field == null || string.IsNullOrEmpty(_field.reportJson))
+            var sig = "";
+            if (_field.npcs != null) foreach (var n in _field.npcs) sig += n.id + (n.defeated ? "x" : "o") + Garrison(n) + ";";
+            if (sig == _sitesSignature) return;
+            _sitesSignature = sig;
+            for (int i = _sites.childCount - 1; i >= 0; i--) Destroy(_sites.GetChild(i).gameObject);
+
+            var home = new GameObject("Home keep").transform;
+            home.SetParent(_sites, false);
+            home.position = HomeWorld();
+            ArtLibrary.Spawn("Buildings/building_castle_blue", home, Vector3.zero, TileScale, 215f);
+            var neighbours = new[] { new Vector3(HexW, 0f, 0f), new Vector3(-HexW * 0.5f, 0f, HexDz), new Vector3(-HexW * 0.5f, 0f, -HexDz), new Vector3(HexW * 0.5f, 0f, -HexDz) };
+            ArtLibrary.Spawn("Buildings/building_home_A_blue", home, neighbours[1], TileScale, 200f);
+            ArtLibrary.Spawn("Buildings/building_windmill_blue", home, neighbours[2], TileScale, 240f);
+            ArtLibrary.Spawn("Buildings/building_home_B_blue", home, neighbours[3], TileScale, 180f);
+            Label(home, "YOUR KEEP", new Color(0.62f, 0.8f, 1f), 9f);
+
+            if (_field.npcs == null) return;
+            foreach (var npc in _field.npcs)
             {
-                _log.text = "No battle report yet.";
-                return;
+                var site = new GameObject("Camp " + npc.name).transform;
+                site.SetParent(_sites, false);
+                site.position = CampWorld(npc);
+                var face = Quaternion.LookRotation(Flat(HomeWorld() - site.position).normalized).eulerAngles.y;
+                if (npc.defeated)
+                {
+                    ArtLibrary.Spawn("Neutral/building_destroyed", site, Vector3.zero, TileScale, face);
+                    ArtLibrary.Spawn("Props/flag_blue", site, new Vector3(1.6f, 0f, 1.2f), TileScale, face);
+                    Label(site, npc.name + "  <size=70%><color=#8FD07A>TAKEN</color></size>", new Color(0.85f, 0.85f, 0.8f), 7f);
+                    continue;
+                }
+                switch (npc.level)
+                {
+                    case 1:
+                        ArtLibrary.Spawn("BuildingsRed/building_tower_base_red", site, Vector3.zero, TileScale, face);
+                        ArtLibrary.Spawn("Props/tent", site, Quaternion.Euler(0f, face, 0f) * new Vector3(2.4f, 0f, -1.2f), TileScale, face + 30f);
+                        break;
+                    case 2:
+                        ArtLibrary.Spawn("BuildingsRed/building_barracks_red", site, Vector3.zero, TileScale, face);
+                        ArtLibrary.Spawn("Props/tent", site, Quaternion.Euler(0f, face, 0f) * new Vector3(-2.6f, 0f, -1.4f), TileScale, face - 20f);
+                        ArtLibrary.Spawn("Props/tent", site, Quaternion.Euler(0f, face, 0f) * new Vector3(2.6f, 0f, -1.6f), TileScale, face + 25f);
+                        break;
+                    default:
+                        ArtLibrary.Spawn("BuildingsRed/building_tower_A_red", site, Vector3.zero, TileScale, face);
+                        ArtLibrary.Spawn("BuildingsRed/building_archeryrange_red", site, Quaternion.Euler(0f, face, 0f) * new Vector3(-3.4f, 0f, -2.2f), TileScale * 0.8f, face);
+                        ArtLibrary.Spawn("Props/tent", site, Quaternion.Euler(0f, face, 0f) * new Vector3(3.0f, 0f, -1.8f), TileScale, face + 15f);
+                        break;
+                }
+                ArtLibrary.Spawn("Props/flag_red", site, Quaternion.Euler(0f, face, 0f) * new Vector3(1.8f, 0f, 1.8f), TileScale, face);
+                int garrison = Garrison(npc);
+                int shown = Mathf.Clamp(garrison, 1, 6);
+                for (int i = 0; i < shown; i++)
+                {
+                    var local = Quaternion.Euler(0f, face, 0f) * new Vector3((i - (shown - 1) * 0.5f) * 1.5f, 0f, 3.4f + (i % 2) * 0.8f);
+                    var g = CharacterRig.Create(CharacterRole.Raider, site, local, SoldierHeight, i);
+                    g.transform.rotation = Quaternion.Euler(0f, face, 0f);
+                    g.Play(i % 3 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
+                }
+                Label(site, npc.name + "  <size=70%><color=#F26B59>Lv " + npc.level + " · " + garrison + " men</color></size>", new Color(1f, 0.9f, 0.75f), 7f);
             }
-            var report = JsonUtility.FromJson<ReportEnvelope>(_field.reportJson);
-            if (report == null || report.report == null || report.report.rounds == null)
-            {
-                _log.text = "The report could not be read.";
-                return;
-            }
-            StopAllCoroutines();
-            StartCoroutine(Play(report));
         }
 
-        private IEnumerator Play(ReportEnvelope envelope)
+        private static int Garrison(NpcDto npc)
         {
+            int n = 0;
+            if (npc.troops != null) foreach (var t in npc.troops) n += t.count;
+            return n;
+        }
+
+        private static void Label(Transform root, string text, Color color, float y)
+        {
+            var go = new GameObject("Label");
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = new Vector3(0f, y, 0f);
+            var t = go.AddComponent<TextMeshPro>();
+            t.font = UiSkin.TitleFont;
+            t.text = text;
+            t.fontSize = 7f;
+            t.alignment = TextAlignmentOptions.Center;
+            t.color = color;
+            t.outlineWidth = 0.25f;
+            t.outlineColor = new Color32(20, 14, 8, 255);
+            t.fontStyle = FontStyles.Bold;
+            t.rectTransform.sizeDelta = new Vector2(30f, 3f);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            go.AddComponent<Billboard>();
+        }
+
+        // ---------------- marching column ----------------
+
+        private string _squadSignature = "";
+
+        private void ShowSquad(MarchDto march)
+        {
+            _squad.gameObject.SetActive(true);
+            var sig = march.id;
+            if (sig == _squadSignature) return;
+            _squadSignature = sig;
+            foreach (var m in _marchers) if (m != null) Destroy(m.gameObject);
+            _marchers.Clear();
+            for (int i = _squad.childCount - 1; i >= 0; i--) Destroy(_squad.GetChild(i).gameObject);
+            var roles = Column(march.troops, 12);
+            int cols = 3;
+            for (int i = 0; i < roles.Count; i++)
+            {
+                int row = i / cols, col = i % cols;
+                var local = new Vector3((col - 1) * 1.25f + (row % 2) * 0.2f, 0f, -row * 1.45f);
+                var rig = CharacterRig.Create(roles[i], _squad, local, SoldierHeight, i);
+                rig.Play("Walking_A", 0f, 1f, (i * 0.17f) % 1f);
+                _marchers.Add(rig);
+            }
+            var flag = ArtLibrary.Spawn("Props/flag_blue", _squad, new Vector3(0f, 0f, 1.6f), TileScale * 0.7f, 0f);
+            flag.name = "Standard";
+            DrawTrail(march);
+        }
+
+        private void DrawTrail(MarchDto march)
+        {
+            for (int i = _trail.childCount - 1; i >= 0; i--) Destroy(_trail.GetChild(i).gameObject);
+            var npc = Find(march.npcId);
+            if (npc == null) return;
+            var a = Gate(HomeWorld(), CampWorld(npc));
+            var b = Gate(CampWorld(npc), HomeWorld());
+            int steps = Mathf.Max(2, Mathf.RoundToInt(Vector3.Distance(a, b) / 2.2f));
+            for (int i = 0; i <= steps; i++)
+            {
+                var p = Vector3.Lerp(a, b, i / (float)steps) + Vector3.up * 0.05f;
+                var dot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                Destroy(dot.GetComponent<Collider>());
+                dot.name = "Trail";
+                dot.transform.SetParent(_trail, false);
+                dot.transform.position = p;
+                dot.transform.localScale = new Vector3(0.55f, 0.02f, 0.55f);
+                var rend = dot.GetComponent<Renderer>();
+                rend.sharedMaterial = ArtLibrary.Material("PlotGold");
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private void HideSquad()
+        {
+            _squad.gameObject.SetActive(false);
+            for (int i = _trail.childCount - 1; i >= 0; i--) Destroy(_trail.GetChild(i).gameObject);
+            _squadSignature = "";
+        }
+
+        private static List<CharacterRole> Column(StackDto[] stacks, int max)
+        {
+            var list = new List<CharacterRole>();
+            int total = 0;
+            if (stacks != null) foreach (var s in stacks) total += s.count;
+            if (total <= 0) { list.Add(CharacterRole.Infantry); return list; }
+            int shown = Mathf.Clamp(total, 1, max);
+            foreach (var s in stacks)
+            {
+                int n = Mathf.Max(1, Mathf.RoundToInt(shown * (s.count / (float)total)));
+                for (int i = 0; i < n && list.Count < max; i++) list.Add(RoleFor(s.unitId));
+            }
+            return list;
+        }
+
+        private static CharacterRole RoleFor(string unitId)
+        {
+            if (UnitCatalog.TryGet(unitId ?? "", out var unit) && unit.Class == UnitClass.Ranged) return CharacterRole.Archer;
+            return CharacterRole.Infantry;
+        }
+
+        // ---------------- battle replay ----------------
+
+        private sealed class Fighter
+        {
+            public CharacterRig Rig;
+            public bool Ranged;
+            public bool Dead;
+            public Vector3 Home;
+        }
+
+        private IEnumerator PlayReport(string json, Action done)
+        {
+            var envelope = JsonUtility.FromJson<ReportEnvelope>(json);
+            if (envelope == null || envelope.report == null) { done?.Invoke(); yield break; }
             _playing = true;
-            _battle.gameObject.SetActive(true);
-            _camera.FocusOn(Origin + new Vector3(6f, 0f, 8f));
-            ClearBattle();
-            var attackers = Group(-2.2f, new Color(0.25f, 0.38f, 0.62f));
-            var defenders = Group(2.2f, new Color(0.62f, 0.22f, 0.16f));
-            var rounds = envelope.report.rounds;
-            for (int i = 0; i < rounds.Length; i++)
+            _watchedReport = json;
+            NpcDto npc = null;
+            if (_field.npcs != null) foreach (var n in _field.npcs) if (n.name == envelope.npcName) npc = n;
+            var spot = npc != null ? BattleSpot(npc) : BoardCenter();
+            var toCamp = npc != null ? Flat(CampWorld(npc) - HomeWorld()).normalized : Vector3.forward;
+            var side = Vector3.Cross(Vector3.up, toCamp);
+            _camera.FocusOn(spot + Vector3.up * 0.5f, 26f);
+            _camera.Yaw = Quaternion.LookRotation(side).eulerAngles.y + 20f;
+            _camera.Pitch = 34f;
+
+            for (int i = _battle.childCount - 1; i >= 0; i--) Destroy(_battle.GetChild(i).gameObject);
+            var report = envelope.report;
+            var attackers = Lines(report.attacker, report, true);
+            var defenders = Lines(report.defender, report, false);
+            var left = SpawnSide(attackers, spot - toCamp * 6.5f, toCamp, side, true);
+            var right = SpawnSide(defenders, spot + toCamp * 6.5f, -toCamp, side, false);
+            int leftDeaths = Deaths(report.attacker, left.Count);
+            int rightDeaths = Deaths(report.defender, right.Count);
+            Log("<color=#EEC261>Battle of " + envelope.npcName + "</color> — " + report.terrain + (string.IsNullOrEmpty(report.commanderName) ? "" : " · led by " + report.commanderName));
+
+            // close the gap
+            foreach (var f in left) f.Rig.Play("Running_A", 0.15f);
+            foreach (var f in right) f.Rig.Play("Running_A", 0.15f);
+            float t = 0f;
+            while (t < 1.3f)
             {
-                var round = rounds[i];
-                attackers.localPosition = new Vector3(-2.2f + 0.25f, 0f, 0f);
-                defenders.localPosition = new Vector3(2.2f - 0.25f, 0f, 0f);
-                _log.text = "Round " + round.number + " — " + round.note
-                    + "\nAttack " + Mathf.RoundToInt(round.attackerDamage) + "  Defend " + Mathf.RoundToInt(round.defenderDamage)
-                    + "\nMorale " + Mathf.RoundToInt(round.attackerMorale) + " / " + Mathf.RoundToInt(round.defenderMorale)
-                    + "\nThis is the server report. The view does not decide the winner.";
-                yield return new WaitForSeconds(1.1f);
-                attackers.localPosition = new Vector3(-2.2f, 0f, 0f);
-                defenders.localPosition = new Vector3(2.2f, 0f, 0f);
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, t / 1.3f);
+                foreach (var f in left) if (!f.Ranged) f.Rig.transform.position = f.Home + toCamp * 3.6f * k;
+                foreach (var f in right) if (!f.Ranged) f.Rig.transform.position = f.Home - toCamp * 3.6f * k;
+                yield return null;
             }
-            var reward = "";
-            if (envelope.rewards != null)
+            foreach (var f in left) f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : "Blocking", 0.2f);
+            foreach (var f in right) f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : "2H_Melee_Idle", 0.2f);
+
+            var rounds = report.rounds ?? new RoundDto[0];
+            float totalToLeft = 0f, totalToRight = 0f;
+            foreach (var r in rounds) { totalToLeft += r.defenderDamage; totalToRight += r.attackerDamage; }
+            float dealtLeft = 0f, dealtRight = 0f;
+            int killedLeft = 0, killedRight = 0;
+            foreach (var round in rounds)
             {
-                for (int i = 0; i < envelope.rewards.Length; i++) reward += envelope.rewards[i].amount + " " + envelope.rewards[i].id + "  ";
+                Log("Round " + round.number + ": you dealt <color=#8FD07A>" + Mathf.RoundToInt(round.attackerDamage) + "</color>, took <color=#F26B59>" + Mathf.RoundToInt(round.defenderDamage) + "</color> · morale " + Mathf.RoundToInt(round.attackerMorale) + " / " + Mathf.RoundToInt(round.defenderMorale) + (string.IsNullOrEmpty(round.note) ? "" : " · " + round.note));
+                Strike(left, round.number);
+                yield return new WaitForSeconds(0.45f);
+                Strike(right, round.number + 1);
+                dealtRight += round.attackerDamage;
+                dealtLeft += round.defenderDamage;
+                int wantRight = totalToRight <= 0f ? 0 : Mathf.Min(rightDeaths, Mathf.RoundToInt(rightDeaths * dealtRight / totalToRight));
+                int wantLeft = totalToLeft <= 0f ? 0 : Mathf.Min(leftDeaths, Mathf.RoundToInt(leftDeaths * dealtLeft / totalToLeft));
+                yield return new WaitForSeconds(0.35f);
+                killedRight = Fall(right, wantRight, killedRight);
+                killedLeft = Fall(left, wantLeft, killedLeft);
+                yield return new WaitForSeconds(0.75f);
             }
-            _log.text = envelope.report.summary + " Winner: " + envelope.report.winner
-                + (string.IsNullOrEmpty(envelope.report.commanderName) ? "" : "\nCommander " + envelope.report.commanderName)
-                + (reward.Length == 0 ? "\nNo reward." : "\nReward " + reward);
+            Fall(right, rightDeaths, killedRight);
+            Fall(left, leftDeaths, killedLeft);
+            yield return new WaitForSeconds(0.6f);
+            bool won = report.winner == "attacker";
+            foreach (var f in won ? left : right) if (!f.Dead) f.Rig.Play("Cheer", 0.2f, 1f, Mathf.Repeat(f.Home.x, 1f));
+            foreach (var f in won ? right : left) if (!f.Dead) f.Rig.Play("Idle", 0.3f);
+            string rewards = "";
+            if (envelope.rewards != null) foreach (var c in envelope.rewards) rewards += " +" + c.amount + " " + c.id;
+            Log((won ? "<color=#8FD07A>VICTORY.</color> " : "<color=#F26B59>DEFEAT.</color> ") + report.summary + (rewards.Length > 0 ? "\nSpoils:" + rewards : ""));
+            yield return new WaitForSeconds(2.5f);
             _playing = false;
+            _sitesSignature = "";
+            done?.Invoke();
+            Refresh();
         }
 
-        private Transform Group(float x, Color color)
-        {
-            var group = new GameObject("side").transform;
-            group.SetParent(_battle, false);
-            group.localPosition = new Vector3(x, 0f, 0f);
-            for (int i = 0; i < 3; i++)
-            {
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                body.transform.SetParent(group, false);
-                body.transform.localPosition = new Vector3(0f, 0.4f, (i - 1) * 0.5f);
-                body.transform.localScale = new Vector3(0.28f, 0.35f, 0.28f);
-                body.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(color);
-                var collider = body.GetComponent<Collider>();
-                if (collider != null) Destroy(collider);
-            }
-            return group;
-        }
-
-        private void ClearBattle()
+        /// <summary>Clears the battle actors so the board shows the realm's state again.</summary>
+        public void ClearBattle()
         {
             for (int i = _battle.childCount - 1; i >= 0; i--) Destroy(_battle.GetChild(i).gameObject);
         }
 
-        private void Close()
+        private static List<CharacterRole> Lines(CasualtyDto[] lines, ReportBody report, bool attacker)
         {
-            if (_canvas != null) _canvas.gameObject.SetActive(false);
-            if (_camera != null)
+            var roles = new List<CharacterRole>();
+            int total = 0;
+            if (lines != null) foreach (var l in lines) total += l.lost + l.remaining;
+            int shown = Mathf.Clamp(total, 1, 10);
+            if (lines == null || total == 0)
             {
-                _camera.FocusOn(new Vector3(CityGrid.CastleX * CityTerrain.Cell, 0f, CityGrid.CastleY * CityTerrain.Cell));
+                for (int i = 0; i < 3; i++) roles.Add(attacker ? CharacterRole.Infantry : CharacterRole.Raider);
+                return roles;
+            }
+            foreach (var l in lines)
+            {
+                int n = Mathf.Max(1, Mathf.RoundToInt(shown * (l.lost + l.remaining) / (float)total));
+                bool ranged = UnitCatalog.TryGet(l.unitId ?? "", out var unit) && unit.Class == UnitClass.Ranged;
+                for (int i = 0; i < n && roles.Count < 10; i++) roles.Add(attacker ? (ranged ? CharacterRole.Archer : CharacterRole.Infantry) : CharacterRole.Raider);
+            }
+            return roles;
+        }
+
+        private static int Deaths(CasualtyDto[] lines, int shown)
+        {
+            if (lines == null) return 0;
+            int lost = 0, total = 0;
+            foreach (var l in lines) { lost += l.lost; total += l.lost + l.remaining; }
+            if (total == 0) return 0;
+            return Mathf.Clamp(Mathf.RoundToInt(shown * lost / (float)total), lost > 0 ? 1 : 0, shown);
+        }
+
+        private List<Fighter> SpawnSide(List<CharacterRole> roles, Vector3 center, Vector3 facing, Vector3 side, bool attacker)
+        {
+            var list = new List<Fighter>();
+            int melee = 0, ranged = 0;
+            foreach (var r in roles) if (r == CharacterRole.Archer) ranged++; else melee++;
+            int mi = 0, ri = 0;
+            for (int i = 0; i < roles.Count; i++)
+            {
+                bool isRanged = roles[i] == CharacterRole.Archer;
+                int index = isRanged ? ri++ : mi++;
+                int count = isRanged ? ranged : melee;
+                var pos = center + side * ((index - (count - 1) * 0.5f) * 1.6f) - facing * (isRanged ? 2.4f : 0f) + side * (isRanged ? 0.6f : 0f);
+                var rig = CharacterRig.Create(roles[i], _battle, pos, SoldierHeight, i);
+                rig.transform.rotation = Quaternion.LookRotation(facing);
+                rig.Play("Idle", 0f, 1f, i * 0.13f);
+                list.Add(new Fighter { Rig = rig, Ranged = isRanged, Home = pos });
+            }
+            if (!attacker) return list;
+            var flag = ArtLibrary.Spawn("Props/flag_blue", _battle, center - facing * 4.2f, TileScale * 0.7f, Quaternion.LookRotation(facing).eulerAngles.y);
+            flag.name = "Standard";
+            return list;
+        }
+
+        private static void Strike(List<Fighter> side, int seed)
+        {
+            for (int i = 0; i < side.Count; i++)
+            {
+                var f = side[i];
+                if (f.Dead) continue;
+                if ((i + seed) % 3 == 2) continue;
+                string clip = f.Ranged ? "2H_Ranged_Shoot" : f.Rig.Role == CharacterRole.Raider ? ((i % 3 == 0) ? "2H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Diagonal") : ((i + seed) % 2 == 0 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Horizontal");
+                f.Rig.Play(clip, 0.08f, 1.1f, 0f);
+                f.Rig.StartCoroutine(BackToGuard(f, f.Rig.ClipLength(clip) / 1.1f));
             }
         }
+
+        private static IEnumerator BackToGuard(Fighter f, float after)
+        {
+            yield return new WaitForSeconds(after * 0.95f);
+            if (f.Dead) yield break;
+            f.Rig.Play(f.Ranged ? "2H_Ranged_Aiming" : f.Rig.Role == CharacterRole.Raider ? "2H_Melee_Idle" : "Blocking", 0.15f);
+        }
+
+        private static int Fall(List<Fighter> side, int want, int already)
+        {
+            int k = already;
+            for (int i = side.Count - 1; i >= 0 && k < want; i--)
+            {
+                // melee front line falls first, then the archers behind it
+                var f = side[(i + side.Count / 2) % side.Count];
+                if (f.Dead) continue;
+                f.Dead = true;
+                f.Rig.StopAllCoroutines();
+                f.Rig.Play(k % 2 == 0 ? "Death_A" : "Death_B", 0.06f);
+                k++;
+            }
+            for (int i = 0; i < side.Count; i++) if (!side[i].Dead && i % 2 == already % 2) { side[i].Rig.Play("Hit_A", 0.05f); side[i].Rig.StartCoroutine(BackToGuard(side[i], 0.5f)); }
+            return k;
+        }
+
+        // ---------------- panel ----------------
+
+        private void BuildPanel()
+        {
+            var parent = _hud != null ? (Transform)_hud.SafeRoot : null;
+            _panel = UiSkin.Rect(parent, "Region panel", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(720f, -48f));
+            UiSkin.Image(_panel, UiSkin.Panel);
+            var head = UiSkin.Rect(_panel, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(-60f, 70f));
+            _title = UiSkin.Text(head, "THE REGION", 46f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            var body = UiSkin.Rect(_panel, "Body", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(-70f, 300f));
+            _body = UiSkin.Text(body, "", 28f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            _body.richText = true;
+            _body.overflowMode = TextOverflowModes.Truncate;
+            _actions = UiSkin.Rect(_panel, "Actions", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -410f), new Vector2(-60f, 330f));
+            var logRt = UiSkin.Rect(_panel, "Log", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(-70f, 230f));
+            UiSkin.Image(logRt, UiSkin.PanelSoft, new Color(1f, 1f, 1f, 0.75f));
+            _log = UiSkin.Text(logRt, "", 25f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft);
+            _log.margin = new Vector4(18, 10, 18, 10);
+            _log.overflowMode = TextOverflowModes.Truncate;
+            UiSkin.Button(_panel, "BACK TO CITY", new Vector2(0.5f, 0f), new Vector2(0f, 58f), new Vector2(420f, 84f), Close, false, 30f);
+            _panel.gameObject.SetActive(false);
+        }
+
+        private readonly List<string> _lines = new List<string>();
+
+        private void Log(string line)
+        {
+            _lines.Add(line);
+            while (_lines.Count > 5) _lines.RemoveAt(0);
+            if (_log != null) _log.text = string.Join("\n", _lines);
+        }
+
+        private void UpdatePanel()
+        {
+            if (_body == null) return;
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<color=#EEC261>At home</color>  ");
+            if (_field.troops == null || _field.troops.Length == 0) sb.Append("<color=#A89F8C>no soldiers</color>");
+            else foreach (var t in _field.troops) sb.Append(t.count).Append(' ').Append(UnitName(t.unitId)).Append("   ");
+            sb.Append('\n');
+            if (_field.training != null && _field.training.Length > 0)
+            {
+                sb.Append("<color=#EEC261>Drilling</color>  ");
+                foreach (var o in _field.training)
+                {
+                    TryTime(o.finishesAt, out var f);
+                    sb.Append(o.count).Append(' ').Append(UnitName(o.unitId)).Append(" · ").Append(GameBootstrap.FormatSpan(f - Now)).Append("   ");
+                }
+                sb.Append('\n');
+            }
+            sb.Append("<color=#EEC261>Commander</color>  ").Append(_field.hasCommander ? _field.commander.name + " <color=#A89F8C>(" + _field.commander.abilityName + ", power " + _field.commander.power + ")</color>" : "<color=#A89F8C>none — appointing costs 1 ticket</color>").Append('\n');
+            if (_field.hasMarch)
+            {
+                TryTime(_field.march.arrivesAt, out var a);
+                sb.Append("<color=#EEC261>On the road</color>  to ").Append(_field.march.npcName).Append(" · arrives in ").Append(GameBootstrap.FormatSpan(a - Now)).Append('\n');
+            }
+            _body.text = sb.ToString();
+
+            for (int i = _actions.childCount - 1; i >= 0; i--) Destroy(_actions.GetChild(i).gameObject);
+            UiSkin.Button(_actions, "TRAIN 5 MILITIA", new Vector2(0.25f, 1f), new Vector2(0f, -40f), new Vector2(300f, 74f), () => Train("militia", 5), false, 24f);
+            UiSkin.Button(_actions, "TRAIN 5 BOWMEN", new Vector2(0.75f, 1f), new Vector2(0f, -40f), new Vector2(300f, 74f), () => Train("bowmen", 5), false, 24f);
+            if (!_field.hasCommander) UiSkin.Button(_actions, "APPOINT COMMANDER", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => Appoint(), false, 24f);
+            else if (_field.hasReport) UiSkin.Button(_actions, "WATCH BATTLE", new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(420f, 70f), () => WatchReport(), true, 28f);
+            float y = -200f;
+            if (_field.npcs != null && !_field.hasMarch)
+            {
+                foreach (var npc in _field.npcs)
+                {
+                    if (npc.defeated) continue;
+                    var id = npc.id;
+                    UiSkin.Button(_actions, "MARCH ON " + npc.name.ToUpperInvariant(), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(560f, 62f), () => March(id), true, 22f);
+                    y -= 70f;
+                    if (y < -340f) break;
+                }
+            }
+        }
+
+        // ---------------- helpers ----------------
 
         private NpcDto Find(string id)
         {
             if (_field == null || _field.npcs == null) return null;
-            for (int i = 0; i < _field.npcs.Length; i++)
-            {
-                if (_field.npcs[i].id == id) return _field.npcs[i];
-            }
+            foreach (var n in _field.npcs) if (n.id == id) return n;
             return null;
         }
 
-        private static Vector3 Marker(int x, int y)
+        private static string UnitName(string id)
         {
-            return Origin + new Vector3(x * MapScale, 0f, y * MapScale);
+            return UnitCatalog.TryGet(id ?? "", out var unit) ? unit.Name : id;
         }
 
-        private static string Describe(FieldDto field)
+        private static bool TryTime(string iso, out DateTime value)
         {
-            var text = "TEMPORARY field panel.\n";
-            if (field.troops != null)
-            {
-                for (int i = 0; i < field.troops.Length; i++) text += field.troops[i].count + " " + field.troops[i].unitId + " T" + field.troops[i].tier + "\n";
-            }
-            if (field.training != null)
-            {
-                for (int i = 0; i < field.training.Length; i++) text += "Training " + field.training[i].count + " " + field.training[i].unitId + " until " + field.training[i].finishesAt + "\n";
-            }
-            text += field.hasCommander ? "Commander " + field.commander.name + "\n" : "No commander.\n";
-            if (field.npcs != null)
-            {
-                for (int i = 0; i < field.npcs.Length; i++)
-                {
-                    var npc = field.npcs[i];
-                    text += (npc.defeated ? "Fallen " : "Camp ") + npc.name + " (" + npc.x + "," + npc.y + ")\n";
-                }
-            }
-            if (field.hasMarch) text += "Marching on " + field.march.npcName + "\n";
-            return text;
+            value = DateTime.MinValue;
+            if (string.IsNullOrEmpty(iso)) return false;
+            if (!DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out value)) return false;
+            value = value.ToUniversalTime();
+            return true;
         }
+    }
 
-        private static void Row(Transform parent, Font font, string label, float y, Action click)
+    /// <summary>Slowly drifts a cloud across the sky and wraps it around.</summary>
+    public sealed class Drift : MonoBehaviour
+    {
+        public float Speed = 1f;
+        private Vector3 _start;
+        private void Start() { _start = transform.position; }
+        private void Update()
         {
-            var go = new GameObject(label);
-            go.transform.SetParent(parent, false);
-            var rect = go.AddComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0f);
-            rect.anchorMax = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 250f + y);
-            rect.sizeDelta = new Vector2(220f, 42f);
-            var image = go.AddComponent<Image>();
-            image.color = new Color(0.42f, 0.3f, 0.12f, 1f);
-            var button = go.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => click());
-            var textGo = new GameObject("Text");
-            textGo.transform.SetParent(go.transform, false);
-            var textRect = textGo.AddComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = Vector2.zero;
-            textRect.offsetMax = Vector2.zero;
-            var text = textGo.AddComponent<Text>();
-            text.font = font;
-            text.text = label;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = new Color(0.95f, 0.9f, 0.78f);
-            text.fontSize = 16;
+            var p = transform.position;
+            p.x += Speed * Time.deltaTime;
+            if (p.x > _start.x + 80f) p.x = _start.x - 80f;
+            transform.position = p;
         }
     }
 }

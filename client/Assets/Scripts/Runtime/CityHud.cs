@@ -1,29 +1,40 @@
 using System;
+using System.Collections.Generic;
+using CastleWars.Simulation;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace CastleWars.Client
 {
     /// <summary>
-    /// Dark metal and gold panels built in code. The font is Unity's built-in face.
-    /// This is a temporary interface, not production UI art.
+    /// Landscape phone HUD in dark steel and gold. Reference 2400x1080, scaled by height, kept inside the safe area.
+    /// Top: lord panel and the resource bar. Left: the selected hall card. Bottom: the build strip.
+    /// Right: big thumb buttons for the field, collecting, time of day and graphics.
     /// </summary>
     public sealed class CityHud : MonoBehaviour
     {
-        public InputField ServerField;
-        public InputField NameField;
-        public InputField EmailField;
-        public InputField PasswordField;
-        public Text Status;
-        public Text Resources;
-        public Text Band;
-        public Text Detail;
+        public TMP_InputField ServerField;
+        public TMP_InputField NameField;
+        public TMP_InputField EmailField;
+        public TMP_InputField PasswordField;
+        public TextMeshProUGUI Status;
+        public TextMeshProUGUI Band;
+        public TextMeshProUGUI Detail;
+        public TextMeshProUGUI DetailTitle;
+        public TextMeshProUGUI DetailCost;
+        public Image DetailIcon;
         public GameObject LoginRoot;
         public GameObject CityRoot;
+        public GameObject DetailRoot;
+        public GameObject AdvancedRoot;
         public RectTransform BuildList;
+        public GameObject BuildRoot;
         public Button UpgradeButton;
-        public Text UpgradeLabel;
+        public TextMeshProUGUI UpgradeLabel;
+        public RectTransform SafeRoot;
 
+        public Action OnPlay;
         public Action OnGuest;
         public Action OnLogin;
         public Action OnRegister;
@@ -33,6 +44,17 @@ namespace CastleWars.Client
         public Action<string> OnBuild;
         public Action<int> OnPreset;
         public Action OnToggleDay;
+        public Action OnCloseDetail;
+
+        private TextMeshProUGUI _lordName;
+        private TextMeshProUGUI _lordInfo;
+        private TextMeshProUGUI _castleLevel;
+        private readonly Dictionary<string, TextMeshProUGUI> _amounts = new Dictionary<string, TextMeshProUGUI>();
+        private readonly Dictionary<string, TextMeshProUGUI> _rates = new Dictionary<string, TextMeshProUGUI>();
+        private GameObject _settings;
+        private float _statusUntil;
+        private CanvasGroup _statusGroup;
+        private Rect _lastSafe;
 
         public static CityHud Create()
         {
@@ -43,92 +65,253 @@ namespace CastleWars.Client
             canvas.sortingOrder = 10;
             var scaler = root.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(2400f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 1f;
             root.AddComponent<GraphicRaycaster>();
-
-            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font == null) font = UnityEngine.Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            hud.LoginRoot = Panel(root.transform, new Vector2(0.5f, 0.5f), new Vector2(560f, 640f), new Color(0.10f, 0.08f, 0.06f, 0.94f));
-            var login = hud.LoginRoot.GetComponent<RectTransform>();
-            Label(login, font, "Castle Wars", 36, new Vector2(0f, 270f), new Color(0.86f, 0.72f, 0.38f));
-            Label(login, font, "Thrones of the Eternal War", 18, new Vector2(0f, 230f), new Color(0.75f, 0.68f, 0.55f));
-            Label(login, font, "TEMPORARY UI. Flat colors, no production art.", 14, new Vector2(0f, 200f), new Color(0.62f, 0.50f, 0.32f));
-            hud.ServerField = Field(login, font, "Server", "http://127.0.0.1:5088", new Vector2(0f, 140f));
-            hud.NameField = Field(login, font, "Name", "Aamir", new Vector2(0f, 70f));
-            hud.EmailField = Field(login, font, "Email", "", new Vector2(0f, 0f));
-            hud.PasswordField = Field(login, font, "Password", "", new Vector2(0f, -70f));
-            hud.PasswordField.contentType = InputField.ContentType.Password;
-            Button(login, font, "Enter as guest", new Vector2(0f, -150f), () => { if (hud.OnGuest != null) hud.OnGuest(); });
-            Button(login, font, "Sign in", new Vector2(-120f, -220f), () => { if (hud.OnLogin != null) hud.OnLogin(); });
-            Button(login, font, "Register", new Vector2(120f, -220f), () => { if (hud.OnRegister != null) hud.OnRegister(); });
-            hud.Status = Label(login, font, "The hill is empty until the server answers.", 16, new Vector2(0f, -280f), new Color(0.85f, 0.82f, 0.74f));
-
-            hud.CityRoot = new GameObject("CityChrome");
-            hud.CityRoot.transform.SetParent(root.transform, false);
-            var cityRect = hud.CityRoot.AddComponent<RectTransform>();
-            cityRect.anchorMin = Vector2.zero;
-            cityRect.anchorMax = Vector2.one;
-            cityRect.offsetMin = Vector2.zero;
-            cityRect.offsetMax = Vector2.zero;
-            var top = Panel(hud.CityRoot.transform, new Vector2(0.5f, 1f), new Vector2(1400f, 92f), new Color(0.08f, 0.07f, 0.06f, 0.88f));
-            var topRect = top.GetComponent<RectTransform>();
-            topRect.anchoredPosition = new Vector2(0f, -50f);
-            hud.Resources = Label(topRect, font, "Waiting for the server.", 22, Vector2.zero, new Color(0.90f, 0.84f, 0.62f));
-            hud.Band = Label(root.transform, font, "City", 18, new Vector2(0f, 0f), new Color(0.86f, 0.72f, 0.38f));
-            var bandRect = hud.Band.rectTransform;
-            bandRect.anchorMin = new Vector2(0f, 1f);
-            bandRect.anchorMax = new Vector2(0f, 1f);
-            bandRect.pivot = new Vector2(0f, 1f);
-            bandRect.anchoredPosition = new Vector2(24f, -110f);
-            bandRect.sizeDelta = new Vector2(420f, 36f);
-
-            var bottom = Panel(hud.CityRoot.transform, new Vector2(0.5f, 0f), new Vector2(920f, 280f), new Color(0.10f, 0.08f, 0.06f, 0.92f));
-            var bottomRect = bottom.GetComponent<RectTransform>();
-            bottomRect.anchoredPosition = new Vector2(0f, 150f);
-            hud.Detail = Label(bottomRect, font, "Select a hall or an empty plot.", 18, new Vector2(0f, 90f), new Color(0.90f, 0.86f, 0.76f));
-            hud.Detail.rectTransform.sizeDelta = new Vector2(860f, 80f);
-            hud.UpgradeButton = Button(bottomRect, font, "Upgrade", new Vector2(-180f, -90f), () => { if (hud.OnUpgrade != null) hud.OnUpgrade(); });
-            hud.UpgradeLabel = hud.UpgradeButton.GetComponentInChildren<Text>();
-            Button(bottomRect, font, "Collect", new Vector2(0f, -90f), () => { if (hud.OnCollect != null) hud.OnCollect(); });
-            Button(bottomRect, font, "Field", new Vector2(320f, -90f), () => { if (hud.OnField != null) hud.OnField(); });
-            Button(bottomRect, font, "Day speed", new Vector2(180f, -90f), () => { if (hud.OnToggleDay != null) hud.OnToggleDay(); });
-
-            var listGo = new GameObject("Builds");
-            listGo.transform.SetParent(bottomRect, false);
-            hud.BuildList = listGo.AddComponent<RectTransform>();
-            hud.BuildList.anchorMin = new Vector2(0.5f, 0f);
-            hud.BuildList.anchorMax = new Vector2(0.5f, 0f);
-            hud.BuildList.pivot = new Vector2(0.5f, 0f);
-            hud.BuildList.anchoredPosition = new Vector2(0f, 16f);
-            hud.BuildList.sizeDelta = new Vector2(860f, 70f);
-            var layout = listGo.AddComponent<HorizontalLayoutGroup>();
-            layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 8f;
-            layout.childControlWidth = false;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-
-            PresetButton(root.transform, font, "Low", new Vector2(24f, 24f), () => { if (hud.OnPreset != null) hud.OnPreset(0); });
-            PresetButton(root.transform, font, "Med", new Vector2(110f, 24f), () => { if (hud.OnPreset != null) hud.OnPreset(1); });
-            PresetButton(root.transform, font, "High", new Vector2(196f, 24f), () => { if (hud.OnPreset != null) hud.OnPreset(2); });
-            PresetButton(root.transform, font, "Ultra", new Vector2(282f, 24f), () => { if (hud.OnPreset != null) hud.OnPreset(3); });
-
-            hud.CityRoot.SetActive(false);
+            hud.SafeRoot = UiSkin.Rect(root.transform, "Safe", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            hud.BuildCity();
+            hud.BuildLogin();
+            hud.BuildStatus();
+            hud.ApplySafeArea();
             return hud;
         }
 
-        public void ShowStatus(string message)
+        private void Update()
         {
-            if (Status != null) Status.text = message;
+            if (Screen.safeArea != _lastSafe) ApplySafeArea();
+            if (_statusGroup != null)
+            {
+                float target = Time.unscaledTime < _statusUntil ? 1f : 0f;
+                _statusGroup.alpha = Mathf.MoveTowards(_statusGroup.alpha, target, Time.unscaledDeltaTime * 3f);
+            }
         }
 
-        public void ShowCity(string resourceLine)
+        private void ApplySafeArea()
         {
-            LoginRoot.SetActive(false);
-            CityRoot.SetActive(true);
-            Resources.text = resourceLine;
+            _lastSafe = Screen.safeArea;
+            if (Screen.width <= 0 || Screen.height <= 0) return;
+            SafeRoot.anchorMin = new Vector2(_lastSafe.xMin / Screen.width, _lastSafe.yMin / Screen.height);
+            SafeRoot.anchorMax = new Vector2(_lastSafe.xMax / Screen.width, _lastSafe.yMax / Screen.height);
+            SafeRoot.offsetMin = Vector2.zero;
+            SafeRoot.offsetMax = Vector2.zero;
+        }
+
+        // ---------------- login ----------------
+
+        private void BuildLogin()
+        {
+            var rt = UiSkin.Rect(SafeRoot.parent, "Login", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            LoginRoot = rt.gameObject;
+            var shade = UiSkin.Rect(rt, "Shade", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            UiSkin.Image(shade, UiSkin.Shade, new Color(1f, 1f, 1f, 0.9f));
+            var titleRt = UiSkin.Rect(rt, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -120f), new Vector2(1800f, 200f));
+            var title = UiSkin.Text(titleRt, "CASTLE WARS", 150f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            title.outlineWidth = 0.18f;
+            title.outlineColor = new Color32(40, 24, 8, 255);
+            title.enableVertexGradient = true;
+            title.colorGradient = new VertexGradient(new Color(1f, 0.93f, 0.66f), new Color(1f, 0.93f, 0.66f), new Color(0.85f, 0.58f, 0.2f), new Color(0.85f, 0.58f, 0.2f));
+            var subRt = UiSkin.Rect(rt, "Subtitle", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -320f), new Vector2(1600f, 70f));
+            var sub = UiSkin.Text(subRt, "THRONES OF THE ETERNAL WAR", 46f, UiSkin.Parchment, TextAlignmentOptions.Center, true);
+            sub.characterSpacing = 8f;
+
+            var play = UiSkin.Button(rt, "PLAY", new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(620f, 150f), () => OnPlay?.Invoke(), true, 64f);
+            var note = UiSkin.Rect(rt, "Note", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(1500f, 60f));
+            UiSkin.Text(note, "Your kingdom is saved on this phone. Online realms connect through the server button.", 30f, UiSkin.Muted, TextAlignmentOptions.Center);
+            UiSkin.Button(rt, "ONLINE SERVER", new Vector2(1f, 0f), new Vector2(-260f, 90f), new Vector2(420f, 100f), () => AdvancedRoot.SetActive(!AdvancedRoot.activeSelf), false, 30f);
+
+            var adv = UiSkin.Rect(rt, "Online", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1100f, 620f));
+            AdvancedRoot = adv.gameObject;
+            UiSkin.Image(adv, UiSkin.Panel);
+            var head = UiSkin.Rect(adv, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1000f, 70f));
+            UiSkin.Text(head, "ONLINE REALM", 44f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            ServerField = Field(adv, "Server address", "http://192.168.1.10:5088", new Vector2(0f, 150f));
+            NameField = Field(adv, "Lord name", "Aamir", new Vector2(0f, 50f));
+            EmailField = Field(adv, "Email", "", new Vector2(0f, -50f));
+            PasswordField = Field(adv, "Password", "", new Vector2(0f, -150f));
+            PasswordField.contentType = TMP_InputField.ContentType.Password;
+            UiSkin.Button(adv, "GUEST", new Vector2(0.5f, 0f), new Vector2(-340f, 70f), new Vector2(300f, 90f), () => OnGuest?.Invoke(), true, 32f);
+            UiSkin.Button(adv, "SIGN IN", new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(300f, 90f), () => OnLogin?.Invoke(), false, 32f);
+            UiSkin.Button(adv, "REGISTER", new Vector2(0.5f, 0f), new Vector2(340f, 70f), new Vector2(300f, 90f), () => OnRegister?.Invoke(), false, 32f);
+            AdvancedRoot.SetActive(false);
+        }
+
+        private TMP_InputField Field(RectTransform parent, string label, string value, Vector2 pos)
+        {
+            var row = UiSkin.Rect(parent, label, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(960f, 80f));
+            var labelRt = UiSkin.Rect(row, "Label", new Vector2(0f, 0f), new Vector2(0.3f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            UiSkin.Text(labelRt, label, 30f, UiSkin.Muted, TextAlignmentOptions.MidlineLeft);
+            var box = UiSkin.Rect(row, "Box", new Vector2(0.32f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            UiSkin.Image(box, UiSkin.PanelSoft);
+            var area = UiSkin.Rect(box, "Text Area", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -16f));
+            area.gameObject.AddComponent<RectMask2D>();
+            var text = UiSkin.Text(area, "", 32f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            var input = box.gameObject.AddComponent<TMP_InputField>();
+            input.textViewport = area;
+            input.textComponent = text;
+            input.fontAsset = UiSkin.BodyFont;
+            input.pointSize = 32f;
+            input.text = value;
+            return input;
+        }
+
+        // ---------------- city ----------------
+
+        private void BuildCity()
+        {
+            CityRoot = UiSkin.Rect(SafeRoot, "City", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject;
+            var top = UiSkin.Rect(CityRoot.transform, "Top shade", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 40f), new Vector2(0f, 260f));
+            UiSkin.Image(top, UiSkin.ShadeTop);
+            top.GetComponent<Image>().raycastTarget = false;
+
+            // Lord panel
+            var lord = UiSkin.Rect(CityRoot.transform, "Lord", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -20f), new Vector2(560f, 150f));
+            UiSkin.Image(lord, UiSkin.Panel);
+            var crest = UiSkin.Rect(lord, "Crest", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(80f, 0f), new Vector2(150f, 150f));
+            UiSkin.Image(crest, UiSkin.CircleGold);
+            var crestIcon = UiSkin.Rect(crest, "Keep", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, -24f));
+            var crestImg = UiSkin.Image(crestIcon, null);
+            crestImg.preserveAspect = true;
+            StartCoroutine(Later(() => crestImg.sprite = IconFactory.Model("Buildings/building_castle_blue")));
+            var lvRt = UiSkin.Rect(crest, "Level", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(110f, 48f));
+            UiSkin.Image(lvRt, UiSkin.Panel);
+            _castleLevel = UiSkin.Text(lvRt, "1", 30f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            var nameRt = UiSkin.Rect(lord, "Name", new Vector2(0f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), new Vector2(170f, 0f), new Vector2(-190f, 0f));
+            _lordName = UiSkin.Text(nameRt, "Lord", 40f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft, true);
+            var infoRt = UiSkin.Rect(lord, "Info", new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, 0f), new Vector2(-190f, 0f));
+            _lordInfo = UiSkin.Text(infoRt, "", 28f, UiSkin.Muted, TextAlignmentOptions.TopLeft);
+
+            // Resource bar
+            var bar = UiSkin.Rect(CityRoot.transform, "Resources", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(1660f, 104f));
+            UiSkin.Image(bar, UiSkin.Panel);
+            var ids = new[] { "food", "wood", "stone", "iron", "gold", "tickets" };
+            float w = 1660f / ids.Length;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var chip = UiSkin.Rect(bar, ids[i], new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f + i * w, 0f), new Vector2(w - 12f, 84f));
+                var iconRt = UiSkin.Rect(chip, "Icon", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(80f, 80f));
+                var icon = UiSkin.Image(iconRt, null);
+                icon.preserveAspect = true;
+                var id = ids[i];
+                StartCoroutine(Later(() => icon.sprite = IconFactory.Resource(id)));
+                var amountRt = UiSkin.Rect(chip, "Amount", new Vector2(0f, 0.42f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(-92f, 0f));
+                var amount = UiSkin.Text(amountRt, "0", 38f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft, false);
+                amount.fontStyle = FontStyles.Bold;
+                amount.textWrappingMode = TextWrappingModes.NoWrap;
+                var rateRt = UiSkin.Rect(chip, "Rate", new Vector2(0f, 0f), new Vector2(1f, 0.45f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(-92f, 0f));
+                var rate = UiSkin.Text(rateRt, "", 24f, UiSkin.Good, TextAlignmentOptions.TopLeft);
+                rate.textWrappingMode = TextWrappingModes.NoWrap;
+                _amounts[ids[i]] = amount;
+                _rates[ids[i]] = rate;
+            }
+            var bandRt = UiSkin.Rect(CityRoot.transform, "Band", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -136f), new Vector2(700f, 44f));
+            Band = UiSkin.Text(bandRt, "", 26f, UiSkin.Muted, TextAlignmentOptions.TopRight);
+
+            // Right-hand thumb buttons
+            Round(CityRoot.transform, "FIELD", "Props/flag_red", new Vector2(-120f, 400f), 190f, () => OnField?.Invoke());
+            Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
+            Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
+            Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
+
+            // Settings
+            var settings = UiSkin.Rect(CityRoot.transform, "Graphics", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-260f, 220f), new Vector2(560f, 240f));
+            _settings = settings.gameObject;
+            UiSkin.Image(settings, UiSkin.Panel);
+            var sh = UiSkin.Rect(settings, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(500f, 56f));
+            UiSkin.Text(sh, "GRAPHICS", 34f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            string[] names = { "LOW", "MED", "HIGH", "ULTRA" };
+            for (int i = 0; i < 4; i++)
+            {
+                int p = i;
+                UiSkin.Button(settings, names[i], new Vector2(0f, 0f), new Vector2(80f + i * 133f, 70f), new Vector2(124f, 84f), () => OnPreset?.Invoke(p), i == 1, 26f);
+            }
+            _settings.SetActive(false);
+
+            // Selected hall card
+            var card = UiSkin.Rect(CityRoot.transform, "Hall", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(900f, 420f));
+            DetailRoot = card.gameObject;
+            UiSkin.Image(card, UiSkin.Panel);
+            var iconBox = UiSkin.Rect(card, "Portrait", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(220f, 220f));
+            UiSkin.Image(iconBox, UiSkin.PanelSoft);
+            var iconRt2 = UiSkin.Rect(iconBox, "Icon", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, -16f));
+            DetailIcon = UiSkin.Image(iconRt2, null);
+            DetailIcon.preserveAspect = true;
+            var titleRt = UiSkin.Rect(card, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(264f, -22f), new Vector2(-340f, 66f));
+            DetailTitle = UiSkin.Text(titleRt, "", 46f, UiSkin.Gold, TextAlignmentOptions.TopLeft, true);
+            DetailTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            var bodyRt = UiSkin.Rect(card, "Body", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(264f, -92f), new Vector2(-290f, -200f));
+            bodyRt.offsetMin = new Vector2(264f, 130f);
+            bodyRt.offsetMax = new Vector2(-26f, -92f);
+            Detail = UiSkin.Text(bodyRt, "", 29f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 26f), new Vector2(520f, 90f));
+            DetailCost = UiSkin.Text(costRt, "", 30f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
+            DetailCost.richText = true;
+            UpgradeButton = UiSkin.Button(card, "UPGRADE", new Vector2(1f, 0f), new Vector2(-170f, 72f), new Vector2(300f, 104f), () => OnUpgrade?.Invoke(), true, 38f);
+            UpgradeLabel = UpgradeButton.GetComponentInChildren<TextMeshProUGUI>();
+            UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
+            DetailRoot.SetActive(false);
+
+            // Build strip
+            var strip = UiSkin.Rect(CityRoot.transform, "Build", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-180f, 24f), new Vector2(-460f, 330f));
+            BuildRoot = strip.gameObject;
+            UiSkin.Image(strip, UiSkin.Panel);
+            var stripHead = UiSkin.Rect(strip, "Head", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(-60f, 50f));
+            UiSkin.Text(stripHead, "RAISE A HALL ON THIS PLOT", 30f, UiSkin.Gold, TextAlignmentOptions.Left, true);
+            BuildList = UiSkin.Rect(strip, "List", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            BuildList.offsetMin = new Vector2(24f, 18f);
+            BuildList.offsetMax = new Vector2(-24f, -64f);
+            var layout = BuildList.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 16f;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            layout.childControlWidth = false;
+            layout.childControlHeight = true;
+            BuildRoot.SetActive(false);
+            CityRoot.SetActive(false);
+        }
+
+        private void Round(Transform parent, string label, string model, Vector2 pos, float size, Action click, string alt = null)
+        {
+            var rt = UiSkin.Rect(parent, label, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), pos, new Vector2(size, size));
+            var img = UiSkin.Image(rt, UiSkin.Circle);
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.onClick.AddListener(() => click());
+            var iconRt = UiSkin.Rect(rt, "Icon", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(-size * 0.36f, -size * 0.36f));
+            var icon = UiSkin.Image(iconRt, null);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            StartCoroutine(Later(() => icon.sprite = IconFactory.Model(model, "KayKitAtlas", 200f, 20f, 160)));
+            var tag = UiSkin.Rect(rt, "Label", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(size * 1.1f, 46f));
+            UiSkin.Image(tag, UiSkin.Panel);
+            UiSkin.Text(tag, label, size > 150f ? 28f : 22f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+        }
+
+        private System.Collections.IEnumerator Later(Action a)
+        {
+            yield return null;
+            a();
+        }
+
+        private void BuildStatus()
+        {
+            var rt = UiSkin.Rect(SafeRoot, "Status", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1300f, 90f));
+            UiSkin.Image(rt, UiSkin.PanelSoft).raycastTarget = false;
+            Status = UiSkin.Text(rt, "", 32f, UiSkin.Parchment, TextAlignmentOptions.Center);
+            Status.margin = new Vector4(24, 0, 24, 0);
+            _statusGroup = rt.gameObject.AddComponent<CanvasGroup>();
+            _statusGroup.alpha = 0f;
+            _statusGroup.blocksRaycasts = false;
+        }
+
+        // ---------------- API ----------------
+
+        public void ShowStatus(string message, float seconds = 3.5f)
+        {
+            if (Status == null) return;
+            Status.text = message;
+            _statusUntil = Time.unscaledTime + seconds;
         }
 
         public void ShowLogin()
@@ -137,126 +320,163 @@ namespace CastleWars.Client
             CityRoot.SetActive(false);
         }
 
-        public void SetBuildChoices(BuildOptionDto[] options, Action<string> pick)
+        public void ShowCity(CityPayloadDto city)
         {
-            for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
-            if (options == null) return;
-            var font = UnityEngine.Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            int shown = 0;
-            for (int i = 0; i < options.Length && shown < 6; i++)
+            LoginRoot.SetActive(false);
+            CityRoot.SetActive(true);
+            _lordName.text = city.displayName;
+            _lordInfo.text = city.stateName + "\nPower " + Format(city.power) + "   Masons " + city.queueUsed + "/" + city.queueSlots;
+            _castleLevel.text = city.castleLevel.ToString();
+            foreach (var pair in _amounts)
             {
-                var option = options[i];
-                if (!option.available) continue;
-                var captured = option.kind;
-                var button = Button(BuildList, font, option.name, Vector2.zero, () => pick(captured));
-                button.GetComponent<RectTransform>().sizeDelta = new Vector2(130f, 56f);
-                shown++;
+                float amount = 0f, cap = 0f, rate = 0f;
+                if (city.resources != null) foreach (var r in city.resources) if (r.id == pair.Key) amount = r.amount;
+                if (city.storage != null) foreach (var s in city.storage) if (s.id == pair.Key) { cap = s.cap; rate = s.perHour; }
+                pair.Value.text = Format(Mathf.FloorToInt(amount)) + (cap > 0f && pair.Key != "tickets" ? "<size=62%><color=#A89F8C>/" + Format(Mathf.FloorToInt(cap)) + "</color></size>" : "");
+                var rt = _rates[pair.Key];
+                if (Mathf.Abs(rate) < 0.01f) rt.text = "";
+                else
+                {
+                    rt.text = (rate > 0 ? "+" : "") + (Mathf.Abs(rate) >= 10f ? Format(Mathf.RoundToInt(rate)) : rate.ToString("0.0")) + "/h";
+                    rt.color = rate > 0 ? UiSkin.Good : UiSkin.Bad;
+                }
             }
         }
 
-        private static GameObject Panel(Transform parent, Vector2 anchor, Vector2 size, Color color)
+        public void ShowHall(string title, Sprite icon, string body, string cost, string button, bool canPress)
         {
-            var go = new GameObject("Panel");
-            go.transform.SetParent(parent, false);
-            var rect = go.AddComponent<RectTransform>();
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = size;
-            var image = go.AddComponent<Image>();
-            image.color = color;
-            return go;
+            BuildRoot.SetActive(false);
+            DetailRoot.SetActive(true);
+            DetailTitle.text = title;
+            DetailIcon.sprite = icon;
+            Detail.text = body;
+            DetailCost.text = cost;
+            UpgradeLabel.text = button;
+            UpgradeButton.gameObject.SetActive(!string.IsNullOrEmpty(button));
+            UpgradeButton.interactable = canPress;
+            UpgradeButton.GetComponent<Image>().sprite = canPress ? UiSkin.ButtonGold : UiSkin.ButtonDisabled;
         }
 
-        private static Text Label(Transform parent, Font font, string value, int size, Vector2 position, Color color)
+        public void HideHall()
         {
-            var go = new GameObject("Label");
-            go.transform.SetParent(parent, false);
-            var rect = go.AddComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(520f, 40f);
-            rect.anchoredPosition = position;
-            var text = go.AddComponent<Text>();
-            text.font = font;
-            text.text = value;
-            text.fontSize = size;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = color;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            DetailRoot.SetActive(false);
+        }
+
+        public void SetBuildChoices(BuildOptionDto[] options, Action<string> pick, Action<string> confirm)
+        {
+            for (int i = BuildList.childCount - 1; i >= 0; i--) Destroy(BuildList.GetChild(i).gameObject);
+            if (options == null)
+            {
+                BuildRoot.SetActive(false);
+                return;
+            }
+            DetailRoot.SetActive(false);
+            BuildRoot.SetActive(true);
+            var sorted = new List<BuildOptionDto>(options);
+            sorted.Sort((a, b) => (b.available ? 1 : 0).CompareTo(a.available ? 1 : 0));
+            int shown = 0;
+            foreach (var option in sorted)
+            {
+                if (shown >= 7) break;
+                if (!option.available && option.blockCode == RuleCodes.Duplicate) continue;
+                shown++;
+                var card = UiSkin.Rect(BuildList, option.kind, Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(232f, 0f));
+                var img = UiSkin.Image(card, option.available ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled);
+                var b = card.gameObject.AddComponent<Button>();
+                b.targetGraphic = img;
+                var kind = option.kind;
+                b.onClick.AddListener(() => pick(kind));
+                var iconRt = UiSkin.Rect(card, "Icon", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(150f, 130f));
+                var icon = UiSkin.Image(iconRt, BuildingIcon(option.kind));
+                icon.preserveAspect = true;
+                icon.raycastTarget = false;
+                if (!option.available) icon.color = new Color(0.6f, 0.6f, 0.6f, 0.8f);
+                var nameRt = UiSkin.Rect(card, "Name", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 46f), new Vector2(-12f, 44f));
+                var n = UiSkin.Text(nameRt, option.name, 24f, option.available ? UiSkin.Parchment : UiSkin.Muted, TextAlignmentOptions.Center, true);
+                n.textWrappingMode = TextWrappingModes.NoWrap;
+                n.enableAutoSizing = true;
+                n.fontSizeMin = 16f;
+                n.fontSizeMax = 24f;
+                var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-12f, 40f));
+                var c = UiSkin.Text(costRt, option.available ? ShortCost(option.costs) : Short(option.blockMessage), 20f, option.available ? UiSkin.Gold : UiSkin.Bad, TextAlignmentOptions.Center);
+                c.textWrappingMode = TextWrappingModes.NoWrap;
+                c.enableAutoSizing = true;
+                c.fontSizeMin = 14f;
+                c.fontSizeMax = 20f;
+                if (option.available)
+                {
+                    var go = UiSkin.Button(card, "BUILD", new Vector2(1f, 1f), new Vector2(-50f, -26f), new Vector2(92f, 44f), () => confirm(kind), true, 18f);
+                }
+            }
+        }
+
+        public static Sprite BuildingIcon(string kind)
+        {
+            switch (kind)
+            {
+                case "RoyalCastle": return IconFactory.Model("Buildings/building_castle_blue");
+                case "Barracks": return IconFactory.Model("Buildings/building_barracks_blue");
+                case "ArcheryRange": return IconFactory.Model("Buildings/building_archeryrange_blue");
+                case "Farm": return IconFactory.Model("Buildings/building_windmill_blue");
+                case "LumberMill": return IconFactory.Model("Buildings/building_lumbermill_blue");
+                case "StoneQuarry":
+                case "IronMine":
+                case "GoldMine": return IconFactory.Model("Buildings/building_mine_blue");
+                case "Marketplace":
+                case "TradeCenter": return IconFactory.Model("Buildings/building_market_blue");
+                case "Blacksmith": return IconFactory.Model("Buildings/building_blacksmith_blue");
+                case "Tavern": return IconFactory.Model("Buildings/building_tavern_blue");
+                case "Academy":
+                case "HeroHall": return IconFactory.Model("Buildings/building_church_blue");
+                case "Watchtower": return IconFactory.Model("Buildings/building_tower_A_blue");
+                case "SiegeWorkshop":
+                case "DefensiveTowers": return IconFactory.Model("Buildings/building_tower_catapult_blue");
+                case "Embassy":
+                case "AllianceCenter": return IconFactory.Model("Buildings/building_tower_B_blue");
+                case "Harbor": return IconFactory.Model("Buildings/building_watermill_blue");
+                case "CityWalls": return IconFactory.Model("Neutral/wall_straight_gate");
+                case "Prison":
+                case "Treasury":
+                case "TrainingGrounds": return IconFactory.Model("Buildings/building_tower_base_blue");
+                default: return IconFactory.Model("Buildings/building_home_B_blue");
+            }
+        }
+
+        public static string CostLine(CostDto[] costs, CityPayloadDto city)
+        {
+            if (costs == null || costs.Length == 0) return "";
+            var text = "";
+            foreach (var c in costs)
+            {
+                float have = 0f;
+                if (city != null && city.resources != null) foreach (var r in city.resources) if (r.id == c.id) have = r.amount;
+                var color = have >= c.amount ? "#F2E6CC" : "#F07060";
+                text += "<color=" + color + ">" + Cap(c.id) + " " + Format(c.amount) + "</color>   ";
+            }
             return text;
         }
 
-        private static InputField Field(Transform parent, Font font, string placeholder, string value, Vector2 position)
+        private static string ShortCost(CostDto[] costs)
         {
-            var go = new GameObject(placeholder);
-            go.transform.SetParent(parent, false);
-            var rect = go.AddComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(420f, 48f);
-            rect.anchoredPosition = position;
-            var image = go.AddComponent<Image>();
-            image.color = new Color(0.16f, 0.13f, 0.10f, 1f);
-            var textGo = new GameObject("Text");
-            textGo.transform.SetParent(go.transform, false);
-            var textRect = textGo.AddComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(12f, 6f);
-            textRect.offsetMax = new Vector2(-12f, -6f);
-            var text = textGo.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = 20;
-            text.color = new Color(0.93f, 0.90f, 0.82f);
-            text.alignment = TextAnchor.MiddleLeft;
-            var field = go.AddComponent<InputField>();
-            field.textComponent = text;
-            field.text = value;
-            var phGo = new GameObject("Placeholder");
-            phGo.transform.SetParent(go.transform, false);
-            var phRect = phGo.AddComponent<RectTransform>();
-            phRect.anchorMin = Vector2.zero;
-            phRect.anchorMax = Vector2.one;
-            phRect.offsetMin = new Vector2(12f, 6f);
-            phRect.offsetMax = new Vector2(-12f, -6f);
-            var ph = phGo.AddComponent<Text>();
-            ph.font = font;
-            ph.fontSize = 20;
-            ph.fontStyle = FontStyle.Italic;
-            ph.color = new Color(0.55f, 0.48f, 0.36f);
-            ph.text = placeholder;
-            field.placeholder = ph;
-            return field;
+            if (costs == null) return "";
+            var parts = new List<string>();
+            foreach (var c in costs) parts.Add(Format(c.amount) + " " + Cap(c.id).Substring(0, Mathf.Min(4, c.id.Length)));
+            return string.Join(" · ", parts.ToArray());
         }
 
-        private static Button Button(Transform parent, Font font, string label, Vector2 position, UnityEngine.Events.UnityAction click)
+        private static string Short(string s)
         {
-            var go = new GameObject(label);
-            go.transform.SetParent(parent, false);
-            var rect = go.AddComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(200f, 52f);
-            rect.anchoredPosition = position;
-            var image = go.AddComponent<Image>();
-            image.color = new Color(0.45f, 0.34f, 0.14f, 1f);
-            var button = go.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(click);
-            var text = Label(go.transform, font, label, 18, Vector2.zero, new Color(0.96f, 0.92f, 0.82f));
-            text.rectTransform.anchorMin = Vector2.zero;
-            text.rectTransform.anchorMax = Vector2.one;
-            text.rectTransform.offsetMin = Vector2.zero;
-            text.rectTransform.offsetMax = Vector2.zero;
-            text.rectTransform.sizeDelta = Vector2.zero;
-            return button;
+            if (string.IsNullOrEmpty(s)) return "Locked";
+            return s.Length > 26 ? s.Substring(0, 24) + "…" : s;
         }
 
-        private static void PresetButton(Transform parent, Font font, string label, Vector2 corner, UnityEngine.Events.UnityAction click)
+        public static string Cap(string id) => string.IsNullOrEmpty(id) ? id : char.ToUpperInvariant(id[0]) + id.Substring(1);
+
+        public static string Format(int n)
         {
-            var button = Button(parent, font, label, Vector2.zero, click);
-            var rect = button.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0f, 0f);
-            rect.anchorMax = new Vector2(0f, 0f);
-            rect.pivot = new Vector2(0f, 0f);
-            rect.anchoredPosition = corner;
-            rect.sizeDelta = new Vector2(78f, 44f);
+            if (n >= 1000000) return (n / 1000000f).ToString("0.0") + "M";
+            if (n >= 10000) return (n / 1000f).ToString("0.0") + "K";
+            return n.ToString("#,0");
         }
     }
 }

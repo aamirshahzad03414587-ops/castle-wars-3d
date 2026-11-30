@@ -1,0 +1,528 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using CastleWars.Simulation;
+using UnityEngine;
+using Terrain = CastleWars.Simulation.Terrain;
+
+namespace CastleWars.Client
+{
+    /// <summary>
+    /// The on-device realm used when no Castle Wars server is configured (the phone build's default).
+    /// It answers the same routes as the ASP.NET API with the same shared rules (CityEngine, TrainingRules,
+    /// MarchMath, BattleResolver, NpcCamps, HeroForge) and the same JSON shapes, and saves to persistentDataPath.
+    /// It is single-player: other castles, states and weekly wars need the online server.
+    /// </summary>
+    public sealed class OfflineRealm
+    {
+        [Serializable] private class SavedBuilding { public string id; public string kind; public int level; public int x; public int y; public long finishesAt; }
+        [Serializable] private class SavedAmount { public string id; public string amount; }
+        [Serializable] private class SavedStack { public string unitId; public int tier; public int count; }
+        [Serializable] private class SavedOrder { public string id; public string unitId; public int tier; public int count; public string hall; public long finishesAt; }
+        [Serializable] private class SavedNpc { public string id; public string campId; public string name; public int x; public int y; public string terrain; public int level; public bool defeated; public SavedStack[] troops; }
+        [Serializable] private class SavedMarch { public string id; public string npcId; public long departsAt; public long arrivesAt; public SavedStack[] troops; public bool hasCommander; }
+        [Serializable] private class SavedCommander { public string id; public string name; public string title; public string role; public string rarity; public int attack; public int defense; public int health; public int armyBoost; public int power; public string abilityName; public string abilityType; public int abilityDamage; public int abilityCooldown; public int abilityBonus; }
+        [Serializable] private class SavedKey { public string key; public string json; }
+
+        [Serializable]
+        private class Save
+        {
+            public int version = 1;
+            public string accountId;
+            public string deviceId;
+            public string displayName;
+            public long lastResourceAt;
+            public SavedBuilding[] buildings;
+            public SavedAmount[] resources;
+            public SavedStack[] troops;
+            public SavedOrder[] training;
+            public SavedNpc[] npcs;
+            public bool hasMarch;
+            public SavedMarch march;
+            public bool hasCommander;
+            public SavedCommander commander;
+            public string lastReportJson;
+            public SavedKey[] keys;
+        }
+
+        [Serializable] private class ReportOut { public string marchId; public string npcId; public string npcName; public ReportBodyOut report; public CostDto[] rewards; }
+        [Serializable] private class ReportBodyOut { public int seed; public string winner; public string terrain; public string commanderName; public string summary; public RoundDto[] rounds; public CasualtyDto[] attacker; public CasualtyDto[] defender; }
+
+        public Func<DateTimeOffset> Clock = () => DateTimeOffset.UtcNow;
+        public static string SavePath => Path.Combine(Application.persistentDataPath, "castlewars-realm.json");
+        private Save _save;
+
+        public bool HasSave => File.Exists(SavePath);
+
+        public void Reset()
+        {
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            _save = null;
+        }
+
+        // ---------------- routes ----------------
+
+        public string Handle(string method, string path, string body, string key)
+        {
+            try
+            {
+                if (path == "/api/auth/guest") return Guest(body);
+                if (path == "/api/auth/register" || path == "/api/auth/login") return Error("offline", "Email accounts need the online server. Use Play to keep a kingdom on this phone.");
+                Load();
+                if (_save == null) return Error("unauthorized", "Start a kingdom first.");
+                if (!string.IsNullOrEmpty(key) && _save.keys != null)
+                {
+                    var stored = _save.keys.FirstOrDefault(k => k.key == key);
+                    if (stored != null) return stored.json;
+                }
+                string result;
+                if (method == "GET" && path == "/api/city") result = City(null);
+                else if (path == "/api/city/collect") result = City("collect");
+                else if (path == "/api/city/buildings") result = Place(body);
+                else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/upgrade")) result = Upgrade(path.Substring(20, path.Length - 28));
+                else if (method == "GET" && path == "/api/field") result = Field();
+                else if (path == "/api/field/train") result = Train(body);
+                else if (path == "/api/field/commander") result = Appoint(body);
+                else if (path == "/api/field/march") result = March(body);
+                else return Error("not_found", "This route is not available offline: " + path);
+                if (!string.IsNullOrEmpty(key) && !IsError(result))
+                {
+                    var keys = new List<SavedKey>(_save.keys ?? new SavedKey[0]) { new SavedKey { key = key, json = result } };
+                    if (keys.Count > 64) keys.RemoveRange(0, keys.Count - 64);
+                    _save.keys = keys.ToArray();
+                }
+                Persist();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                return Error("internal", "The realm stumbled: " + ex.Message);
+            }
+        }
+
+        private string Guest(string body)
+        {
+            var req = JsonUtility.FromJson<GuestRequestDto>(body ?? "{}");
+            Load();
+            if (_save == null)
+            {
+                var now = Clock();
+                var state = CityEngine.CreateNew(now, Guid.NewGuid());
+                _save = new Save
+                {
+                    accountId = Guid.NewGuid().ToString(),
+                    deviceId = req != null ? req.deviceId : "",
+                    displayName = req != null && !string.IsNullOrWhiteSpace(req.displayName) ? req.displayName.Trim() : "Lord of the Keep",
+                    npcs = NpcCamps.ForNewCity().Select(c => new SavedNpc
+                    {
+                        id = Guid.NewGuid().ToString(),
+                        campId = c.CampId,
+                        name = c.Name,
+                        x = c.X,
+                        y = c.Y,
+                        terrain = c.Terrain.ToString(),
+                        level = c.Level,
+                        defeated = false,
+                        troops = c.Troops.Select(t => new SavedStack { unitId = t.UnitId, tier = t.Tier, count = t.Count }).ToArray()
+                    }).ToArray(),
+                    troops = new SavedStack[0],
+                    training = new SavedOrder[0],
+                    keys = new SavedKey[0]
+                };
+                WriteState(state);
+                Persist();
+            }
+            var auth = new AuthDto
+            {
+                accessToken = "offline:" + _save.accountId,
+                refreshToken = "",
+                expiresAt = Clock().AddYears(10).ToString("o"),
+                accountId = _save.accountId,
+                displayName = _save.displayName,
+                isGuest = true,
+                stateId = "state-1"
+            };
+            return JsonUtility.ToJson(auth);
+        }
+
+        private string City(string action)
+        {
+            var now = Clock();
+            ResolveDue(now);
+            var state = ReadState();
+            var settled = CityEngine.Settle(state, now);
+            WriteState(settled.State);
+            var payload = Map(settled.State, now);
+            if (action == null) return JsonUtility.ToJson(payload);
+            return JsonUtility.ToJson(new MutationDto { replayed = false, city = payload });
+        }
+
+        private string Place(string body)
+        {
+            var req = JsonUtility.FromJson<PlaceRequestDto>(body ?? "{}");
+            if (req == null || !BuildingCatalog.TryGet(req.buildingId ?? "", out var def)) return Error(RuleCodes.UnknownBuilding, "That building is not in the ledger.");
+            var now = Clock();
+            ResolveDue(now);
+            var action = CityEngine.Place(ReadState(), Guid.NewGuid(), def.Id, req.x, req.y, now);
+            return Mutation(action, now);
+        }
+
+        private string Upgrade(string id)
+        {
+            if (!Guid.TryParse(id, out var guid)) return Error(RuleCodes.NotFound, "That hall is not in this city.");
+            var now = Clock();
+            ResolveDue(now);
+            var action = CityEngine.Upgrade(ReadState(), guid, now);
+            return Mutation(action, now);
+        }
+
+        private string Mutation(ActionResult action, DateTimeOffset now)
+        {
+            if (!action.Ok)
+            {
+                return JsonUtility.ToJson(new MutationDto { error = action.Code, message = action.Message, city = Map(action.State, now) });
+            }
+            WriteState(action.State);
+            return JsonUtility.ToJson(new MutationDto { replayed = false, city = Map(action.State, now) });
+        }
+
+        private string Field()
+        {
+            var now = Clock();
+            ResolveDue(now);
+            return JsonUtility.ToJson(Snapshot(now));
+        }
+
+        private string Train(string body)
+        {
+            var req = JsonUtility.FromJson<StackDto>(body ?? "{}");
+            var now = Clock();
+            ResolveDue(now);
+            if (req == null || !UnitCatalog.TryGet(req.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "Only infantry and archers can be raised in this build.");
+            if (req.count < 1 || req.count > TrainingRules.MaxCount || req.tier < 1 || req.tier > TroopTiers.MaxTier) return Error("bad_request", "Send a company of 1 to 200 at a tier from 1 to 6.");
+            var state = CityEngine.Settle(ReadState(), now).State;
+            int castle = Level(state, BuildingId.RoyalCastle);
+            int hall = Level(state, unit.Hall);
+            if (hall < 1) return Error("prerequisites", BuildingCatalog.Get(unit.Hall).Name + " has to be standing first.");
+            if (!UnitMath.CanTrain(castle, hall, unit, req.tier)) return Error("prerequisites", unit.Name + " tier " + req.tier + " is still locked.");
+            var queued = (_save.training ?? new SavedOrder[0]).Where(o => o.hall == unit.Hall.ToString()).ToList();
+            if (queued.Count >= TrainingRules.QueueSlots(hall)) return Error("queue_full", "That yard's drill queue is full.");
+            var cost = UnitMath.TrainCost(unit, req.count, req.tier);
+            if (!state.Resources.CanAfford(cost)) return Error("insufficient_resources", "The stores cannot cover that company.");
+            state.Resources = state.Resources.Spend(cost);
+            WriteState(state);
+            var finish = TrainingRules.ScheduleFinish(queued.Select(o => new TrainingOrder { Id = Guid.Parse(o.id), FinishesAt = new DateTimeOffset(o.finishesAt, TimeSpan.Zero) }).ToList(), now, TrainingRules.DurationSeconds(unit, req.count, hall));
+            var list = new List<SavedOrder>(_save.training ?? new SavedOrder[0])
+            {
+                new SavedOrder { id = Guid.NewGuid().ToString(), unitId = unit.Id, tier = req.tier, count = req.count, hall = unit.Hall.ToString(), finishesAt = finish.UtcTicks }
+            };
+            _save.training = list.ToArray();
+            return JsonUtility.ToJson(Snapshot(now));
+        }
+
+        private string Appoint(string body)
+        {
+            var req = JsonUtility.FromJson<AppointDto>(body ?? "{}");
+            var now = Clock();
+            ResolveDue(now);
+            if (_save.hasCommander) return Error("duplicate", "You already have a commander. This build keeps a single appointment.");
+            var state = ReadState();
+            var cost = ResourceBag.Of((ResourceId.Tickets, 1m));
+            if (!state.Resources.CanAfford(cost)) return Error("insufficient_resources", "Appointing a commander takes one ticket.");
+            var hero = HeroForge.FromDescription(req == null || string.IsNullOrWhiteSpace(req.description) ? "a warden of the ruined gate" : req.description, HeroRarity.Rare, new AbilitySignature[0]);
+            state.Resources = state.Resources.Spend(cost);
+            WriteState(state);
+            _save.hasCommander = true;
+            _save.commander = new SavedCommander
+            {
+                id = Guid.NewGuid().ToString(), name = hero.Name, title = hero.Title, role = hero.Role.ToString(), rarity = hero.Rarity.ToString(),
+                attack = hero.Attack, defense = hero.Defense, health = hero.Health, armyBoost = hero.ArmyBoost, power = hero.Power,
+                abilityName = hero.Ability.Name, abilityType = hero.Ability.Type.ToString(), abilityDamage = hero.Ability.Damage,
+                abilityCooldown = hero.Ability.CooldownSec, abilityBonus = hero.Ability.Bonus
+            };
+            return JsonUtility.ToJson(Snapshot(now));
+        }
+
+        [Serializable] private class MarchBody { public string npcId; public StackDto[] stacks; }
+
+        private string March(string body)
+        {
+            var req = JsonUtility.FromJson<MarchBody>(body ?? "{}");
+            var now = Clock();
+            ResolveDue(now);
+            if (_save.hasMarch) return Error("busy", "A company is already on the road.");
+            var npc = (_save.npcs ?? new SavedNpc[0]).FirstOrDefault(n => n.id == (req != null ? req.npcId : ""));
+            if (npc == null) return Error("not_found", "That camp is not on your map.");
+            if (npc.defeated) return Error("defeated", "That camp is already broken.");
+            var wanted = new List<ArmyStack>();
+            if (req.stacks != null)
+            {
+                foreach (var s in req.stacks)
+                {
+                    if (s == null || s.count <= 0) continue;
+                    if (!UnitCatalog.TryGet(s.unitId ?? "", out var unit) || !TrainingRules.IsDrillClass(unit.Class)) return Error("not_trainable", "This march can take infantry and archers only.");
+                    wanted.Add(new ArmyStack { UnitId = unit.Id, Tier = s.tier, Count = s.count });
+                }
+            }
+            if (wanted.Count == 0) return Error("bad_request", "Send at least one soldier.");
+            var troops = new List<SavedStack>(_save.troops ?? new SavedStack[0]);
+            foreach (var w in wanted)
+            {
+                var row = troops.FirstOrDefault(t => t.unitId == w.UnitId && t.tier == w.Tier);
+                if (row == null || row.count < w.Count) return Error("insufficient_troops", "You don't have those soldiers at home.");
+            }
+            foreach (var w in wanted)
+            {
+                var row = troops.First(t => t.unitId == w.UnitId && t.tier == w.Tier);
+                row.count -= w.Count;
+                if (row.count == 0) troops.Remove(row);
+            }
+            _save.troops = troops.ToArray();
+            int seconds = MarchMath.TravelSeconds(MarchMath.Distance(npc.x, npc.y), MarchMath.SlowestSpeed(wanted));
+            _save.hasMarch = true;
+            _save.march = new SavedMarch
+            {
+                id = Guid.NewGuid().ToString(),
+                npcId = npc.id,
+                departsAt = now.UtcTicks,
+                arrivesAt = now.AddSeconds(seconds).UtcTicks,
+                troops = wanted.Select(w => new SavedStack { unitId = w.UnitId, tier = w.Tier, count = w.Count }).ToArray(),
+                hasCommander = _save.hasCommander
+            };
+            return JsonUtility.ToJson(Snapshot(now));
+        }
+
+        // ---------------- clock-driven resolution ----------------
+
+        private void ResolveDue(DateTimeOffset now)
+        {
+            var orders = new List<SavedOrder>(_save.training ?? new SavedOrder[0]);
+            foreach (var o in orders.Where(o => o.finishesAt <= now.UtcTicks).OrderBy(o => o.finishesAt).ToList())
+            {
+                AddTroops(o.unitId, o.tier, o.count);
+                orders.Remove(o);
+            }
+            _save.training = orders.ToArray();
+            if (_save.hasMarch && _save.march != null && _save.march.arrivesAt <= now.UtcTicks)
+            {
+                var march = _save.march;
+                var npc = _save.npcs.First(n => n.id == march.npcId);
+                if (!Enum.TryParse(npc.terrain, out Terrain terrain)) terrain = Terrain.Plains;
+                CommanderEffect effect = null;
+                if (march.hasCommander && _save.hasCommander)
+                {
+                    var c = _save.commander;
+                    effect = new CommanderEffect
+                    {
+                        Name = c.name, ArmyBoost = c.armyBoost, AbilityType = (AbilityType)Enum.Parse(typeof(AbilityType), c.abilityType),
+                        AbilityDamage = c.abilityDamage, AbilityCooldown = c.abilityCooldown, AbilityBonus = c.abilityBonus
+                    };
+                }
+                var attackers = march.troops.Select(t => new ArmyStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList();
+                var defenders = npc.troops.Where(t => t.count > 0).Select(t => new ArmyStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList();
+                int seed = Math.Abs(march.id.GetHashCode());
+                var report = BattleResolver.Resolve(attackers, defenders, terrain, effect, seed);
+                foreach (var line in report.Attacker) if (line.Remaining > 0) AddTroops(line.UnitId, line.Tier, line.Remaining);
+                var reward = new ResourceBag();
+                if (report.Winner == "attacker" && !npc.defeated)
+                {
+                    npc.defeated = true;
+                    reward = NpcCamps.VictoryLoot(npc.level);
+                    var state = ReadState();
+                    state.Resources = state.Resources.Add(reward);
+                    WriteState(state);
+                }
+                var output = new ReportOut
+                {
+                    marchId = march.id,
+                    npcId = npc.id,
+                    npcName = npc.name,
+                    rewards = Costs(reward),
+                    report = new ReportBodyOut
+                    {
+                        seed = report.Seed,
+                        winner = report.Winner,
+                        terrain = report.Terrain.ToString(),
+                        commanderName = report.CommanderName ?? "",
+                        summary = report.Summary ?? "",
+                        rounds = report.Rounds.Select(r => new RoundDto { number = r.Number, attackerDamage = r.AttackerDamage, defenderDamage = r.DefenderDamage, attackerMorale = r.AttackerMorale, defenderMorale = r.DefenderMorale, note = r.Note }).ToArray(),
+                        attacker = report.Attacker.Select(Casualty).ToArray(),
+                        defender = report.Defender.Select(Casualty).ToArray()
+                    }
+                };
+                _save.lastReportJson = JsonUtility.ToJson(output);
+                _save.hasMarch = false;
+                _save.march = null;
+            }
+        }
+
+        private static CasualtyDto Casualty(CasualtyLine l) => new CasualtyDto { unitId = l.UnitId, tier = l.Tier, lost = l.Lost, remaining = l.Remaining };
+
+        private void AddTroops(string unitId, int tier, int count)
+        {
+            var troops = new List<SavedStack>(_save.troops ?? new SavedStack[0]);
+            var row = troops.FirstOrDefault(t => t.unitId == unitId && t.tier == tier);
+            if (row == null) troops.Add(new SavedStack { unitId = unitId, tier = tier, count = count });
+            else row.count += count;
+            _save.troops = troops.ToArray();
+        }
+
+        private FieldDto Snapshot(DateTimeOffset now)
+        {
+            var npcs = (_save.npcs ?? new SavedNpc[0]).OrderBy(n => n.level).ToArray();
+            var field = new FieldDto
+            {
+                serverNow = now.ToUniversalTime().ToString("o"),
+                troops = (_save.troops ?? new SavedStack[0]).Where(t => t.count > 0).OrderBy(t => t.unitId).Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray(),
+                training = (_save.training ?? new SavedOrder[0]).OrderBy(o => o.finishesAt).Select(o => new TrainingDto { id = o.id, unitId = o.unitId, tier = o.tier, count = o.count, hall = o.hall, finishesAt = Iso(o.finishesAt) }).ToArray(),
+                hasCommander = _save.hasCommander,
+                commander = _save.hasCommander ? new CommanderDto { id = _save.commander.id, name = _save.commander.name, title = _save.commander.title, role = _save.commander.role, rarity = _save.commander.rarity, power = _save.commander.power, abilityName = _save.commander.abilityName, abilityType = _save.commander.abilityType } : new CommanderDto(),
+                npcs = npcs.Select(n => new NpcDto { id = n.id, campId = n.campId, name = n.name, x = n.x, y = n.y, terrain = n.terrain, level = n.level, defeated = n.defeated, troops = (n.troops ?? new SavedStack[0]).Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray() }).ToArray(),
+                hasMarch = _save.hasMarch,
+                march = _save.hasMarch ? new MarchDto { id = _save.march.id, npcId = _save.march.npcId, npcName = npcs.First(n => n.id == _save.march.npcId).name, departsAt = Iso(_save.march.departsAt), arrivesAt = Iso(_save.march.arrivesAt), troops = _save.march.troops.Select(t => new StackDto { unitId = t.unitId, tier = t.tier, count = t.count }).ToArray() } : new MarchDto(),
+                hasReport = !string.IsNullOrEmpty(_save.lastReportJson),
+                reportJson = _save.lastReportJson ?? ""
+            };
+            return field;
+        }
+
+        // ---------------- mapping (mirrors server CityMapper) ----------------
+
+        private CityPayloadDto Map(CityState state, DateTimeOffset now)
+        {
+            int castleLevel = CityEngine.CastleLevel(state);
+            int warehouse = CityEngine.WarehouseLevel(state);
+            int heroHall = CityEngine.HeroHallLevel(state);
+            var rates = CityEngine.ProductionPerHour(state);
+            decimal upkeep = CityEngine.FoodUpkeepPerHour(state.Troops);
+            int queueSlots = BuildingCatalog.QueueSlotsForCastleLevel(castleLevel);
+            int queueUsed = CityEngine.QueueUsed(state, now);
+            bool queueFull = queueUsed >= queueSlots;
+            var resources = new List<ResourceDto>();
+            var storage = new List<StorageDto>();
+            foreach (var id in ResourceIds.All)
+            {
+                resources.Add(new ResourceDto { id = ResourceIds.Key(id), amount = F(state.Resources[id]) });
+                decimal perHour = rates[id];
+                if (id == ResourceId.Food) perHour -= upkeep;
+                storage.Add(new StorageDto { id = ResourceIds.Key(id), cap = F(BuildingCatalog.StorageCap(id, castleLevel, warehouse, heroHall)), protectedAmount = F(BuildingCatalog.ProtectedAmount(id, warehouse)), perHour = F(perHour) });
+            }
+            var buildings = new List<BuildingDto>();
+            foreach (var b in state.Buildings.OrderBy(i => i.Kind.ToString(), StringComparer.Ordinal))
+            {
+                var def = BuildingCatalog.Get(b.Kind);
+                bool busy = b.FinishesAt.HasValue && b.FinishesAt.Value > now;
+                int next = Math.Min(BuildingCatalog.MaxLevel, b.Level + 1);
+                var spec = b.Level >= BuildingCatalog.MaxLevel ? null : BuildingCatalog.Level(b.Kind, Math.Max(1, next));
+                string code = "", message = "";
+                bool can = true;
+                if (b.Level >= BuildingCatalog.MaxLevel) { can = false; code = RuleCodes.MaxLevel; message = "This building has reached level 30."; }
+                else if (busy) { can = false; code = RuleCodes.Busy; message = "Masons are already working here."; }
+                else if (queueFull) { can = false; code = RuleCodes.QueueFull; message = "Every mason is already at work."; }
+                else if (spec != null && !state.Resources.CanAfford(spec.Cost)) { can = false; code = RuleCodes.CannotAfford; message = "The stores cannot cover that."; }
+                buildings.Add(new BuildingDto
+                {
+                    id = b.Id.ToString(), kind = b.Kind.ToString(), name = def.Name, level = b.Level, x = b.X, y = b.Y, width = def.Width, height = def.Height,
+                    stage = BuildingCatalog.VisualStage(b.Level), busy = busy, finishesAt = busy ? b.FinishesAt.Value.ToUniversalTime().ToString("o") : "",
+                    nextLevel = b.Level >= BuildingCatalog.MaxLevel ? b.Level : next, nextSeconds = spec != null ? spec.Seconds : 0, canUpgrade = can,
+                    blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost)
+                });
+            }
+            var options = CityEngine.BuildOptions(state, now).Select(o => new BuildOptionDto
+            {
+                kind = o.Kind.ToString(), name = o.Name, width = o.Width, height = o.Height, seconds = o.Seconds, available = o.Available,
+                blockCode = o.BlockCode, blockMessage = o.BlockMessage, bespokeMesh = o.BespokeMesh, costs = Costs(o.Cost)
+            }).ToArray();
+            return new CityPayloadDto
+            {
+                serverNow = now.ToUniversalTime().ToString("o"), accountId = _save.accountId, displayName = _save.displayName, isGuest = true,
+                stateId = "state-1", stateName = KingdomRules.StateName(1) + " (this phone)", castleLevel = castleLevel, queueSlots = queueSlots, queueUsed = queueUsed,
+                power = CityEngine.CityPower(state), castleSkinId = "", legionSkinId = "", cosmeticsAffectStats = false,
+                resources = resources.ToArray(), storage = storage.ToArray(), buildings = buildings.ToArray(), buildOptions = options
+            };
+        }
+
+        private static CostDto[] Costs(ResourceBag bag)
+        {
+            var list = new List<CostDto>();
+            foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Wood, ResourceId.Stone, ResourceId.Iron })
+            {
+                int amount = (int)bag[id];
+                if (amount > 0) list.Add(new CostDto { id = ResourceIds.Key(id), amount = amount });
+            }
+            return list.ToArray();
+        }
+
+        // ---------------- persistence ----------------
+
+        private CityState ReadState()
+        {
+            var bag = new ResourceBag();
+            foreach (var r in _save.resources ?? new SavedAmount[0])
+            {
+                if (ResourceIds.TryParse(r.id, out var id)) bag = bag.Set(id, decimal.Parse(r.amount, CultureInfo.InvariantCulture));
+            }
+            return new CityState
+            {
+                Buildings = (_save.buildings ?? new SavedBuilding[0]).Select(b => new PlacedBuilding
+                {
+                    Id = Guid.Parse(b.id), Kind = (BuildingId)Enum.Parse(typeof(BuildingId), b.kind), Level = b.level, X = b.x, Y = b.y,
+                    FinishesAt = b.finishesAt > 0 ? new DateTimeOffset(b.finishesAt, TimeSpan.Zero) : (DateTimeOffset?)null
+                }).ToList(),
+                Resources = bag,
+                LastResourceAt = new DateTimeOffset(_save.lastResourceAt, TimeSpan.Zero),
+                Troops = new List<TroopStack>()
+            };
+        }
+
+        private void WriteState(CityState state)
+        {
+            _save.lastResourceAt = state.LastResourceAt.UtcTicks;
+            _save.resources = state.Resources.Entries().Select(e => new SavedAmount { id = ResourceIds.Key(e.Id), amount = e.Amount.ToString(CultureInfo.InvariantCulture) }).ToArray();
+            _save.buildings = state.Buildings.Select(b => new SavedBuilding { id = b.Id.ToString(), kind = b.Kind.ToString(), level = b.Level, x = b.X, y = b.Y, finishesAt = b.FinishesAt.HasValue ? b.FinishesAt.Value.UtcTicks : 0 }).ToArray();
+        }
+
+        private void Load()
+        {
+            if (_save != null) return;
+            if (!File.Exists(SavePath)) return;
+            _save = JsonUtility.FromJson<Save>(File.ReadAllText(SavePath));
+        }
+
+        private void Persist()
+        {
+            if (_save == null) return;
+            var tmp = SavePath + ".tmp";
+            File.WriteAllText(tmp, JsonUtility.ToJson(_save));
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            File.Move(tmp, SavePath);
+        }
+
+        private static int Level(CityState state, BuildingId kind)
+        {
+            var row = state.Buildings.FirstOrDefault(b => b.Kind == kind);
+            return row != null ? row.Level : 0;
+        }
+
+        private static bool IsError(string json) => json.Contains("\"error\":\"") && !json.Contains("\"error\":\"\"");
+        private static string Iso(long ticks) => new DateTimeOffset(ticks, TimeSpan.Zero).ToString("o");
+        private static float F(decimal v) => (float)decimal.Round(v, 2, MidpointRounding.AwayFromZero);
+        private static string Error(string code, string message) => "{\"error\":\"" + code + "\",\"message\":\"" + message.Replace("\"", "'") + "\"}";
+
+        /// <summary>Test hook: moves every timer forward so a test or a capture does not have to wait.</summary>
+        public void FastForward(TimeSpan span)
+        {
+            Load();
+            if (_save == null) return;
+            long d = span.Ticks;
+            _save.lastResourceAt -= d;
+            if (_save.buildings != null) foreach (var b in _save.buildings) if (b.finishesAt > 0) b.finishesAt -= d;
+            if (_save.training != null) foreach (var o in _save.training) o.finishesAt -= d;
+            if (_save.hasMarch && _save.march != null) { _save.march.departsAt -= d; _save.march.arrivesAt -= d; }
+            Persist();
+        }
+    }
+}

@@ -193,6 +193,7 @@ namespace CastleWars.Client
         public string terrain;
         public int level;
         public bool defeated;
+        public StackDto[] troops;
     }
 
     [Serializable]
@@ -203,6 +204,7 @@ namespace CastleWars.Client
         public string npcName;
         public string departsAt;
         public string arrivesAt;
+        public StackDto[] troops;
     }
 
     [Serializable]
@@ -221,6 +223,17 @@ namespace CastleWars.Client
         public string commanderName;
         public string terrain;
         public RoundDto[] rounds;
+        public CasualtyDto[] attacker;
+        public CasualtyDto[] defender;
+    }
+
+    [Serializable]
+    public class CasualtyDto
+    {
+        public string unitId;
+        public int tier;
+        public int lost;
+        public int remaining;
     }
 
     [Serializable]
@@ -250,6 +263,9 @@ namespace CastleWars.Client
     {
         public string BaseUrl = "http://127.0.0.1:5088";
         public string AccessToken;
+        /// <summary>When set, every route is answered on the device by the offline realm instead of over HTTP.</summary>
+        public OfflineRealm Offline;
+        public bool IsOffline => Offline != null;
 
         public void Guest(string deviceId, string displayName, Action<AuthDto> ok, Action<string> fail)
         {
@@ -323,6 +339,11 @@ namespace CastleWars.Client
             StartCoroutine(Post("/api/field/march", body, key, text => FinishField(text, ok, fail), fail));
         }
 
+        public void MarchRaw(string json, string key, Action<FieldDto> ok, Action<string> fail)
+        {
+            StartCoroutine(Post("/api/field/march", json, key, text => FinishField(text, ok, fail), fail));
+        }
+
         public void Collect(string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
         {
             StartCoroutine(Post("/api/city/collect", "{}", idempotencyKey, text => FinishCity(text, ok, fail), fail));
@@ -370,6 +391,12 @@ namespace CastleWars.Client
 
         private IEnumerator Send(string method, string path, string json, string idempotencyKey, Action<string> ok, Action<string> fail)
         {
+            if (Offline != null)
+            {
+                yield return null;
+                ok(Offline.Handle(method, path, json, idempotencyKey));
+                yield break;
+            }
             var url = BaseUrl.TrimEnd('/') + path;
             using (var request = new UnityWebRequest(url, method))
             {

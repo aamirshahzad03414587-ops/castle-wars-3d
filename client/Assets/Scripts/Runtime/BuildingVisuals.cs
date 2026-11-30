@@ -1,16 +1,67 @@
+using System.Collections.Generic;
 using CastleWars.Simulation;
+using TMPro;
 using UnityEngine;
 
 namespace CastleWars.Client
 {
     /// <summary>
-    /// Procedural building meshes. Seven core halls have a distinct silhouette.
-    /// Everything else is a labeled crate. Stages 1 through 6 add mass.
-    /// These are temporary. See docs/ASSETS.md.
+    /// Real 3D halls built from the CC0 KayKit Medieval Hexagon models.
+    /// Every hall has a main model plus stage pieces that appear as it levels:
+    /// stage 1 (L1-5) bare hall, 2 (L6-10) yard props, 3 (L11-15) fences and banners,
+    /// 4 (L16-20) an annex building, 5 (L21-25) towers and stone walls, 6 (L26-30) a grander hall with gold standards.
+    /// A hall under construction is wrapped in scaffolding; a hall at level 0 shows the foundation stages.
     /// </summary>
     public static class BuildingVisuals
     {
-        public static BuildingView Create(Transform parent, string instanceId, string kind, int level, int x, int y, int width, int height, bool bespoke)
+        public const float ModelScale = 2.2f;
+        public const float FacingYaw = 215f;
+
+        private sealed class Recipe
+        {
+            public string Main;
+            public string Annex;
+            public string[] Yard;
+            public bool Walls;
+            public bool Towers;
+            public Recipe(string main, string annex, string[] yard, bool walls = false, bool towers = false)
+            {
+                Main = main; Annex = annex; Yard = yard; Walls = walls; Towers = towers;
+            }
+        }
+
+        private static readonly Dictionary<BuildingId, Recipe> Recipes = new Dictionary<BuildingId, Recipe>
+        {
+            { BuildingId.RoyalCastle, new Recipe("building_castle_blue", "building_tower_B_blue", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
+            { BuildingId.Barracks, new Recipe("building_barracks_blue", "building_tower_base_blue", new[] { "weaponrack", "target", "barrel" }) },
+            { BuildingId.ArcheryRange, new Recipe("building_archeryrange_blue", "building_home_A_blue", new[] { "target", "bucket_arrows", "target" }) },
+            { BuildingId.CavalryStables, new Recipe("building_home_B_blue", "building_lumbermill_blue", new[] { "sack", "wheelbarrow", "bucket_water" }) },
+            { BuildingId.SiegeWorkshop, new Recipe("building_tower_catapult_blue", "building_blacksmith_blue", new[] { "projectile_catapult", "resource_lumber", "crate_long_A" }) },
+            { BuildingId.Academy, new Recipe("building_church_blue", "building_home_A_blue", new[] { "crate_open", "barrel", "sack" }) },
+            { BuildingId.Hospital, new Recipe("building_home_B_blue", "building_home_A_blue", new[] { "tent", "bucket_water", "crate_B_small" }) },
+            { BuildingId.Marketplace, new Recipe("building_market_blue", "building_home_A_blue", new[] { "crate_open", "sack", "barrel" }) },
+            { BuildingId.Embassy, new Recipe("building_tower_B_blue", "building_home_B_blue", new[] { "flag_blue", "barrel", "crate_A_small" }) },
+            { BuildingId.Blacksmith, new Recipe("building_blacksmith_blue", "building_home_A_blue", new[] { "weaponrack", "barrel", "crate_long_C" }) },
+            { BuildingId.Watchtower, new Recipe("building_tower_A_blue", null, new[] { "flag_blue", "ladder" }) },
+            { BuildingId.Warehouse, new Recipe("building_home_B_blue", "building_home_A_blue", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
+            { BuildingId.Farm, new Recipe("building_grain", "building_windmill_blue", new[] { "sack", "wheelbarrow", "fence_wood_straight" }) },
+            { BuildingId.LumberMill, new Recipe("building_lumbermill_blue", "building_home_A_blue", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
+            { BuildingId.StoneQuarry, new Recipe("building_mine_blue", "building_home_A_blue", new[] { "resource_stone", "resource_stone", "wheelbarrow" }) },
+            { BuildingId.IronMine, new Recipe("building_mine_blue", "building_blacksmith_blue", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
+            { BuildingId.GoldMine, new Recipe("building_mine_blue", "building_well_blue", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
+            { BuildingId.TrainingGrounds, new Recipe("building_tower_base_blue", "building_barracks_blue", new[] { "target", "weaponrack", "tent" }) },
+            { BuildingId.HeroHall, new Recipe("building_church_blue", "building_tower_A_blue", new[] { "flag_blue", "barrel", "crate_open" }) },
+            { BuildingId.AllianceCenter, new Recipe("building_tower_B_blue", "building_church_blue", new[] { "flag_blue", "flag_blue", "tent" }) },
+            { BuildingId.Tavern, new Recipe("building_tavern_blue", "building_well_blue", new[] { "barrel", "barrel", "crate_long_A" }) },
+            { BuildingId.TradeCenter, new Recipe("building_market_blue", "building_tavern_blue", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
+            { BuildingId.Prison, new Recipe("building_tower_base_blue", "building_tower_A_blue", new[] { "barrel", "crate_B_big" }) },
+            { BuildingId.CityWalls, new Recipe("wall_straight_gate", "building_tower_A_blue", new[] { "flag_blue" }, true, true) },
+            { BuildingId.DefensiveTowers, new Recipe("building_tower_catapult_blue", null, new[] { "projectile_catapult" }) },
+            { BuildingId.Harbor, new Recipe("building_watermill_blue", "building_market_blue", new[] { "crate_long_B", "barrel", "sack" }) },
+            { BuildingId.Treasury, new Recipe("building_tower_base_blue", "building_well_blue", new[] { "crate_open", "crate_A_big", "barrel" }) }
+        };
+
+        public static BuildingView Create(Transform parent, string instanceId, string kind, int level, int x, int y, int width, int height, bool bespoke, bool busy = false, bool ghost = false)
         {
             var root = new GameObject(kind);
             root.transform.SetParent(parent, false);
@@ -23,50 +74,288 @@ namespace CastleWars.Client
             view.CellY = y;
             int stage = BuildingCatalog.VisualStage(level);
             view.Stage = stage;
-            foreach (var box in MeshRecipes.Boxes(kind, Mathf.Max(1, stage), width, height))
+
+            float footprint = Mathf.Min(width, height) * CityTerrain.Cell;
+            float wide = Mathf.Max(width, height) * CityTerrain.Cell;
+            if (!System.Enum.TryParse(kind, out BuildingId id)) id = BuildingId.Warehouse;
+            Recipes.TryGetValue(id, out var recipe);
+            if (recipe == null) recipe = Recipes[BuildingId.Warehouse];
+            var body = new GameObject("Model").transform;
+            body.SetParent(root.transform, false);
+            body.localRotation = Quaternion.Euler(0f, FacingYaw, 0f);
+            int seed = Hash(instanceId);
+
+            if (level <= 0)
             {
-                Block(root.transform, new Vector3(box.X, box.Y, box.Z), new Vector3(box.Width, box.Height, box.Depth), new Color(box.R, box.G, box.B));
+                string piece = "Neutral/building_stage_A";
+                Fit(ArtLibrary.Spawn(piece, body, Vector3.zero), footprint * 0.7f, ModelScale);
             }
-            if (!bespoke)
+            else if (id == BuildingId.RoyalCastle)
             {
-                var flag = new GameObject("Name");
-                flag.transform.SetParent(root.transform, false);
-                flag.transform.localPosition = new Vector3(0f, 1.6f + stage * 0.15f, 0f);
-                var name = flag.AddComponent<TextMesh>();
-                name.text = kind;
-                name.characterSize = 0.12f;
-                name.anchor = TextAnchor.MiddleCenter;
-                name.color = Color.white;
-                name.fontSize = 32;
+                Castle(body, stage, footprint);
             }
-            var label = new GameObject("TEMPORARY");
-            label.transform.SetParent(root.transform, false);
-            label.transform.localPosition = new Vector3(0f, 2.2f + stage * 0.35f, 0f);
-            var text = label.AddComponent<TextMesh>();
-            text.text = "TEMPORARY";
-            text.characterSize = 0.18f;
-            text.anchor = TextAnchor.MiddleCenter;
-            text.alignment = TextAlignment.Center;
-            text.color = new Color(0.86f, 0.72f, 0.38f);
-            text.fontSize = 48;
-            var note = root.AddComponent<TemporaryVisual>();
-            note.ReplacementNote = "Replace " + kind + " stage " + stage + " with an authored mesh. Level " + level + ".";
+            else if (id == BuildingId.CityWalls)
+            {
+                Walls(body, stage, wide, footprint);
+            }
+            else
+            {
+                float grand = stage >= 6 ? 1.12f : 1f;
+                var main = ArtLibrary.Spawn(Path(recipe.Main), body, Vector3.zero);
+                float s = Fit(main, footprint * (recipe.Annex != null && stage >= 4 ? 0.72f : 0.86f), ModelScale * grand);
+                if (recipe.Annex != null && stage >= 4)
+                {
+                    main.transform.localPosition = new Vector3(footprint * 0.12f, 0f, footprint * 0.1f);
+                    var annex = ArtLibrary.Spawn(Path(recipe.Annex), body, new Vector3(-footprint * 0.32f, 0f, -footprint * 0.28f), 1f, 90f);
+                    Fit(annex, footprint * 0.38f, ModelScale * 0.6f);
+                }
+                if (id == BuildingId.Farm)
+                {
+                    // Fields spread across the plot; the windmill annex appears from stage 2.
+                    main.transform.localPosition = Vector3.zero;
+                    Fit(main, footprint * 0.95f, 99f);
+                    if (stage >= 2 && stage < 4)
+                    {
+                        var mill = ArtLibrary.Spawn(Path(recipe.Annex), body, new Vector3(-footprint * 0.28f, 0f, -footprint * 0.25f), 1f, 30f);
+                        Fit(mill, footprint * 0.4f, ModelScale * 0.55f);
+                    }
+                }
+                Yard(body, recipe, stage, footprint, seed);
+                if (stage >= 3) Fences(body, footprint, stage >= 5);
+                if (stage >= 5 && recipe.Towers == false && id != BuildingId.Watchtower && id != BuildingId.DefensiveTowers)
+                {
+                    var tower = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(footprint * 0.4f, 0f, -footprint * 0.4f));
+                    Fit(tower, footprint * 0.22f, ModelScale * 0.45f);
+                }
+                if (stage >= 6) Standards(body, footprint);
+            }
+
+            if (busy && level > 0)
+            {
+                var scaffold = ArtLibrary.Spawn("Neutral/building_scaffolding", body, new Vector3(footprint * 0.05f, 0f, 0f), 1f, 0f);
+                Fit(scaffold, footprint * 0.95f, ModelScale * 1.2f);
+            }
+
+            if (ghost)
+            {
+                ArtLibrary.Paint(root, ArtLibrary.Material("KayKitAtlasGhost"), false);
+            }
+            else
+            {
+                Badge(root.transform, level, Height(root) + 0.5f, busy);
+            }
+
             var collider = root.AddComponent<BoxCollider>();
-            collider.size = new Vector3(width * CityTerrain.Cell * 0.92f, 1.2f + stage, height * CityTerrain.Cell * 0.92f);
+            var bounds = ArtLibrary.LocalBounds(root);
+            collider.size = new Vector3(width * CityTerrain.Cell * 0.92f, Mathf.Max(1.2f, bounds.size.y), height * CityTerrain.Cell * 0.92f);
             collider.center = new Vector3(0f, collider.size.y * 0.5f, 0f);
             return view;
         }
 
-        private static void Block(Transform parent, Vector3 local, Vector3 scale, Color color)
+        private static void Castle(Transform body, int stage, float footprint)
         {
-            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.name = "TEMPORARY block";
-            cube.transform.SetParent(parent, false);
-            cube.transform.localPosition = local + new Vector3(0f, scale.y * 0.5f, 0f);
-            cube.transform.localScale = scale;
-            cube.GetComponent<Renderer>().sharedMaterial = CityMaterials.Make(color);
-            var own = cube.GetComponent<Collider>();
-            if (own != null) Object.Destroy(own);
+            float grand = 1f + (stage - 1) * 0.04f;
+            var keep = ArtLibrary.Spawn("Buildings/building_castle_blue", body, Vector3.zero);
+            Fit(keep, footprint * 0.62f, ModelScale * grand);
+            float r = footprint * 0.43f;
+            // Stage 1: a timber palisade around the keep.
+            if (stage <= 2)
+            {
+                Ring(body, "Neutral/fence_wood_straight", r, 0.6f, stage >= 2 ? 1 : 2);
+            }
+            else
+            {
+                Ring(body, "Neutral/fence_stone_straight", r, 0.62f, 1);
+            }
+            if (stage >= 2)
+            {
+                Corner(body, "Buildings/building_tower_A_blue", r, new[] { 0 }, 0.42f);
+                Corner(body, "Buildings/building_tower_A_blue", r, new[] { 1 }, 0.42f);
+            }
+            if (stage >= 3)
+            {
+                Prop(body, "Props/barrel", new Vector3(r * 0.55f, 0f, -r * 0.7f));
+                Prop(body, "Props/crate_A_big", new Vector3(r * 0.7f, 0f, -r * 0.5f));
+                Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, -r * 0.75f), 90f);
+            }
+            if (stage >= 4)
+            {
+                Corner(body, "Buildings/building_tower_B_blue", r, new[] { 2, 3 }, 0.5f);
+                Standards(body, footprint * 0.8f);
+            }
+            if (stage >= 5)
+            {
+                var gate = ArtLibrary.Spawn("Neutral/wall_straight_gate", body, new Vector3(0f, 0f, r + 0.1f), 1f, 0f);
+                Fit(gate, footprint * 0.34f, ModelScale * 0.5f);
+                var cat = ArtLibrary.Spawn("Buildings/building_tower_catapult_blue", body, new Vector3(-r * 0.62f, 0f, r * 0.3f), 1f, 180f);
+                Fit(cat, footprint * 0.18f, ModelScale * 0.5f);
+            }
+            if (stage >= 6)
+            {
+                var church = ArtLibrary.Spawn("Buildings/building_church_blue", body, new Vector3(r * 0.55f, 0f, r * 0.45f), 1f, 180f);
+                Fit(church, footprint * 0.22f, ModelScale * 0.5f);
+            }
+        }
+
+        private static void Walls(Transform body, int stage, float wide, float deep)
+        {
+            int segments = 2 + Mathf.Min(2, stage / 2);
+            float seg = wide / segments;
+            for (int i = 0; i < segments; i++)
+            {
+                float x = -wide * 0.5f + seg * (i + 0.5f);
+                string piece = i == segments / 2 ? "Neutral/wall_straight_gate" : "Neutral/wall_straight";
+                var w = ArtLibrary.Spawn(piece, body, new Vector3(x, 0f, 0f));
+                Fit(w, seg * 1.02f, ModelScale * 0.8f);
+            }
+            if (stage >= 3)
+            {
+                var a = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(-wide * 0.5f, 0f, 0f));
+                Fit(a, deep * 0.4f, ModelScale * 0.5f);
+                var b = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(wide * 0.5f, 0f, 0f));
+                Fit(b, deep * 0.4f, ModelScale * 0.5f);
+            }
+            if (stage >= 5) Standards(body, deep);
+        }
+
+        private static void Yard(Transform body, Recipe recipe, int stage, float footprint, int seed)
+        {
+            if (stage < 2 || recipe.Yard == null) return;
+            int count = Mathf.Min(recipe.Yard.Length, stage - 1);
+            var spots = new[]
+            {
+                new Vector3(footprint * 0.38f, 0f, footprint * 0.38f),
+                new Vector3(-footprint * 0.4f, 0f, footprint * 0.36f),
+                new Vector3(footprint * 0.4f, 0f, -footprint * 0.05f)
+            };
+            for (int i = 0; i < count; i++)
+            {
+                var name = recipe.Yard[i];
+                string folder = name.StartsWith("fence") ? "Neutral/" : name.StartsWith("trees") ? "Nature/" : "Props/";
+                Prop(body, folder + name, spots[(i + seed) % spots.Length], (seed + i * 47) % 360);
+            }
+        }
+
+        private static void Fences(Transform body, float footprint, bool stone)
+        {
+            float r = footprint * 0.48f;
+            var piece = stone ? "Neutral/fence_stone_straight" : "Neutral/fence_wood_straight";
+            // Back and side fences only, so the front of the hall stays readable.
+            for (int side = 0; side < 4; side++)
+            {
+                if (side == 0) continue;
+                float yaw = side * 90f;
+                var dir = Quaternion.Euler(0f, yaw, 0f);
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    var pos = dir * new Vector3(k * r * 0.5f, 0f, r);
+                    var f = ArtLibrary.Spawn(piece, body, pos, ModelScale * 0.75f, yaw + 90f);
+                    // KayKit fence pieces are authored one unit off their pivot.
+                    f.transform.localPosition = pos - (Quaternion.Euler(0f, yaw + 90f, 0f) * new Vector3(1f, 0f, 0f)) * (ModelScale * 0.75f);
+                }
+            }
+        }
+
+        private static void Ring(Transform body, string piece, float r, float scale, int gaps)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                float yaw = side * 90f;
+                var dir = Quaternion.Euler(0f, yaw, 0f);
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    if (side == 0 && gaps > 0 && k == 1) continue;
+                    var pos = dir * new Vector3(k * r * 0.5f, 0f, r);
+                    float s = ModelScale * scale;
+                    var f = ArtLibrary.Spawn(piece, body, pos, s, yaw + 90f);
+                    f.transform.localPosition = pos - (Quaternion.Euler(0f, yaw + 90f, 0f) * new Vector3(1f, 0f, 0f)) * s;
+                }
+            }
+        }
+
+        private static void Corner(Transform body, string piece, float r, int[] corners, float scale)
+        {
+            var spots = new[] { new Vector3(r, 0f, r), new Vector3(-r, 0f, r), new Vector3(r, 0f, -r), new Vector3(-r, 0f, -r) };
+            foreach (var c in corners)
+            {
+                var t = ArtLibrary.Spawn(piece, body, spots[c], ModelScale * scale, 180f);
+            }
+        }
+
+        private static void Standards(Transform body, float footprint)
+        {
+            var spots = new[] { new Vector3(footprint * 0.46f, 0f, footprint * 0.46f), new Vector3(-footprint * 0.46f, 0f, footprint * 0.46f) };
+            foreach (var p in spots)
+            {
+                var flag = ArtLibrary.Spawn("Props/flag_blue", body, p, ModelScale * 2.2f, 90f);
+            }
+        }
+
+        private static void Prop(Transform body, string path, Vector3 pos, float yaw = 0f)
+        {
+            ArtLibrary.Spawn(path, body, pos, ModelScale * 1.3f, yaw);
+        }
+
+        /// <summary>Scales a model to the shared kit scale, shrinking it only when it would overflow its plot.</summary>
+        private static float Fit(GameObject go, float maxExtent, float scale)
+        {
+            go.transform.localScale = Vector3.one;
+            var b = ArtLibrary.LocalBounds(go);
+            float extent = Mathf.Max(b.size.x, b.size.z);
+            float s = extent > 0.001f ? Mathf.Min(scale, maxExtent / extent) : scale;
+            go.transform.localScale = Vector3.one * s;
+            return s;
+        }
+
+        private static float Height(GameObject root)
+        {
+            var b = ArtLibrary.LocalBounds(root);
+            return b.max.y - root.transform.position.y;
+        }
+
+        private static void Badge(Transform root, int level, float y, bool busy)
+        {
+            var badge = new GameObject("Level badge");
+            badge.transform.SetParent(root, false);
+            badge.transform.localPosition = new Vector3(0f, y, 0f);
+            var text = badge.AddComponent<TextMeshPro>();
+            text.font = UiSkin.TitleFont;
+            text.text = busy ? "<color=#F4C766>Lv " + level + "</color> <size=60%>BUILDING</size>" : "Lv " + level;
+            text.fontSize = 6f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = new Color(1f, 0.88f, 0.55f);
+            text.outlineWidth = 0.25f;
+            text.outlineColor = new Color32(30, 20, 10, 255);
+            text.rectTransform.sizeDelta = new Vector2(8f, 2f);
+            text.fontStyle = FontStyles.Bold;
+            badge.AddComponent<Billboard>();
+        }
+
+        private static string Path(string model)
+        {
+            if (model.StartsWith("building_grain") || model.StartsWith("wall_") || model.StartsWith("fence_") || model.StartsWith("building_scaffolding")) return "Neutral/" + model;
+            return "Buildings/" + model;
+        }
+
+        private static int Hash(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            int h = 17;
+            for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+            return h & 0x7fffffff;
+        }
+    }
+
+    /// <summary>Keeps world-space labels facing the camera.</summary>
+    public sealed class Billboard : MonoBehaviour
+    {
+        private void LateUpdate()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position, Vector3.up);
+            float d = Vector3.Distance(transform.position, cam.transform.position);
+            transform.localScale = Vector3.one * Mathf.Clamp(d / 40f, 0.6f, 2.2f) / Mathf.Max(0.0001f, transform.parent != null ? transform.parent.lossyScale.x : 1f);
         }
     }
 }
