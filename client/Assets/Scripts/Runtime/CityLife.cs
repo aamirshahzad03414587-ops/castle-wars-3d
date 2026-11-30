@@ -17,8 +17,14 @@ namespace CastleWars.Client
 
         public static Vector3 Facing => Quaternion.Euler(0f, BuildingVisuals.FacingYaw, 0f) * Vector3.forward;
 
-        public static Vector3 Door(BuildingDto b) =>
-            CityTerrain.CellCenter(b.x, b.y, b.width, b.height) + Facing * (b.height * CityTerrain.Cell * 0.5f + 1.2f);
+        public static Vector3 FacingOf(BuildingDto b) => BuildingVisuals.FacingDir(b.kind, b.x, b.y, b.width, b.height);
+
+        public static Vector3 Door(BuildingDto b)
+        {
+            var f = FacingOf(b);
+            float half = (Mathf.Abs(f.x) > 0.5f ? b.width : b.height) * CityTerrain.Cell * 0.5f;
+            return CityTerrain.CellCenter(b.x, b.y, b.width, b.height) + f * (half + 1.2f);
+        }
 
         public void Rebuild(CityPayloadDto city, IDictionary<string, BuildingView> views)
         {
@@ -40,9 +46,10 @@ namespace CastleWars.Client
                 {
                     farms++;
                     var c = CityTerrain.CellCenter(b.x, b.y, b.width, b.height);
-                    var side = Quaternion.Euler(0f, BuildingVisuals.FacingYaw + 90f, 0f) * Vector3.forward;
-                    for (int i = 0; i < 2; i++) Farmer(c + side * (i == 0 ? -1.6f : 2.2f) + Facing * (0.8f + i * 1.3f), seed * 3 + i);
-                    var pen = c - side * (b.width * CityTerrain.Cell * 0.5f + 3.2f) + Facing * 1.5f;
+                    var fo = FacingOf(b);
+                    var side = Quaternion.Euler(0f, 90f, 0f) * fo;
+                    for (int i = 0; i < 2; i++) Farmer(c + side * (i == 0 ? -1.6f : 2.2f) + fo * (0.8f + i * 1.3f), seed * 3 + i);
+                    var pen = c - side * (b.width * CityTerrain.Cell * 0.5f + 3.2f) + fo * 1.5f;
                     for (int i = 0; i < 3; i++) Sheep(pen, seed * 5 + i);
                 }
                 bool forge = b.kind == "Blacksmith";

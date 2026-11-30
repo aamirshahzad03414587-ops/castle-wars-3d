@@ -15,7 +15,38 @@ namespace CastleWars.Client
     public static class BuildingVisuals
     {
         public const float ModelScale = 3.6f;
-        public const float FacingYaw = 215f;
+        /// <summary>The keep faces south down the high street to the gate.</summary>
+        public const float FacingYaw = 180f;
+
+        /// <summary>The high street's cell column and the cross street's cell row (they meet at the keep plaza).</summary>
+        public const int StreetX = CityGrid.CastleX + 1, StreetY = CityGrid.CastleY + 1;
+
+        /// <summary>
+        /// t92u: every hall is square to the grid and faces its street (models face local +Z): halls nearer the high street
+        /// turn east or west to it, the rest turn north or south to the cross street. Returns 0, 90, 180 or 270.
+        /// </summary>
+        public static float YawFor(string kind, int x, int y, int w, int h)
+        {
+            if (kind == "RoyalCastle" || kind == "CityWalls") return FacingYaw;
+            float cx = x + w * 0.5f, cy = y + h * 0.5f;
+            float sx = StreetX + 0.5f, sy = StreetY + 0.5f;
+            float dx = cx - sx, dy = cy - sy;
+            float toHigh = Mathf.Abs(dx) - w * 0.5f, toCross = Mathf.Abs(dy) - h * 0.5f;
+            if (toHigh < toCross) return dx > 0f ? 270f : 90f;
+            return dy > 0f ? 180f : 0f;
+        }
+
+        public static Vector3 FacingDir(string kind, int x, int y, int w, int h) => Quaternion.Euler(0f, YawFor(kind, x, y, w, h), 0f) * Vector3.forward;
+
+        /// <summary>The cell in front of the door, on the side that faces the street.</summary>
+        public static Vector2Int DoorCell(string kind, int x, int y, int w, int h)
+        {
+            float yaw = YawFor(kind, x, y, w, h);
+            if (yaw == 0f) return new Vector2Int(x + w / 2, y + h);
+            if (yaw == 90f) return new Vector2Int(x + w, y + h / 2);
+            if (yaw == 270f) return new Vector2Int(x - 1, y + h / 2);
+            return new Vector2Int(x + w / 2, y - 1);
+        }
 
         private sealed class Recipe
         {
@@ -88,7 +119,7 @@ namespace CastleWars.Client
             if (recipe == null) recipe = Recipes[BuildingId.Warehouse];
             var body = new GameObject("Model").transform;
             body.SetParent(root.transform, false);
-            body.localRotation = Quaternion.Euler(0f, FacingYaw, 0f);
+            body.localRotation = Quaternion.Euler(0f, YawFor(kind, x, y, width, height), 0f);
             int seed = Hash(instanceId);
 
             if (level <= 0 && id == BuildingId.RoyalCastle && !busy)

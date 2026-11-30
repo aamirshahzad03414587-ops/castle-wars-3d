@@ -43,10 +43,15 @@ namespace CastleWars.Client
             foreach (var f in footprints)
             {
                 if (f.Equals(castle)) continue;
-                int doorX = f.x + f.width / 2, doorY = f.y - 1;
-                int targetY = doorY < midY ? midY : midY + 1;
-                for (int y = Mathf.Min(doorY, targetY); y <= Mathf.Max(doorY, targetY); y++)
-                    if (doorX >= 0 && doorX < n && y >= 0 && y < n) lane[doorX, y] = true;
+                var door = BuildingVisuals.DoorCell("", f.x, f.y, f.width, f.height);
+                float yaw = BuildingVisuals.YawFor("", f.x, f.y, f.width, f.height);
+                bool across = yaw == 90f || yaw == 270f;
+                int from = across ? door.x : door.y, to = across ? midX : midY;
+                for (int k = Mathf.Min(from, to); k <= Mathf.Max(from, to); k++)
+                {
+                    int lx = across ? k : door.x, ly = across ? door.y : k;
+                    if (lx >= 0 && lx < n && ly >= 0 && ly < n) lane[lx, ly] = true;
+                }
             }
             // the castle square (cobbles in front of the keep) stays clear
             for (int x = castle.x - 1; x <= castle.x + castle.width; x++)

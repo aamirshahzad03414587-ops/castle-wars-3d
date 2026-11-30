@@ -35,52 +35,54 @@ namespace CastleWars.Client
             float min = -Margin, max = size + Margin;
             // t88u: the south wall stands beyond the river grounds; the river passes the east and west walls under water gates
             float south = CityTerrain.SouthWallZ;
-            float height = (stage == 0 ? 0.5f : stage == 1 ? 0.75f : 1f) * HeightScale;
+            // t91u: always one closed ring of matched segments (no ruined gaps), a tower on every corner, one gatehouse;
+            // the wall level only raises the wall and adds mid-wall towers
+            float height = (stage <= 1 ? 0.8f : 1f) * HeightScale;
             var corners = new[] { new Vector3(min, 0f, south), new Vector3(max, 0f, south), new Vector3(max, 0f, max), new Vector3(min, 0f, max) };
-            float scale = 1f;
+            // one segment length for the whole ring, so every piece has the same scale
+            float target = SegmentLength;
+            float scale = target / WallLength;
             for (int side = 0; side < 4; side++)
             {
                 var a = corners[side];
                 var b = corners[(side + 1) % 4];
                 float span = Vector3.Distance(a, b);
-                int count = Mathf.Max(4, Mathf.RoundToInt(span / SegmentLength));
+                int count = Mathf.Max(4, Mathf.RoundToInt(span / target));
                 float seg = span / count;
-                scale = seg / WallLength;
                 var dir = (b - a).normalized;
                 // the stone pieces' outer face is their local -Z, so turn it to face away from the city
                 float yaw = Quaternion.LookRotation(-Vector3.Cross(Vector3.up, dir)).eulerAngles.y;
+                int towerEvery = stage >= 4 ? 4 : stage >= 2 ? 6 : 0;
                 for (int i = 0; i < count; i++)
                 {
                     var p = a + dir * (seg * (i + 0.5f));
                     bool water = side % 2 == 1 && CityTerrain.RiverDistance(p.x, p.z) < CityTerrain.RiverValley + seg * 0.5f;
-                    p.y = water ? 0f : Ground(p);
+                    p.y = water ? 0f : Ground(p) - 0.25f; // sunk a little so no edge floats on a slope
                     bool gate = side == 0 && Mathf.Abs(p.x - GateX) < seg * 0.5f;
-                    // a ruined ring has gaps
-                    if (stage == 0 && !gate && !water && Hash(side * 97 + i) % 3 == 0) continue;
                     if (gate)
                     {
                         var g = ArtLibrary.Spawn("Castle/Castle_Gate", transform, p, 1f, yaw, null);
                         float gs = seg * 1.5f / 14.1f;
-                        g.transform.localScale = new Vector3(gs, gs * (stage == 0 ? 0.6f : 0.85f), gs);
+                        g.transform.localScale = new Vector3(gs, gs * 0.85f, gs);
                         continue;
                     }
+                    // sides join without seams: each piece is stretched to its exact segment plus a small overlap
                     var piece = ArtLibrary.Spawn(water ? "Estate/Estate_WaterGate" : "Castle/Castle_Wall", transform, p, 1f, yaw, null);
-                    piece.transform.localScale = new Vector3(scale * 1.03f, scale * height, scale * 0.8f);
-                    if (stage >= 4 && i == count / 2 && side != 0 && !water) Tower(p, "Castle/Castle_Tower", scale * 0.75f, yaw, true);
+                    piece.transform.localScale = new Vector3(seg / WallLength * 1.06f, scale * height * 1.08f, scale * 0.8f);
+                    bool nearGate = side == 0 && Mathf.Abs(p.x - GateX) < seg * 2.5f;
+                    if (towerEvery > 0 && i > 0 && i < count - 1 && i % towerEvery == 0 && !water && !nearGate)
+                        Tower(a + dir * (seg * i), "Castle/Castle_Tower", scale * 0.7f, yaw);
                 }
-                if (stage >= 2) Tower(a, "Castle/Castle_Tower", scale * 0.85f, yaw, stage >= 4);
-                else if (stage == 1) Tower(a, "Castle/Castle_WatchTower", scale * 0.9f, yaw, false);
+                Tower(a, "Castle/Castle_Tower", scale * (stage >= 2 ? 0.85f : 0.75f), yaw);
             }
         }
 
-        private void Tower(Vector3 p, string model, float scale, float yaw, bool flag)
+        private void Tower(Vector3 p, string model, float scale, float yaw)
         {
-            p.y = Ground(p);
+            p.y = Ground(p) - 0.25f;
             var t = ArtLibrary.Spawn(model, transform, p, 1f, yaw, null);
             float squat = HeightScale * 1.25f;
             t.transform.localScale = new Vector3(scale, scale * squat, scale);
-            float top = (model.EndsWith("WatchTower") ? 12.4f : 20.3f) * scale * squat;
-            if (flag) ArtLibrary.Spawn("Props/flag_blue", transform, p + Vector3.up * top, scale * 3f, yaw);
         }
 
         private static float Ground(Vector3 p)
@@ -88,7 +90,7 @@ namespace CastleWars.Client
             return CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(p) - 0.05f : 0f;
         }
 
-        private static int Hash(int v)
+        internal static int Hash(int v)
         {
             unchecked
             {

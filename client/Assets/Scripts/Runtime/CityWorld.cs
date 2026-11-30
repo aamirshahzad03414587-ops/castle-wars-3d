@@ -243,11 +243,19 @@ namespace CastleWars.Client
             foreach (var f in footprints)
             {
                 if (f.Equals(castle)) continue;
-                int doorX = f.x + f.width / 2;
-                int doorY = f.y - 1; // halls face south
-                int targetY = doorY < midY ? midY : midY + 1;
-                int y0 = Mathf.Min(doorY, targetY), y1 = Mathf.Max(doorY, targetY);
-                Stamp(alpha, origin, new RectInt(doorX, y0, 1, y1 - y0 + 1), 1, 0.6f, 0.25f, 0.7f);
+                // t92u: a straight cobbled side street from the door, square to the grid, to the street the hall faces
+                var door = BuildingVisuals.DoorCell("", f.x, f.y, f.width, f.height);
+                float yaw = BuildingVisuals.YawFor("", f.x, f.y, f.width, f.height);
+                if (yaw == 90f || yaw == 270f)
+                {
+                    int x0 = Mathf.Min(door.x, midX), x1 = Mathf.Max(door.x, midX);
+                    Stamp(alpha, origin, new RectInt(x0, door.y, x1 - x0 + 1, 1), 2, 0.7f, 0.2f, 0.6f);
+                }
+                else
+                {
+                    int y0 = Mathf.Min(door.y, midY), y1 = Mathf.Max(door.y, midY);
+                    Stamp(alpha, origin, new RectInt(door.x, y0, 1, y1 - y0 + 1), 2, 0.7f, 0.2f, 0.6f);
+                }
             }
             // t88u: packed earth only under the hall itself, not the whole plot, so grass and props show round it
             foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.7f, 0.4f, 1.1f);
