@@ -110,7 +110,7 @@ namespace CastleWars.Client
             foreach (var d in l.days)
             {
                 var b = BarButton(bar, "DAY " + d.day + "\n" + d.gold + " gold", null, false, d.today && !l.claimedToday, 200f);
-                if (d.claimed) b.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "DAY " + d.day + "\n✓";
+                if (d.claimed) b.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "DAY " + d.day + "\nCLAIMED";
             }
             var claim = Bar(110f);
             var today = l.days.FirstOrDefault(d => d.day == l.nextDay);

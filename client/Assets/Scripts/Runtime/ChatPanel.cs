@@ -205,7 +205,7 @@ namespace CastleWars.Client
             }
             _title.text = "PRIVATE · " + DmName;
             var bar = Bar(90f);
-            BarButton(bar, "◀ ALL CONVERSATIONS", () => { DmWith = ""; Redraw(); }, true, false, 520f);
+            BarButton(bar, "< ALL CONVERSATIONS", () => { DmWith = ""; Redraw(); }, true, false, 520f);
             var thread = View.privateChat.Where(l => l.fromId == DmWith || l.toId == DmWith).ToList();
             Lines(thread, false);
             SetCompose(true, "Write to " + DmName + "...");

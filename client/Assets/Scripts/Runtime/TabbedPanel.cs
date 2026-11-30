@@ -97,8 +97,10 @@ namespace CastleWars.Client
                 pair.Value.GetComponent<Image>().sprite = pair.Key == Tab ? UiSkin.ButtonGold : UiSkin.ButtonSteel;
                 pair.Value.GetComponentInChildren<TextMeshProUGUI>().color = pair.Key == Tab ? new Color(0.22f, 0.13f, 0.04f) : UiSkin.Parchment;
             }
-            for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
+            // inactive first: Destroy is deferred and the layout group must not lay out last draw's rows next to the new ones
+            for (int i = _content.childCount - 1; i >= 0; i--) { var old = _content.GetChild(i).gameObject; old.SetActive(false); old.transform.SetParent(null, false); Destroy(old); }
             Draw();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
         }
 
         protected string Key(string action) => action + "-" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + "-" + (++_keySeq);

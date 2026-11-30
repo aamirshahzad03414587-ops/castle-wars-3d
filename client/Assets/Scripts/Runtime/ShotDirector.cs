@@ -683,15 +683,20 @@ namespace CastleWars.Client
             var open = map.alliances.Find(a => a.open);
             if (!map.inAlliance && open != null) Note("join: " + World(realm, "{\"action\":\"join_alliance\",\"allianceId\":\"" + open.id + "\"}"));
             var bot = map.nearby.Find(c => c.bot);
-            realm.FastForward(TimeSpan.FromMinutes(40)); // bot lords talk in the kingdom and alliance channels
+            // chat lines carry the realm clock, so the capture moves the clock itself between lines (rate limit: 1 per 2 s)
+            var baseClock = realm.Clock;
+            var shift = TimeSpan.Zero;
+            realm.Clock = () => baseClock() + shift;
+            shift += TimeSpan.FromHours(3);
+            Call(realm, "GET", "/api/world", null); // bot lords take their turns: kingdom and alliance chatter
             Note("kingdom: " + World(realm, "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"Aamir of the east road. Trading lumber for stone, whisper me.\"}"));
-            realm.FastForward(TimeSpan.FromSeconds(5));
+            shift += TimeSpan.FromSeconds(5);
             Note("alliance: " + World(realm, "{\"action\":\"chat\",\"kind\":\"alliance\",\"text\":\"Holding the east road, send word if raiders cross the river.\"}"));
-            realm.FastForward(TimeSpan.FromSeconds(5));
+            shift += TimeSpan.FromSeconds(5);
             Note("private: " + World(realm, "{\"action\":\"chat\",\"kind\":\"private\",\"targetId\":\"" + bot.id + "\",\"text\":\"Well met, neighbour. Shall we keep the road between us peaceful?\"}"));
-            realm.FastForward(TimeSpan.FromSeconds(5));
+            shift += TimeSpan.FromSeconds(5);
             Note("filtered: " + World(realm, "{\"action\":\"chat\",\"kind\":\"kingdom\",\"text\":\"Whoever burned my farm is a bastard.\"}"));
-            realm.FastForward(TimeSpan.FromMinutes(12)); // the bot answers the private words on its next turn
+            shift += TimeSpan.FromMinutes(12); // the bot answers the private words on its next turn
             game.Chat.View = null;
             game.Chat.Open("KINGDOM");
             yield return Wait(() => game.Chat.View != null, 10f);
