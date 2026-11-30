@@ -119,7 +119,7 @@ namespace CastleWars.Client
         private static Transform Part(Transform parent, Material m, Vector3 pos, Vector3 scale)
         {
             var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.Destroy(g.GetComponent<Collider>());
+            if (Application.isPlaying) Object.Destroy(g.GetComponent<Collider>()); else Object.DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(parent, false);
             g.transform.localPosition = pos; g.transform.localScale = scale;
             g.GetComponent<Renderer>().sharedMaterial = m;

@@ -406,3 +406,23 @@ def low_oasis():
     for k in range(4): ico(0.35, -1.0 + k * 0.7, 2.7, 0.1, Greens(), 1, 1, 0.6, 1, 'oasis shrub', 0.1, k)
 
 BUILDS.update({'Low_Well': low_well, 'Low_WaterTower': low_watertower, 'Low_Spring': low_spring, 'Low_Oasis': low_oasis})
+
+# ---- M10c: 1x1 interior tiles (4 m) ----
+def low_roadtile():
+    # a 4 m cobbled road tile: a flat bed with a few raised setts and kerb strips; fits its 1x1 tile exactly
+    box(3.96, 3.96, 0.1, 0, 0, 0, Blocks(), 'road bed')
+    for i in range(4):
+        for j in range(4):
+            if (i + j) % 2: continue
+            box(0.82, 0.82, 0.05, -1.48 + i * 0.99, -1.48 + j * 0.99, 0.1, RockM(), 'road sett')
+    for y in (-1.9, 1.9): box(3.96, 0.16, 0.16, 0, y, 0, Blocks(), 'road kerb')
+
+def low_planter():
+    # a stone planter with a little round tree and two shrubs
+    box(1.8, 1.8, 0.6, 0, 0, 0, Blocks(), 'planter box')
+    box(1.6, 1.6, 0.08, 0, 0, 0.55, BarkM(), 'planter soil')
+    beam((0, 0, 0.6), (0, 0, 2.0), 0.16, BarkM(), 'planter trunk')
+    ico(0.85, 0, 0, 2.4, Greens(), 1, 1, 0.9, 1, 'planter crown', 0.12, 3)
+    for k, (x, y) in enumerate(((0.5, 0.45), (-0.5, -0.4))): ico(0.3, x, y, 0.75, Greens(), 1, 1, 0.8, 1, 'planter shrub', 0.1, k)
+
+BUILDS.update({'Low_RoadTile': low_roadtile, 'Low_Planter': low_planter})

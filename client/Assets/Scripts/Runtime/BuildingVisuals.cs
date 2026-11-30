@@ -19,7 +19,7 @@ namespace CastleWars.Client
         public const float FacingYaw = 180f;
 
         /// <summary>The high street's cell column and the cross street's cell row (they meet at the keep plaza).</summary>
-        public const int StreetX = CityGrid.CastleX + 1, StreetY = CityGrid.CastleY + 1;
+        public const int StreetX = CityGrid.CastleX + 2, StreetY = CityGrid.CastleY + 2;
 
         /// <summary>
         /// t92u: every hall is square to the grid and faces its street (models face local +Z): halls nearer the high street
@@ -90,8 +90,23 @@ namespace CastleWars.Client
             { BuildingId.House, new Recipe("Estate/Low_Cottage", null, new[] { "barrel" }) },
             { BuildingId.Well, new Recipe("Estate/Low_Well", null, new[] { "bucket_water" }) },
             { BuildingId.WaterTower, new Recipe("Estate/Low_WaterTower", "Estate/Low_Well", new[] { "bucket_water", "barrel" }) },
-            { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Estate/Low_AnnexVault", new[] { "crate_open", "crate_A_big", "barrel" }) }
+            { BuildingId.Treasury, new Recipe("Estate/Estate_Treasury", "Estate/Low_AnnexVault", new[] { "crate_open", "crate_A_big", "barrel" }) },
+            // M10c: 1x1 interior tiles
+            { BuildingId.Road, new Recipe("Estate/Low_RoadTile", null, null) },
+            { BuildingId.Decoration, new Recipe("Estate/Low_Planter", null, null) }
         };
+
+        /// <summary>
+        /// t104u: the share of a footprint's side a model may use on the ground. The logical footprint (CityGrid) decides
+        /// placement, overlap and pathing; the model is fitted inside it so its ground-plane bounds never spill onto a
+        /// neighbour's tiles (checked by the EditMode test BuildingModelsFitTheirFootprints).
+        /// </summary>
+        public const float FootprintFill = 0.98f;
+        /// <summary>How far CityFx.Scaffold's poles, planks and hoist reach past the bounds it is given (0.5 + the hoist block 0.9).</summary>
+        public const float ScaffoldReach = 1.45f;
+
+        /// <summary>Kinds that are a single flat tile (no badge, no yard).</summary>
+        public static bool IsTile(string kind) => kind == "Road" || kind == "Decoration";
 
         /// <summary>The hall's own model (used for cards and icons too).</summary>
         public static string MainModel(string kind)
@@ -101,7 +116,7 @@ namespace CastleWars.Client
             return r.Main;
         }
 
-        public static BuildingView Create(Transform parent, string instanceId, string kind, int level, int x, int y, int width, int height, bool bespoke, bool busy = false, bool ghost = false)
+        public static BuildingView Create(Transform parent, string instanceId, string kind, int level, int x, int y, int width, int height, bool bespoke, bool busy = false, bool ghost = false, int rotation = 0)
         {
             var root = new GameObject(kind);
             root.transform.SetParent(parent, false);
@@ -122,10 +137,16 @@ namespace CastleWars.Client
             if (recipe == null) recipe = Recipes[BuildingId.Warehouse];
             var body = new GameObject("Model").transform;
             body.SetParent(root.transform, false);
-            body.localRotation = Quaternion.Euler(0f, YawFor(kind, x, y, width, height), 0f);
+            // M10c: the lord's quarter turn on top of the street-facing yaw (footprints are square, so only the look turns)
+            body.localRotation = Quaternion.Euler(0f, (YawFor(kind, x, y, width, height) + rotation) % 360f, 0f);
             int seed = Hash(instanceId);
 
-            if (level <= 0 && id == BuildingId.RoyalCastle && !busy)
+            if (IsTile(kind))
+            {
+                var tile = SpawnModel(recipe.Main, body, Vector3.zero);
+                Fit(tile, footprint * (id == BuildingId.Road ? 1f : 0.62f), 99f);
+            }
+            else if (level <= 0 && id == BuildingId.RoyalCastle && !busy)
             {
                 Ruin(body, footprint, seed);
             }
@@ -174,12 +195,17 @@ namespace CastleWars.Client
                 if (stage >= 6) Standards(body, footprint);
             }
 
+            FitFootprint(root.transform, body, width * CityTerrain.Cell, height * CityTerrain.Cell);
+
             if (busy && level > 0 && !ghost)
             {
                 // t87u: timber scaffolding hugging the hall, with a hoist (was the cartoon KayKit scaffold)
                 var wb = ArtLibrary.LocalBounds(body.gameObject);
                 var lb = new Bounds(root.transform.InverseTransformPoint(wb.center), wb.size);
-                lb.extents = new Vector3(Mathf.Min(lb.extents.x, footprint * 0.48f), lb.extents.y, Mathf.Min(lb.extents.z, footprint * 0.48f));
+                // t104u: poles, planks and the hoist reach ScaffoldReach past these extents; keep all of it inside the plot
+                float sx = width * CityTerrain.Cell * 0.5f * FootprintFill - ScaffoldReach, sz = height * CityTerrain.Cell * 0.5f * FootprintFill - ScaffoldReach;
+                lb.center = new Vector3(0f, lb.center.y, 0f);
+                lb.extents = new Vector3(Mathf.Clamp(lb.extents.x, 0.4f, Mathf.Max(0.4f, sx)), lb.extents.y, Mathf.Clamp(lb.extents.z, 0.4f, Mathf.Max(0.4f, sz)));
                 CityFx.Scaffold(root.transform, lb);
             }
 
@@ -187,7 +213,7 @@ namespace CastleWars.Client
             {
                 ArtLibrary.Paint(root, ArtLibrary.Material("KayKitAtlasGhost"), false);
             }
-            else
+            else if (!IsTile(kind))
             {
                 Badge(root.transform, level, Height(root) + 0.5f, busy);
             }
@@ -377,6 +403,64 @@ namespace CastleWars.Client
         private static void Prop(Transform body, string path, Vector3 pos, float yaw = 0f)
         {
             ArtLibrary.Spawn(path, body, pos, ModelScale * 1.3f, yaw);
+        }
+
+        /// <summary>
+        /// t104u: shrinks (never grows) the whole model about the plot centre until its ground-plane (XZ) bounds sit inside
+        /// the footprint's <paramref name="sizeX"/> x <paramref name="sizeZ"/> metres times <see cref="FootprintFill"/>.
+        /// </summary>
+        public static void FitFootprint(Transform root, Transform body, float sizeX, float sizeZ)
+        {
+            var b = GroundBounds(root, body);
+            if (b.size == Vector3.zero) return;
+            float hx = sizeX * 0.5f * FootprintFill, hz = sizeZ * 0.5f * FootprintFill;
+            float ex = Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), ez = Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z));
+            float k = Mathf.Min(1f, Mathf.Min(ex > 0.0001f ? hx / ex : 1f, ez > 0.0001f ? hz / ez : 1f));
+            if (k < 1f) body.localScale = body.localScale * k;
+        }
+
+        /// <summary>The XZ bounds (in the root's local space, y ignored) of every mesh under <paramref name="body"/>.</summary>
+        public static Bounds GroundBounds(Transform root, Transform body)
+        {
+            bool any = false;
+            var result = new Bounds();
+            foreach (var mf in body.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null || mf.GetComponent<TMPro.TMP_Text>() != null) continue;
+                var mb = mf.sharedMesh.bounds;
+                var m = root.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                // a spinning part (sails, wheels, flags) sweeps a circle round its pivot: count the whole sweep
+                Transform spin = mf.transform;
+                while (spin != null && spin != body && !spin.name.StartsWith("Spin_")) spin = spin.parent;
+                bool spins = spin != null && spin != body;
+                Vector3 pivot = spins ? root.InverseTransformPoint(spin.position) : Vector3.zero;
+                float sweep = 0f;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = m.MultiplyPoint3x4(c);
+                    if (spins) sweep = Mathf.Max(sweep, Vector3.Distance(p, pivot));
+                    if (!any) { result = new Bounds(p, Vector3.zero); any = true; }
+                    else result.Encapsulate(p);
+                }
+                if (spins)
+                {
+                    result.Encapsulate(pivot + new Vector3(sweep, 0f, sweep));
+                    result.Encapsulate(pivot - new Vector3(sweep, 0f, sweep));
+                }
+            }
+            foreach (var sk in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var wb = sk.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = wb.center + Vector3.Scale(wb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = root.InverseTransformPoint(c);
+                    if (!any) { result = new Bounds(p, Vector3.zero); any = true; }
+                    else result.Encapsulate(p);
+                }
+            }
+            return result;
         }
 
         /// <summary>Scales a model to the shared kit scale, shrinking it only when it would overflow its plot.</summary>
