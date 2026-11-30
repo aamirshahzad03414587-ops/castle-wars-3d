@@ -25,12 +25,14 @@ namespace CastleWars.Simulation
         Relics = 9,
         Tickets = 10,
         HeroXp = 11,
-        Shards = 12
+        Shards = 12,
+        /// <summary>M10b (t101u): the fifth material. Wells and the water tower draw it; citizens and troops drink it.</summary>
+        Water = 13
     }
 
     public static class ResourceIds
     {
-        public const int Count = 13;
+        public const int Count = 14;
 
         public static readonly ResourceId[] All = (ResourceId[])Enum.GetValues(typeof(ResourceId));
 
@@ -51,6 +53,7 @@ namespace CastleWars.Simulation
                 case ResourceId.Tickets: return "tickets";
                 case ResourceId.HeroXp: return "heroXp";
                 case ResourceId.Shards: return "shards";
+                case ResourceId.Water: return "water";
                 default: return "unknown";
             }
         }
@@ -76,10 +79,10 @@ namespace CastleWars.Simulation
             return false;
         }
 
-        /// <summary>The four upgrade materials, in HUD order.</summary>
-        public static readonly ResourceId[] Materials = { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore };
+        /// <summary>The five materials, in HUD order (water joined in M10b, t101u).</summary>
+        public static readonly ResourceId[] Materials = { ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore };
 
-        public static bool IsMaterial(ResourceId id) => id == ResourceId.Food || id == ResourceId.Lumber || id == ResourceId.Stone || id == ResourceId.Ore;
+        public static bool IsMaterial(ResourceId id) => id == ResourceId.Food || id == ResourceId.Water || id == ResourceId.Lumber || id == ResourceId.Stone || id == ResourceId.Ore;
 
         /// <summary>Stocks a raid will eventually be able to steal. Not a raid implementation.</summary>
         public static bool IsProtectable(ResourceId id)
@@ -90,7 +93,8 @@ namespace CastleWars.Simulation
                 || id == ResourceId.Ore
                 || id == ResourceId.Gold
                 || id == ResourceId.Steel
-                || id == ResourceId.Horses;
+                || id == ResourceId.Horses
+                || id == ResourceId.Water;
         }
     }
 

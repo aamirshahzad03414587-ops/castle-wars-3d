@@ -65,6 +65,9 @@ namespace CastleWars.Simulation
         public ResourceBag Resources { get; set; }
         public DateTimeOffset LastResourceAt { get; set; }
         public List<TroopStack> Troops { get; set; }
+        /// <summary>M10b: when food and water both ran dry (null while either store holds any). Drives desertion.</summary>
+        public DateTimeOffset? StarvedSince { get; set; }
+        internal int DesertedPending;
 
         public CityState Clone()
         {
@@ -84,7 +87,8 @@ namespace CastleWars.Simulation
                 Buildings = buildings,
                 Resources = Resources,
                 LastResourceAt = LastResourceAt,
-                Troops = troops
+                Troops = troops,
+                StarvedSince = StarvedSince
             };
         }
     }
@@ -93,6 +97,8 @@ namespace CastleWars.Simulation
     {
         public CityState State { get; set; }
         public ResourceBag Accrued { get; set; }
+        /// <summary>M10b: soldiers who deserted during this settle (both stores empty past the grace period).</summary>
+        public int Deserted { get; set; }
     }
 
     public sealed class ActionResult
@@ -166,7 +172,8 @@ namespace CastleWars.Simulation
                 (ResourceId.Food, 120m),
                 (ResourceId.Lumber, 150m),
                 (ResourceId.Stone, 120m),
-                (ResourceId.Ore, 60m));
+                (ResourceId.Ore, 60m),
+                (ResourceId.Water, 150m));
         }
 
         public static SettleResult Settle(CityState city, DateTimeOffset now)
@@ -218,7 +225,8 @@ namespace CastleWars.Simulation
             return new SettleResult
             {
                 State = state,
-                Accrued = state.Resources.Subtract(before)
+                Accrued = state.Resources.Subtract(before),
+                Deserted = state.DesertedPending
             };
         }
 
@@ -238,7 +246,7 @@ namespace CastleWars.Simulation
             {
                 return Fail(settled, RuleCodes.UnknownBuilding, def.Name + " is retired: gold now comes from quests, the daily reward and events.");
             }
-            if (kind == BuildingId.RoyalCastle || ContainsKind(settled.State, kind))
+            if (kind == BuildingId.RoyalCastle || CountKind(settled.State, kind) >= def.MaxCount)
             {
                 return Fail(settled, RuleCodes.Duplicate, "You already have a " + def.Name + ".");
             }
@@ -389,11 +397,11 @@ namespace CastleWars.Simulation
                 string code = string.Empty;
                 string message = string.Empty;
                 bool available = true;
-                if (ContainsKind(settledCity, def.Id))
+                if (CountKind(settledCity, def.Id) >= def.MaxCount)
                 {
                     available = false;
                     code = RuleCodes.Duplicate;
-                    message = "You already have a " + def.Name + ".";
+                    message = def.MaxCount > 1 ? "The city has room for " + def.MaxCount + " of these." : "You already have a " + def.Name + ".";
                 }
                 else if (castleLevel < def.MinCastleLevel)
                 {
@@ -541,15 +549,38 @@ namespace CastleWars.Simulation
             return 0;
         }
 
+        /// <summary>
+        /// Closed-form accrual between two instants (M10b): production (scaled down while food or water is empty)
+        /// minus what citizens and troops eat and drink. The span is split where a store runs dry, so the penalty
+        /// starts exactly then. Troops desert only after both stores have been empty for the grace period.
+        /// </summary>
         private static void Accrue(CityState state, DateTimeOffset from, DateTimeOffset to)
         {
-            if (to <= from)
+            for (int guard = 0; guard < 4 && from < to; guard++)
             {
-                return;
+                var end = AccrueSpan(state, from, to);
+                from = end;
             }
-            decimal hours = (decimal)(to - from).TotalHours;
+        }
+
+        private static DateTimeOffset AccrueSpan(CityState state, DateTimeOffset from, DateTimeOffset to)
+        {
             var rate = ProductionPerHour(state);
-            decimal upkeep = FoodUpkeepPerHour(state.Troops);
+            decimal eat = Population.FoodPerHour(state);
+            decimal drink = Population.WaterPerHour(state);
+            bool foodEmpty = state.Resources[ResourceId.Food] <= 0m && rate[ResourceId.Food] * Population.Factor(true, state.Resources[ResourceId.Water] <= 0m) < eat;
+            bool waterEmpty = state.Resources[ResourceId.Water] <= 0m && rate[ResourceId.Water] * Population.Factor(state.Resources[ResourceId.Food] <= 0m, true) < drink;
+            decimal factor = Population.Factor(foodEmpty, waterEmpty);
+            decimal foodNet = rate[ResourceId.Food] * factor - eat;
+            decimal waterNet = rate[ResourceId.Water] * factor - drink;
+
+            // the first moment a store that is still full runs dry ends this span
+            DateTimeOffset end = to;
+            if (!foodEmpty && foodNet < 0m) end = Earlier(end, from, state.Resources[ResourceId.Food] / -foodNet);
+            if (!waterEmpty && waterNet < 0m) end = Earlier(end, from, state.Resources[ResourceId.Water] / -waterNet);
+            if (end <= from) end = to;
+
+            decimal hours = (decimal)(end - from).TotalHours;
             int castle = CastleLevel(state);
             int warehouse = WarehouseLevel(state);
             int heroHall = HeroHallLevel(state);
@@ -558,28 +589,45 @@ namespace CastleWars.Simulation
             {
                 var id = ResourceIds.All[i];
                 decimal perHour = rate[id];
-                if (id == ResourceId.Food)
-                {
-                    perHour -= upkeep;
-                }
-                if (perHour == 0m)
-                {
-                    continue;
-                }
+                if (ResourceIds.IsMaterial(id)) perHour *= factor;
+                if (id == ResourceId.Food) perHour -= eat;
+                if (id == ResourceId.Water) perHour -= drink;
+                if (perHour == 0m) continue;
                 decimal gain = decimal.Round(perHour * hours, 2, MidpointRounding.AwayFromZero);
                 decimal next = resources[id] + gain;
-                if (next < 0m)
-                {
-                    next = 0m;
-                }
+                if (end < to && (id == ResourceId.Food || id == ResourceId.Water) && next < 0.01m) next = 0m;
+                if (next < 0m) next = 0m;
                 decimal cap = BuildingCatalog.StorageCap(id, castle, warehouse, heroHall);
-                if (next > cap)
-                {
-                    next = cap;
-                }
+                if (next > cap) next = cap;
                 resources = resources.Set(id, next);
             }
             state.Resources = resources;
+
+            // desertion: both stores empty for longer than the grace period
+            bool bothDry = resources[ResourceId.Food] <= 0m && resources[ResourceId.Water] <= 0m;
+            if (!bothDry) state.StarvedSince = null;
+            else
+            {
+                if (!state.StarvedSince.HasValue) state.StarvedSince = foodEmpty && waterEmpty ? from : end;
+                var graceEnd = state.StarvedSince.Value + Population.DesertionGrace;
+                var start = from > graceEnd ? from : graceEnd;
+                if (end > start && Population.TroopCount(state.Troops) > 0)
+                {
+                    double h = (end - start).TotalHours;
+                    double fraction = 1 - Math.Pow(1 - Population.DesertionPerHour, h);
+                    state.DesertedPending += Population.Desert(state.Troops, fraction);
+                }
+            }
+            return end;
+        }
+
+        private static DateTimeOffset Earlier(DateTimeOffset current, DateTimeOffset from, decimal hours)
+        {
+            if (hours <= 0m) return from;
+            double h = (double)hours;
+            if (h > 1e6) return current;
+            var at = from.AddHours(h);
+            return at < current ? at : current;
         }
 
         private static void Complete(PlacedBuilding building)
@@ -618,6 +666,13 @@ namespace CastleWars.Simulation
                 Accrued = settled.Accrued,
                 Spent = new ResourceBag()
             };
+        }
+
+        public static int CountKind(CityState city, BuildingId kind)
+        {
+            int n = 0;
+            for (int i = 0; i < city.Buildings.Count; i++) if (city.Buildings[i].Kind == kind) n++;
+            return n;
         }
 
         private static bool ContainsKind(CityState city, BuildingId kind)

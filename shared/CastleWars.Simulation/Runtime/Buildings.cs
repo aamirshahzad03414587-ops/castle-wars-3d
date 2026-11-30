@@ -29,7 +29,13 @@ namespace CastleWars.Simulation
         Prison = 22,
         CityWalls = 23,
         DefensiveTowers = 24,
-        Treasury = 26
+        Treasury = 26,
+        /// <summary>M10b (t101u): cottages that house the citizens. Several may stand.</summary>
+        House = 27,
+        /// <summary>M10b: a stone well that draws water. Several may stand.</summary>
+        Well = 28,
+        /// <summary>M10b: the water tower, one per city, a big water producer from keep level 5.</summary>
+        WaterTower = 29
     }
 
     public enum ProductionCurve
@@ -80,6 +86,8 @@ namespace CastleWars.Simulation
         public int Height { get; set; }
         public int MinCastleLevel { get; set; }
         public bool Unique { get; set; }
+        /// <summary>How many of this hall one city may hold (1 for most; houses and wells may repeat, M10b).</summary>
+        public int MaxCount { get; set; } = 1;
         public string LegacyId { get; set; }
         /// <summary>The client has a bespoke procedural mesh for this building. Others use a labeled generic mesh.</summary>
         public bool BespokeMesh { get; set; }
@@ -155,8 +163,20 @@ namespace CastleWars.Simulation
                 Def(BuildingId.DefensiveTowers, "Defensive Towers", "Towers on the curtain wall. They do not shoot in this build.", 1, 1, 5, null, false, 2,
                     Array.Empty<ProductionRule>(), 90, 10, 30, 80, 10, 16),
                 Def(BuildingId.Treasury, "Treasury", "The purse of the kingdom. It does not mint gold; the mine and the castle tax do that.", 2, 2, 4, null, false, 1,
-                    Array.Empty<ProductionRule>(), 150, 10, 40, 60, 0, 18)
+                    Array.Empty<ProductionRule>(), 150, 10, 40, 60, 0, 18),
+                // M10b (t101u): water and the people who drink it
+                Def(BuildingId.House, "House", "A timber cottage for a family. Every house raises the population the city can shelter; citizens eat food and drink water.", 1, 1, 1, null, true, 1,
+                    Array.Empty<ProductionRule>(), 40, 10, 30, 10, 0, 10),
+                Def(BuildingId.Well, "Well", "A stone well with a bucket and windlass. Draws water for the citizens and the army.", 1, 1, 1, null, true, 1,
+                    new[] { Prod(ResourceId.Water, 30m, 1.11m, ProductionCurve.Scaled) }, 30, 0, 20, 30, 0, 10),
+                Def(BuildingId.WaterTower, "Water Tower", "A timber tank on a stone tower, its pump wheel turning. A large water supply for a growing city.", 2, 2, 5, null, true, 1,
+                    new[] { Prod(ResourceId.Water, 90m, 1.12m, ProductionCurve.Scaled) }, 120, 20, 80, 90, 20, 18)
             };
+            foreach (var d in defs)
+            {
+                if (d.Id == BuildingId.House) d.MaxCount = Population.MaxHouses;
+                else if (d.Id == BuildingId.Well) d.MaxCount = Population.MaxWells;
+            }
 
             All = defs;
             for (int i = 0; i < defs.Count; i++)
@@ -348,6 +368,9 @@ namespace CastleWars.Simulation
                 (ResourceId.Lumber, RoundInt((wood + gold * 0.5) * Math.Pow(n, 1.62) * steep)),
                 (ResourceId.Stone, RoundInt((stone + gold * 0.5) * Math.Pow(n, 1.66) * steep)),
                 (ResourceId.Ore, RoundInt(ironCost * steep)));
+            // M10b (t101u): water joins the bill from level 3 (mortar and thirsty masons); levels 1-2 stay as before
+            if (level >= 3 && def.Id != BuildingId.Well && def.Id != BuildingId.WaterTower)
+                cost = cost.Set(ResourceId.Water, RoundInt((food + wood * 0.4) * 0.45 * Math.Pow(n, 1.50) * steep));
             int time = Math.Max(20, RoundInt(seconds * Math.Pow(n, 2.65) * UpgradeRules.TimeFactor(level)));
             var production = new ResourceBag();
             for (int i = 0; i < def.Production.Length; i++)

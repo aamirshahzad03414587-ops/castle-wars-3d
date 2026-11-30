@@ -99,9 +99,9 @@ public class UpgradeRulesTests
             }
         }
         var city = Rich(5);
-        city.Resources = city.Resources.Set(ResourceId.Food, 0m);
+        city.Resources = city.Resources.Set(ResourceId.Food, 0m).Set(ResourceId.Water, 5000m);
         Add(city, BuildingId.Farm, 5, 0, 0);
-        decimal perHour = CityEngine.ProductionPerHour(city)[ResourceId.Food];
+        decimal perHour = CityEngine.ProductionPerHour(city)[ResourceId.Food] - Population.FoodPerHour(city);
         var later = CityEngine.Settle(city, city.LastResourceAt.AddHours(2)).State;
         Assert.Equal(decimal.Round(perHour * 2m, 2), later.Resources[ResourceId.Food]);
     }

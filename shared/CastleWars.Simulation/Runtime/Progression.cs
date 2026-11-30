@@ -90,6 +90,8 @@ namespace CastleWars.Simulation
         public List<QuestEntry> weekly = new List<QuestEntry>();
         public List<LevelEntry> counters = new List<LevelEntry>();
         public int campaignStep;
+        /// <summary>Starter chain revision. 0 = saves from before M10b, when the well and house steps were inserted at index 2.</summary>
+        public int campaignRev;
         public List<ReportEntry> reports = new List<ReportEntry>();
         public List<GarrisonEntry> garrison = new List<GarrisonEntry>();
         /// <summary>Speed-up items by id (LevelEntry.level is the count).</summary>
@@ -103,7 +105,7 @@ namespace CastleWars.Simulation
         public static Progress CreateNew()
         {
             // one ticket: the guaranteed first commander (spec §2 chapter 4). Everything else is earned (t70u).
-            return new Progress { tickets = 1 };
+            return new Progress { tickets = 1, campaignRev = Campaign.Revision };
         }
 
         public void Normalise()
@@ -125,6 +127,12 @@ namespace CastleWars.Simulation
             if (activeHeroId == null) activeHeroId = "";
             if (dailyKey == null) dailyKey = "";
             if (weeklyKey == null) weeklyKey = "";
+            // M10b: two steps (well, house) were inserted after "Build a Farm"; old saves past it keep their place
+            if (campaignRev < Campaign.Revision)
+            {
+                if (campaignStep >= Campaign.InsertedAt) campaignStep += Campaign.InsertedCount;
+                campaignRev = Campaign.Revision;
+            }
         }
 
         public int Counter(string id)
@@ -789,6 +797,8 @@ namespace CastleWars.Simulation
         /// <summary>The keep level this step belongs to (the tracker groups by it).</summary>
         public int Band;
         public bool Done(CityState c, Progress p) => Value(c, p) >= Target;
+        /// <summary>Adds water to the reward (M10b).</summary>
+        public CampaignStep Water(int n) { Reward = Reward.Set(ResourceId.Water, n); return this; }
     }
 
     /// <summary>
@@ -816,6 +826,10 @@ namespace CastleWars.Simulation
                 (c, p) => Keep(c), 1, 120, 200, 120, 0, 0, 0, ("speed_build_5m", 1)),
             S("s_farm", 1, "Bread for the March", "Hungry people do not stay. Plough the old fields.", "Build a Farm",
                 (c, p) => B(c, BuildingId.Farm), 1, 100, 300, 200, 0, 10, 0, ("speed_build_5m", 1)),
+            S("s_well", 1, "Sweet water", "The old cistern is cracked and the river is a long walk. Dig a well by the keep; people and soldiers drink every hour.", "Build a Well",
+                (c, p) => B(c, BuildingId.Well), 1, 60, 150, 120, 0, 10, 0, ("speed_build_5m", 1)).Water(200),
+            S("s_house", 1, "A roof for every family", "Families sleep in the ruins. Raise a house; every house shelters more citizens, and every citizen eats and drinks.", "Build a House",
+                (c, p) => B(c, BuildingId.House), 1, 80, 150, 80, 0, 0, 0).Water(120),
             S("s_speed", 1, "Hurry the masons", "A purse of coin buys extra hands. Open ITEMS and spend a speed-up on a timer.", "Use a speed-up item",
                 (c, p) => p.Counter("items_used"), 1, 100, 200, 150, 0, 10, 0, ("speed_build_5m", 1)),
             S("s_login", 1, "Hold court", "Lords who hold court every day are remembered. Claim today's reward in the SHOP.", "Claim the daily login reward",
@@ -878,11 +892,18 @@ namespace CastleWars.Simulation
             var step = new CampaignStep
             {
                 Id = id, Band = band, Title = title, Story = story, Goal = goal, Value = value, Target = target, Tickets = tickets,
-                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, lumber), (ResourceId.Stone, stone), (ResourceId.Ore, ore), (ResourceId.Gold, gold))
+                // M10b: every step also pays water, about as much as its food plus a share of its lumber
+                Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, lumber), (ResourceId.Stone, stone), (ResourceId.Ore, ore), (ResourceId.Gold, gold),
+                    (ResourceId.Water, (int)Math.Round((food + lumber * 0.4) * 0.6 / 10.0) * 10))
             };
             foreach (var i in items) step.Items.Add(new LevelEntry { id = i.id, level = i.n });
             return step;
         }
+
+        /// <summary>M10b: rev 1 inserted s_well and s_house at index 2 (see Progress.Normalise).</summary>
+        public const int Revision = 1;
+        public const int InsertedAt = 2;
+        public const int InsertedCount = 2;
 
         public static CampaignStep Current(Progress p) => p.campaignStep < Steps.Count ? Steps[p.campaignStep] : null;
 

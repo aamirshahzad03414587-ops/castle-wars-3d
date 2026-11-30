@@ -6,9 +6,10 @@ namespace CastleWars.Simulation.Tests;
 public class ResourceMigrationTests
 {
     [Fact]
-    public void Four_materials_and_legacy_keys_still_load()
+    public void Five_materials_and_legacy_keys_still_load()
     {
-        Assert.Equal(new[] { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore }, ResourceIds.Materials);
+        Assert.Equal(new[] { ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore }, ResourceIds.Materials);
+        Assert.True(ResourceIds.TryParse("water", out var w) && w == ResourceId.Water);
         Assert.False(ResourceIds.IsMaterial(ResourceId.Gold));
         Assert.True(ResourceIds.TryParse("wood", out var lumber));
         Assert.Equal(ResourceId.Lumber, lumber);

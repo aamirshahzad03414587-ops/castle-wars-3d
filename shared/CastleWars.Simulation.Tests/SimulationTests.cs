@@ -41,8 +41,9 @@ public class BuildingCatalogTests
     [Fact]
     public void There_are_25_buildings_with_30_levels()
     {
-        Assert.Equal(25, BuildingCatalog.All.Count);
-        Assert.Equal(25, Enum.GetValues<BuildingId>().Length);
+        // 25 halls plus the M10b house, well and water tower
+        Assert.Equal(28, BuildingCatalog.All.Count);
+        Assert.Equal(28, Enum.GetValues<BuildingId>().Length);
         foreach (var def in BuildingCatalog.All)
         {
             Assert.Equal(BuildingCatalog.MaxLevel, def.Levels.Length);
@@ -240,7 +241,8 @@ public class CityEngineTests
         Assert.Null(farm.FinishesAt);
 
         var later = CityEngine.Settle(done.State, T0.AddSeconds(seconds).AddHours(1));
-        Assert.Equal(done.State.Resources[ResourceId.Food] + 36m, later.State.Resources[ResourceId.Food]);
+        // M10b: the citizens eat every hour too
+        Assert.Equal(done.State.Resources[ResourceId.Food] + 36m - Population.FoodPerHour(done.State), later.State.Resources[ResourceId.Food]);
     }
 
     [Fact]
@@ -265,8 +267,9 @@ public class CityEngineTests
         decimal level2 = BuildingCatalog.Level(BuildingId.Farm, 2).ProductionPerHour[ResourceId.Food];
         Assert.True(level2 > level1);
         decimal hoursAtLevel1 = (decimal)(finish - started.State.LastResourceAt).TotalHours;
-        decimal expected = decimal.Round(level1 * hoursAtLevel1, 2, MidpointRounding.AwayFromZero)
-            + decimal.Round(level2 * 1m, 2, MidpointRounding.AwayFromZero);
+        decimal eat = Population.FoodPerHour(started.State); // M10b: citizens eat
+        decimal expected = decimal.Round((level1 - eat) * hoursAtLevel1, 2, MidpointRounding.AwayFromZero)
+            + decimal.Round((level2 - eat) * 1m, 2, MidpointRounding.AwayFromZero);
         Assert.Equal(started.State.Resources[ResourceId.Food] + expected, hourAfter.State.Resources[ResourceId.Food]);
         Assert.Equal(2, hourAfter.State.Buildings.Single(b => b.Id == farmId).Level);
     }

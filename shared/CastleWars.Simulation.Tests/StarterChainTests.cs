@@ -115,6 +115,8 @@ public class StarterChainTests
             case "c1_oath": case "s_keep2": case "s_keep3": case "s_keep4": case "s_keep5": case "s_keep6":
                 Build(L, BuildingId.RoyalCastle, step.Target); return;
             case "s_farm": Build(L, BuildingId.Farm, 1); return;
+            case "s_well": Build(L, BuildingId.Well, 1); return;
+            case "s_house": Build(L, BuildingId.House, 1); return;
             case "s_farm3": Build(L, BuildingId.Farm, 2); return;
             case "s_mill": Build(L, BuildingId.LumberMill, 1); return;
             case "s_quarry": Build(L, BuildingId.StoneQuarry, 1); return;
