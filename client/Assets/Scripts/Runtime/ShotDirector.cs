@@ -988,6 +988,8 @@ namespace CastleWars.Client
             // soldiers at home for the march: a real drill order, then the realm clock runs it out
             Note("train: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":24,\"tier\":1}").Substring(0, 60));
             realm.FastForward(TimeSpan.FromHours(3));
+            Note("train archers: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"archer\",\"count\":12,\"tier\":1}").Substring(0, 60));
+            realm.FastForward(TimeSpan.FromHours(3));
             game.Refresh();
             yield return Settle(20);
             CloseSplashes();
@@ -1022,6 +1024,31 @@ namespace CastleWars.Client
             yield return Settle(40);
             yield return Capture("122_map_march_line");
             game.WorldMap.Close();
+            yield return Settle(5);
+            // t87u part 2 (f): the same march arrives; the replay shows the charge dust, arrow arcs and the fallen
+            var fm = game.Field.Data != null && game.Field.Data.hasMarch ? game.Field.Data.march : null;
+            if (fm == null) yield break;
+            double travel = (DateTime.Parse(fm.arrivesAt).ToUniversalTime() - DateTime.Parse(fm.departsAt).ToUniversalTime()).TotalSeconds;
+            realm.FastForward(TimeSpan.FromSeconds(travel + 2));
+            game.Field.Open();
+            yield return Wait(() => game.Field.Data != null, 10f);
+            bool refreshed = false; game.Field.Refresh(() => refreshed = true);
+            yield return Wait(() => refreshed, 10f);
+            if (!game.Field.Data.hasReport) { Note("no battle report"); yield break; }
+            bool done = false;
+            game.Field.WatchReport(() => done = true);
+            yield return new WaitForSeconds(0.7f);
+            yield return Capture("130_battle_charge_dust");
+            yield return new WaitForSeconds(1.6f);
+            yield return Capture("131_battle_arrows");
+            yield return new WaitForSeconds(1.0f);
+            yield return Capture("131b_battle_arrows");
+            yield return new WaitForSeconds(2.2f);
+            yield return Capture("132_battle_falls");
+            yield return Wait(() => done, 60f);
+            yield return Capture("133_battle_result");
+            game.Field.ClearBattle();
+            game.Field.Close();
         }
 
         private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)
