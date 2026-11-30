@@ -96,6 +96,7 @@ namespace CastleWars.Client
             DayNightCycle.FogRange = new Vector2(120f, 320f);
             _camera.Snap();
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(false);
+            ShowBoard(true);
             _panel.gameObject.SetActive(true);
             Refresh();
         }
@@ -105,6 +106,7 @@ namespace CastleWars.Client
             if (_playing) return;
             IsOpen = false;
             _panel.gameObject.SetActive(false);
+            ShowBoard(false);
             _camera.PanMin = _cityPanMin;
             _camera.PanMax = _cityPanMax;
             _camera.Pitch = _cityPitch;
@@ -386,6 +388,16 @@ namespace CastleWars.Client
             _squad = new GameObject("Marching column").transform;
             _squad.gameObject.SetActive(false);
             _battle = new GameObject("Battle").transform;
+            ShowBoard(IsOpen);
+        }
+
+        /// <summary>v0.13: the region island sits just east of the city valley; drawn from the city it rose over the
+        /// land's edge as a pale hill, so it is only shown while the region view is open.</summary>
+        private void ShowBoard(bool on)
+        {
+            if (_board != null) _board.gameObject.SetActive(on);
+            if (_sites != null) _sites.gameObject.SetActive(on);
+            if (_trail != null) _trail.gameObject.SetActive(on);
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

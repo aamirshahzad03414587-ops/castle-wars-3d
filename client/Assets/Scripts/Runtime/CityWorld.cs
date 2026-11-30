@@ -147,6 +147,15 @@ namespace CastleWars.Client
             Scenery();
         }
 
+        /// <summary>Metres from the land's edge out into the hills (0 or less on the land), as Elevation measures it.</summary>
+        public static float Outside(float x, float z)
+        {
+            float dx = x - Center.x, dz = z - Center.z;
+            if (dz < 0f) dz = -Mathf.Max(0f, -dz - SouthBand);
+            float edge = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
+            return Mathf.Max(edge - (Half + 6f), Mathf.Sqrt(dx * dx + dz * dz) - (Half + 16f));
+        }
+
         /// <summary>Height in metres above the city plateau.</summary>
         public static float Elevation(float x, float z)
         {
@@ -161,10 +170,11 @@ namespace CastleWars.Client
             float h = 0f;
             if (plateau > 0f)
             {
-                float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(plateau / 50f));
+                // v0.13: a gentler first slope (over 64 m, was 50) so the land's rim reads as a meadow, not a bank
+                float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(plateau / 64f));
                 float noise = Mathf.PerlinNoise(x * 0.018f + 3.1f, z * 0.018f + 7.7f) * 9f + Mathf.PerlinNoise(x * 0.06f, z * 0.06f) * 2.2f;
                 // ridges close the valley in so the camera never looks past the land into the void
-                h = rise * noise * 1.5f + Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((plateau - 35f) / 60f)) * 20f;
+                h = rise * noise * 1.5f + Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((plateau - 45f) / 60f)) * 20f;
             }
             float river = RiverDistance(x, z);
             if (river < RiverValley)
@@ -226,7 +236,9 @@ namespace CastleWars.Client
                     dirt = Mathf.Max(dirt, Mathf.Clamp01((patch - 0.72f) * 2.5f) * 0.6f);
                     float h = Elevation(wx, wz);
                     // grassy hills with bare rocky crowns only on the high ridges
-                    if (h > 15f) dirt = Mathf.Max(dirt, Mathf.Clamp01((h - 15f) / 5f) * Mathf.Clamp01((Mathf.PerlinNoise(wx * 0.045f + 11f, wz * 0.045f) - 0.35f) * 3f));
+                    // v0.13: the pale trail texture on a crown right next to the land read as a bare hill over the halls;
+                    // crowns now start well out (Outside > 70 m) and fade in over 10 m of height
+                    if (h > 16f && Outside(wx, wz) > 70f) dirt = Mathf.Max(dirt, Mathf.Clamp01((h - 16f) / 10f) * Mathf.Clamp01((Mathf.PerlinNoise(wx * 0.045f + 11f, wz * 0.045f) - 0.4f) * 2.5f) * 0.8f);
                     _baseAlpha[zi, xi, 0] = 1f - dirt;
                     _baseAlpha[zi, xi, 1] = dirt;
                     _baseAlpha[zi, xi, 2] = 0f;
@@ -376,9 +388,15 @@ namespace CastleWars.Client
             {
                 float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
                 float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.9f;
-                if (Mathf.Abs(x - Center.x) < Half + 6f && Mathf.Abs(z - Center.z) < Half + 6f) continue;
+                float out_ = Mathf.Max(Mathf.Abs(x - Center.x), Mathf.Abs(z - Center.z)) - Half;
+                double roll = rng.NextDouble(), turn = rng.NextDouble();
+                int pick = rng.Next(rocks.Length);
+                // v0.13: no boulders on the land's rim (a big pale rock there read as a cliff over the halls); small
+                // stones near the edge, the big ones only out on the ridges
+                if (out_ < 18f) continue;
                 if (z < Center.z && Mathf.Abs(x - (Center.x + Mathf.Sin(z * 0.05f) * 3f)) < 7f) continue;
-                ArtLibrary.Spawn("Nature/" + rocks[rng.Next(rocks.Length)], root, new Vector3(x, Elevation(x, z) - 0.05f, z), 4f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
+                float rockScale = Mathf.Lerp(1.6f, 4f + (float)roll * 4f, Mathf.Clamp01((out_ - 18f) / 50f));
+                ArtLibrary.Spawn("Nature/" + rocks[pick], root, new Vector3(x, Elevation(x, z) - 0.05f, z), rockScale, (float)turn * 360f);
             }
             // Reeds and lilies along the river.
             for (int i = 0; i < 40; i++)
@@ -405,25 +423,37 @@ namespace CastleWars.Client
 
             _clouds = new GameObject("Clouds").transform;
             _clouds.SetParent(transform, false);
+            // v0.13: clouds ride a ring over the hills, never over the land: from the zoomed-out view of a big city
+            // a low cloud drifting across the plots read as a pale hill on the land's edge
             for (int i = 0; i < 9; i++)
             {
-                float x = Center.x + (float)(rng.NextDouble() - 0.5) * Size * 0.85f;
-                float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.85f;
-                var c = ArtLibrary.Spawn("Nature/" + (i % 2 == 0 ? "cloud_big" : "cloud_small"), _clouds, new Vector3(x, 46f + (float)rng.NextDouble() * 10f, z), 7f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
+                float ang = i / 9f * Mathf.PI * 2f + (float)rng.NextDouble() * 0.5f;
+                float rad = Half + 70f + (float)rng.NextDouble() * Mathf.Max(10f, Size * 0.5f - Half - 70f);
+                var c = ArtLibrary.Spawn("Nature/" + (i % 2 == 0 ? "cloud_big" : "cloud_small"), _clouds, CloudSpot(ang, rad, 46f + (float)rng.NextDouble() * 10f), 7f + (float)rng.NextDouble() * 4f, (float)rng.NextDouble() * 360f);
                 foreach (var rr in c.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
 
+        private static Vector3 CloudSpot(float angle, float radius, float y) => new Vector3(Center.x + Mathf.Cos(angle) * radius, y, Center.z + Mathf.Sin(angle) * radius);
+
         private void Update()
         {
             if (_clouds == null) return;
+            var cam = Camera.main;
             for (int i = 0; i < _clouds.childCount; i++)
             {
                 var c = _clouds.GetChild(i);
                 var p = c.localPosition;
-                p.x += Time.deltaTime * (0.6f + i * 0.05f);
-                if (p.x > Center.x + Size * 0.5f) p.x = Center.x - Size * 0.5f;
-                c.localPosition = p;
+                // a slow orbit round the valley
+                float ang = Mathf.Atan2(p.z - Center.z, p.x - Center.x) + Time.deltaTime * (0.004f + i * 0.0004f);
+                float rad = new Vector2(p.x - Center.x, p.z - Center.z).magnitude;
+                c.localPosition = CloudSpot(ang, rad, p.y);
+                // never a cloud right in front of the lens
+                if (cam != null)
+                {
+                    bool near = (cam.transform.position - c.position).sqrMagnitude < 60f * 60f;
+                    if (c.gameObject.activeSelf == near) c.gameObject.SetActive(!near);
+                }
             }
         }
     }
