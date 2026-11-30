@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using CastleWars.Simulation;
 using CastleWars.Server.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -321,6 +322,84 @@ public class ServerTests : IAsyncLifetime
         var read = await Json(await Send(client, "/api/progress", "read-report-1", new { action = "read_report", reportId = report.GetProperty("id").GetString() }));
         Assert.True(read.RootElement.TryGetProperty("progress", out var rp), read.RootElement.ToString());
         Assert.Equal(0, rp.GetProperty("unread").GetInt32());
+    }
+
+    [Fact]
+    public async Task Alliances_help_reinforcements_and_the_weekend_war_are_server_side()
+    {
+        var alice = _factory.CreateClient();
+        var bors = _factory.CreateClient();
+        await Guest(alice, "device-" + Guid.NewGuid().ToString("N"), "Alice");
+        await Guest(bors, "device-" + Guid.NewGuid().ToString("N"), "Bors");
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(12);
+        await alice.GetAsync("/api/city");
+        await bors.GetAsync("/api/city");
+
+        var map = (await Json(await alice.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Equal(2, map.GetProperty("castleCount").GetInt32());
+        Assert.Equal(1000, map.GetProperty("cap").GetInt32());
+        Assert.Contains("(border)", map.GetProperty("war").GetProperty("enemyStateName").GetString());
+        Assert.True(map.GetProperty("war").GetProperty("targets").GetArrayLength() > 0);
+
+        var founded = await Send(alice, "/api/world", "found-iron", new { action = "create_alliance", name = "Iron Oath", tag = "IRN" });
+        Assert.Equal(HttpStatusCode.OK, founded.StatusCode);
+        var allianceId = (await Json(founded)).RootElement.GetProperty("world").GetProperty("alliance").GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await Send(bors, "/api/world", "join-iron", new { action = "join_alliance", allianceId })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(bors, "/api/world", "chat-hello", new { action = "chat", text = "Hold the gate" })).StatusCode);
+        var seen = (await Json(await alice.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Contains(seen.GetProperty("chat").EnumerateArray(), c => c.GetProperty("text").GetString() == "Hold the gate" && c.GetProperty("fromName").GetString() == "Bors");
+        Assert.Equal(2, seen.GetProperty("members").GetArrayLength());
+
+        // help shortens a real build timer
+        var placed = await Send(alice, "/api/city/buildings", "place-barracks-a", new { buildingId = "Barracks", x = 0, y = 0 });
+        Assert.True(placed.IsSuccessStatusCode, await placed.Content.ReadAsStringAsync());
+        var asked = await Send(alice, "/api/world", "ask-help", new { action = "request_help", kind = "build" });
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        int BarracksLevel(JsonElement city) => city.GetProperty("buildings").EnumerateArray().First(b => b.GetProperty("kind").GetString() == "Barracks").GetProperty("level").GetInt32();
+        Assert.Equal(0, BarracksLevel((await Json(await alice.GetAsync("/api/city"))).RootElement));
+        Assert.Equal(HttpStatusCode.OK, (await Send(bors, "/api/world", "help-all", new { action = "help_all" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(bors, "/api/world", "help-all-again", new { action = "help_all" })).StatusCode);
+        await alice.GetAsync("/api/world");
+        // one 2-minute help covers the whole 20-second build: one second later (well before the 20s) it is done
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddSeconds(1);
+        Assert.Equal(1, BarracksLevel((await Json(await alice.GetAsync("/api/city"))).RootElement));
+
+        // reinforcements leave Alice's barracks yard and stand in Bors's keep, then come home when he sends them back
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(2);
+        await alice.GetAsync("/api/city");
+        var trained = await Send(alice, "/api/field/train", "train-a-key", new { unitId = "swordsman", count = 4, tier = 1 });
+        Assert.True(trained.IsSuccessStatusCode, await trained.Content.ReadAsStringAsync());
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(1);
+        int Home(JsonElement field) => field.GetProperty("troops").EnumerateArray().Where(t => t.GetProperty("unitId").GetString() == "swordsman").Sum(t => t.GetProperty("count").GetInt32());
+        Assert.Equal(4, Home((await Json(await alice.GetAsync("/api/field"))).RootElement));
+        var borsId = seen.GetProperty("members").EnumerateArray().First(m => m.GetProperty("name").GetString() == "Bors").GetProperty("id").GetString();
+        var sent = await Send(alice, "/api/world", "reinforce-b", new { action = "reinforce", targetId = borsId, troops = new[] { new { unitId = "swordsman", tier = 1, count = 3 } } });
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        Assert.Equal(1, Home((await Json(await alice.GetAsync("/api/field"))).RootElement));
+        var garrison = (await Json(await bors.GetAsync("/api/progress"))).RootElement.GetProperty("progress").GetProperty("garrison");
+        Assert.Equal(3, garrison.GetProperty("count").GetInt32());
+        var aliceId = garrison.GetProperty("entries")[0].GetProperty("fromId").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await Send(bors, "/api/progress", "send-home-a", new { action = "recall_garrison", fromId = aliceId })).StatusCode);
+        await bors.GetAsync("/api/world");
+        await alice.GetAsync("/api/world");
+        Assert.Equal(4, Home((await Json(await alice.GetAsync("/api/field"))).RootElement));
+
+        // raids on the paired state wait for the weekend war
+        var target = map.GetProperty("war").GetProperty("targets")[0].GetProperty("id").GetString();
+        var raid = new { action = "attack", targetId = target, troops = new[] { new { unitId = "swordsman", tier = 1, count = 4 } } };
+        var closed = await Send(alice, "/api/world", "raid-early", raid);
+        if (!WarWindow.Evaluate(_factory.Clock.UtcNow).Open)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, closed.StatusCode);
+            Assert.Equal("war_closed", (await Json(closed)).RootElement.GetProperty("error").GetString());
+        }
+        _factory.Clock.UtcNow = WarWindow.Evaluate(_factory.Clock.UtcNow).StartsAt.AddHours(1);
+        var fought = await Json(await Send(alice, "/api/world", "raid-war", raid));
+        Assert.True(fought.RootElement.GetProperty("battleTitle").GetString()!.StartsWith("War "), fought.RootElement.ToString());
+        // 4 recruits usually lose to a border keep; the raid must still be fought, logged on the war board and reported
+        Assert.Contains(fought.RootElement.GetProperty("world").GetProperty("war").GetProperty("log").EnumerateArray(), l => l.GetProperty("ours").GetBoolean() && l.GetProperty("text").GetString()!.StartsWith("Alice"));
+        var reports = (await Json(await alice.GetAsync("/api/progress"))).RootElement.GetProperty("progress").GetProperty("reports");
+        Assert.Contains(reports.EnumerateArray(), r => r.GetProperty("title").GetString()!.StartsWith("War "));
     }
 
     [Fact]

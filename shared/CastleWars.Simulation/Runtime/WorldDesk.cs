@@ -20,7 +20,7 @@ namespace CastleWars.Simulation
     /// </summary>
     public static class WorldDesk
     {
-        public const int AllianceGold = 1000;
+        public const int AllianceGold = 300;
         public const int AllianceMembers = 50;
         public const int HelpMax = 10;
         public const int HelpSeconds = 120;
@@ -139,13 +139,7 @@ namespace CastleWars.Simulation
             enemy?.Normalise();
             var fx = new WorldEffects();
             long t = now.ToUnixTimeSeconds();
-            var me = w.Castle(actor.Id);
-            if (me == null)
-            {
-                var pos = Position(w.castles.Count);
-                me = new WorldCastle { id = actor.Id, x = pos.x, y = pos.y };
-                w.castles.Add(me);
-            }
+            var me = Register(w, actor.Id, actor.Name);
             me.lord = actor.Name;
             me.name = "Keep of " + actor.Name;
             me.keepLevel = Math.Max(1, actor.KeepLevel);
@@ -192,6 +186,18 @@ namespace CastleWars.Simulation
 
             RollWar(w, enemy, now);
             return fx;
+        }
+
+        /// <summary>Places a lord's keep on the state map (the next free spiral spot) if it is not there yet.</summary>
+        public static WorldCastle Register(WorldData w, string id, string name)
+        {
+            w.Normalise();
+            var c = w.Castle(id);
+            if (c != null) return c;
+            var pos = Position(w.castles.Count);
+            c = new WorldCastle { id = id, lord = name, name = "Keep of " + name, x = pos.x, y = pos.y };
+            w.castles.Add(c);
+            return c;
         }
 
         private static void RollWar(WorldData w, WorldData enemy, DateTimeOffset now)

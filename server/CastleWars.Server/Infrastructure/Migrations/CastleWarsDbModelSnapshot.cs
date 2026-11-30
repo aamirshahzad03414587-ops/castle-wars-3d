@@ -587,6 +587,28 @@ namespace CastleWars.Server.Infrastructure.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("CastleWars.Server.Infrastructure.StateWorldRow", b =>
+                {
+                    b.Property<string>("StateId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("state_id");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("StateId")
+                        .HasName("pk_state_worlds");
+
+                    b.ToTable("state_worlds", (string)null);
+                });
+
             modelBuilder.Entity("CastleWars.Server.Infrastructure.TrainingOrderRow", b =>
                 {
                     b.Property<Guid>("Id")

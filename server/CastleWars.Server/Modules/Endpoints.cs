@@ -127,6 +127,20 @@ public static class Endpoints
 
         api.MapGet("/progress", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
             await ProgressService.GetAsync(db, clock, RequireAccount(http), cancellationToken));
+        api.MapGet("/world", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
+            await WorldService.GetAsync(db, clock, RequireAccount(http), cancellationToken));
+        api.MapPost("/world", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            using var reader = new StreamReader(http.Request.Body);
+            var raw = await reader.ReadToEndAsync(cancellationToken);
+            CastleWars.Simulation.WorldRequest? request;
+            try { request = System.Text.Json.JsonSerializer.Deserialize<CastleWars.Simulation.WorldRequest>(string.IsNullOrWhiteSpace(raw) ? "{}" : raw, ProgressService.Json); }
+            catch (System.Text.Json.JsonException) { request = null; }
+            if (request == null) return Results.Json(new { error = "bad_request", message = "Send a JSON body with an action." }, statusCode: StatusCodes.Status400BadRequest);
+            return await WorldService.PostAsync(db, clock, RequireAccount(http), key, request, cancellationToken);
+        });
         api.MapPost("/progress", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
         {
             var key = IdempotencyKey(http);

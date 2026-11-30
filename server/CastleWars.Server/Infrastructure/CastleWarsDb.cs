@@ -170,6 +170,14 @@ public sealed class ProgressRow
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>One shared-rules WorldData record per state (castles on the map, alliances, chat, help, reinforcements, war score).</summary>
+public sealed class StateWorldRow
+{
+    public string StateId { get; set; } = "";
+    public string Json { get; set; } = "{}";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class RefreshToken
 {
     public Guid Id { get; set; }
@@ -200,6 +208,7 @@ public sealed class CastleWarsDb : DbContext
     public DbSet<MarchRow> Marches => Set<MarchRow>();
     public DbSet<BattleReportRow> BattleReports => Set<BattleReportRow>();
     public DbSet<ProgressRow> Progress => Set<ProgressRow>();
+    public DbSet<StateWorldRow> Worlds => Set<StateWorldRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -331,6 +340,14 @@ public sealed class CastleWarsDb : DbContext
             entity.HasKey(p => p.AccountId);
             entity.Property(p => p.AccountId).ValueGeneratedNever();
             entity.Property(p => p.Json).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<StateWorldRow>(entity =>
+        {
+            entity.ToTable("state_worlds");
+            entity.HasKey(w => w.StateId);
+            entity.Property(w => w.StateId).HasMaxLength(40);
+            entity.Property(w => w.Json).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>
