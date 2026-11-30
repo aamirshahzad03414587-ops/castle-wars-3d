@@ -617,11 +617,15 @@ namespace CastleWars.Client
             }
         }
 
+        /// <summary>The live free Render web service (srv-dc6mpudg1s2s73d3g1s0, Frankfurt). It sleeps after 15 idle minutes.</summary>
+        public const string LiveServer = "https://castlewars-api.onrender.com";
+
         private static string LoadServerUrl()
         {
             var saved = PlayerPrefs.GetString("castlewars.server", "");
-            if (!string.IsNullOrEmpty(saved)) return saved;
-            return "http://127.0.0.1:5088";
+            // older builds saved the dev-box address; a phone can't reach that, so move it to the live realm
+            if (!string.IsNullOrEmpty(saved) && !saved.Contains("127.0.0.1") && !saved.Contains("localhost")) return saved;
+            return LiveServer;
         }
     }
 }

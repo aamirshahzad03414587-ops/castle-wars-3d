@@ -99,6 +99,9 @@ namespace CastleWars.Client
             yield return Capture("00_login");
             // the realm switch: ONLINE opens the server panel (address, TEST, guest / sign in / register)
             game.Hud.SetRealm("online", true);
+            game.Hud.OnTestServer?.Invoke(); // real GET /health on the live server
+            yield return Wait(() => game.Hud.ServerNote.text.Contains("Online:") || game.Hud.ServerNote.text.Contains("No answer:"), 90f);
+            Note("server test: " + game.Hud.ServerNote.text);
             yield return Settle(10);
             yield return Capture("00b_realm_online");
             game.Hud.SetRealm("offline", true);

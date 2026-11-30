@@ -142,7 +142,7 @@ namespace CastleWars.Client
             UiSkin.Image(adv, UiSkin.Panel);
             var head = UiSkin.Rect(adv, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1000f, 70f));
             UiSkin.Text(head, "ONLINE REALM", 44f, UiSkin.Gold, TextAlignmentOptions.Center, true);
-            ServerField = Field(adv, "Server address", "http://192.168.1.10:5088", new Vector2(0f, 150f));
+            ServerField = Field(adv, "Server address", GameBootstrap.LiveServer, new Vector2(0f, 150f));
             NameField = Field(adv, "Lord name", "Aamir", new Vector2(0f, 50f));
             EmailField = Field(adv, "Email", "", new Vector2(0f, -50f));
             PasswordField = Field(adv, "Password", "", new Vector2(0f, -150f));
