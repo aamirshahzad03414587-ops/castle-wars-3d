@@ -162,6 +162,7 @@ namespace CastleWars.Client
 
             Field = gameObject.AddComponent<FieldPresenter>();
             Field.Bind(Api, Cam, Hud);
+            WorldMap.Field = Field;
             Field.Closed += () =>
             {
                 EnterCityCamera();

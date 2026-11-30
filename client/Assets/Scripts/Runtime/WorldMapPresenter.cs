@@ -56,6 +56,18 @@ namespace CastleWars.Client
         private float _riverAt = 60f;
         private GameObject _ring;
         private Vector2 _pressAt;
+        /// <summary>The field presenter: its bandit camps and its march are drawn on the state map too (t87u).</summary>
+        public FieldPresenter Field;
+        private readonly Dictionary<string, NpcDto> _camps = new Dictionary<string, NpcDto>();
+        private readonly Dictionary<string, Vector3> _campSpots = new Dictionary<string, Vector3>();
+        private string _campSig = "";
+
+        private string CampSignature()
+        {
+            var npcs = Field?.Data?.npcs;
+            if (npcs == null) return "";
+            return string.Join(";", npcs.Select(n => n.id + (n.defeated ? "x" : "o") + n.level));
+        }
 
         public void Bind(CityApi api, StrategyCamera camera, CityHud hud, AlliancePanel panel)
         {
@@ -78,6 +90,7 @@ namespace CastleWars.Client
                 _camera.Pitch = 48f;
             }
             IsOpen = true;
+            Field?.Refresh();
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(false);
             _ui.gameObject.SetActive(true);
             _ui.SetAsLastSibling();
@@ -116,7 +129,7 @@ namespace CastleWars.Client
                 + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
             var here = view.continents.FirstOrDefault(c => c.yours);
             if (here != null) _head.text += "   <size=80%>· you hold land in <color=#9EE07A>" + here.name + "</color></size>";
-            Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
+            Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId) && !_camps.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
             Marches();
         }
 
@@ -135,7 +148,8 @@ namespace CastleWars.Client
             var v = View;
             _clockOffset = DateTimeOffset.TryParse(v.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var sn) ? sn.ToUnixTimeSeconds() - DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
             long nowS = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
-            var sig = string.Join(";", v.war.marching.Select(m => m.id)) + "|" + string.Join(";", v.gathers.Select(g => g.id + g.phase));
+            var fm = Field?.Data != null && Field.Data.hasMarch ? Field.Data.march : null;
+            var sig = string.Join(";", v.war.marching.Select(m => m.id)) + "|" + string.Join(";", v.gathers.Select(g => g.id + g.phase)) + "|" + (fm != null ? fm.id : "") + "|" + _campSpots.Count;
             if (sig == _columnSig && _columnRoot != null) return;
             _columnSig = sig;
             if (_columnRoot != null) Destroy(_columnRoot.gameObject);
@@ -160,6 +174,7 @@ namespace CastleWars.Client
                 }
                 ArtLibrary.Spawn("Props/flag_blue", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.6f, 0f);
                 Label(col.Root, m.count + " → " + m.targetName, new Color(0.6f, 0.8f, 1f), 5f);
+                MapDecor.Dashes(_columnRoot, col.From, col.To, new Color(1f, 0.42f, 0.32f));
                 _columns.Add(col);
             }
             foreach (var g in v.gathers)
@@ -191,6 +206,32 @@ namespace CastleWars.Client
                 else if (!working) ArtLibrary.Spawn("Props/flag_blue", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.6f, 0f);
                 string label = working ? "gathering " + g.cargo + " " + g.kind : back ? "↩ " + g.cargo + " " + g.kind : g.count + " → " + WorldDesk.NodeLabel(g.kind, g.level);
                 Label(col.Root, label, new Color(0.75f, 0.95f, 0.6f), 5.5f);
+                if (!working) MapDecor.Dashes(_columnRoot, col.From, col.To, back ? new Color(0.95f, 0.85f, 0.45f) : new Color(0.55f, 0.9f, 0.5f));
+                _columns.Add(col);
+            }
+            // t87u: your field march on a bandit camp, a small column walking the dashed line to it
+            if (fm != null && _campSpots.TryGetValue("camp:" + fm.npcId, out var campAt)
+                && DateTimeOffset.TryParse(fm.departsAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dep)
+                && DateTimeOffset.TryParse(fm.arrivesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var arr))
+            {
+                var col = new Column { Root = new GameObject("Field march " + fm.npcName).transform, From = Spot(v.you.id), To = campAt, Departs = dep.ToUnixTimeSeconds(), Arrives = arr.ToUnixTimeSeconds() };
+                col.Root.SetParent(_columnRoot, false);
+                var dir = col.To - col.From; dir.y = 0f;
+                col.Root.rotation = Quaternion.LookRotation(dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward);
+                int count = 0; if (fm.troops != null) foreach (var t in fm.troops) count += t.count;
+                var roles = fm.troops != null ? fm.troops.Where(t => t.count > 0).Select(t => FieldPresenter.RoleFor(t.unitId)).ToList() : new List<CharacterRole>();
+                if (roles.Count == 0) roles.Add(CharacterRole.Swordsman);
+                int shown = Mathf.Clamp(count / 5, 3, 6);
+                for (int i = 0; i < shown; i++)
+                {
+                    var local = new Vector3(((i % 2) - 0.5f) * 1.6f, 0f, -(i / 2) * 2.2f);
+                    var rig = CharacterRig.Create(roles[i % roles.Count], col.Root, local, 1.55f * 1.4f, i);
+                    rig.transform.localRotation = Quaternion.Euler(0f, rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f, 0f);
+                    rig.Play("Walking_A", 0f, 1f, (i * 0.17f) % 1f);
+                }
+                ArtLibrary.Spawn("Props/flag_blue", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.6f, 0f);
+                Label(col.Root, count + " → " + fm.npcName, new Color(0.6f, 0.8f, 1f), 5f);
+                MapDecor.Dashes(_columnRoot, col.From, col.To, new Color(1f, 0.42f, 0.32f));
                 _columns.Add(col);
             }
             PlaceColumns();
@@ -207,6 +248,9 @@ namespace CastleWars.Client
             }
         }
 
+        public int ColumnCount => _columns.Count;
+        public void RefreshColumns() { _columnSig = ""; if (View != null) Columns(); }
+
         /// <summary>Capture hook: put the columns where they would be at a given fraction of the march.</summary>
         public void ColumnsAt(float fraction)
         {
@@ -215,7 +259,7 @@ namespace CastleWars.Client
         }
         private bool _frozen;
 
-        public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : _nodeSpots.TryGetValue(id ?? "", out var n) ? n : Origin;
+        public Vector3 Spot(string id) => _spots.TryGetValue(id, out var p) ? p : _nodeSpots.TryGetValue(id ?? "", out var n) ? n : _campSpots.TryGetValue(id ?? "", out var c) ? c : Origin;
 
         public void FocusCastle(string id, float distance = 70f)
         {
@@ -231,11 +275,13 @@ namespace CastleWars.Client
             var you = v.you;
             var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")))
                 + "|" + string.Join(";", v.nodes.Select(n => n.id + (n.amount * 4 / Math.Max(1, n.max)) + (n.occupied ? "o" : "") + (n.respawnIn > 0 ? "r" : "")));
+            _campSig = CampSignature();
+            sig += "|" + _campSig;
             if (sig == _signature) return;
             _signature = sig;
             if (_board != null) Destroy(_board.gameObject);
             if (_sites != null) Destroy(_sites.gameObject);
-            _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear();
+            _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear(); _camps.Clear(); _campSpots.Clear();
             _board = new GameObject("State map board").transform;
             _sites = new GameObject("State map castles").transform;
 
@@ -260,6 +306,20 @@ namespace CastleWars.Client
                 if ((p - Origin).magnitude > reach + 2f || Vector3.Dot(p - Origin, _outward) > _riverAt - 6f) continue;
                 _nodeSpots[n.id] = p; _nodes[n.id] = n;
             }
+
+            // t87u: the bandit camps of your own field around your keep, in the direction they lie from it, further
+            // out the higher their level
+            var npcs = Field?.Data?.npcs;
+            if (npcs != null)
+                foreach (var npc in npcs)
+                {
+                    var off = new Vector3(npc.x, 0f, npc.y);
+                    var dir = off.sqrMagnitude > 0.01f ? off.normalized : Vector3.right;
+                    float radius = 30f + npc.level * 9f;
+                    Vector3 p = Origin + dir * radius;
+                    for (int k = 0; k < 16 && !Clear(p); k++) p = Origin + Quaternion.Euler(0f, (k + 1) * 23f * (k % 2 == 0 ? 1f : -1f), 0f) * dir * (radius + k);
+                    _campSpots["camp:" + npc.id] = p; _camps["camp:" + npc.id] = npc;
+                }
 
             // war targets in rows beyond the river, nearest power first in the middle
             var side = Vector3.Cross(Vector3.up, _outward);
@@ -334,6 +394,7 @@ namespace CastleWars.Client
 
             foreach (var pair in _castles) Castle(pair.Value, _spots[pair.Key]);
             foreach (var pair in _nodes) Site(pair.Value, _nodeSpots[pair.Key]);
+            foreach (var pair in _camps) Camp(pair.Key, pair.Value, _campSpots[pair.Key]);
             _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             _ring.name = "Selection";
             Destroy(_ring.GetComponent<Collider>());
@@ -433,6 +494,7 @@ namespace CastleWars.Client
         {
             foreach (var p in _spots.Values) if ((p - pos).sqrMagnitude < 11f * 11f) return false;
             foreach (var p in _nodeSpots.Values) if ((p - pos).sqrMagnitude < 8f * 8f) return false;
+            foreach (var p in _campSpots.Values) if ((p - pos).sqrMagnitude < 8f * 8f) return false;
             return true;
         }
 
@@ -467,11 +529,14 @@ namespace CastleWars.Client
             col.size = new Vector3(target * 1.3f, target, target * 1.3f);
             var marker = root.gameObject.AddComponent<MapCastle>();
             marker.Id = c.id;
-            if (c.you || c.ally || c.enemy || c.keepLevel >= 12)
+            // t87u: a shield dome over keeps that cannot be raided now (beginner shield, or burned and shielded)
+            if (c.shielded) MapDecor.Shield(root, target * 0.95f);
+            if (c.you || c.ally || c.enemy || c.keepLevel >= 12 || (at - Origin).sqrMagnitude < 34f * 34f)
             {
                 string tag = string.IsNullOrEmpty(c.allianceTag) ? "" : "[" + c.allianceTag + "] ";
                 var color = c.you ? new Color(0.55f, 0.75f, 1f) : c.ally ? new Color(0.6f, 0.8f, 1f) : c.enemy ? new Color(1f, 0.5f, 0.42f) : new Color(0.96f, 0.91f, 0.8f);
-                Label(root, (c.you ? "YOU · " : "") + tag + c.lord + "  " + c.keepLevel, color, target + 4f);
+                var badge = c.you || c.ally ? new Color(0.45f, 0.68f, 1f) : c.enemy ? new Color(0.95f, 0.38f, 0.3f) : new Color(0.95f, 0.76f, 0.32f);
+                MapDecor.Plate(root, (c.you ? "YOU · " : "") + tag + c.lord + (c.shielded ? "  <size=75%><color=#9FD0FF>SHIELD</color></size>" : ""), color, target + 4.5f, c.keepLevel, badge);
             }
         }
 
@@ -516,6 +581,43 @@ namespace CastleWars.Client
             Label(root, WorldDesk.NodeLabel(n.kind, n.level) + (dry ? "  (worked out)" : "  " + n.amount.ToString("N0", CultureInfo.InvariantCulture)), color, 8.5f);
         }
 
+        /// <summary>A bandit camp of your field on the state map: tents, a red tower and idle bandits round it, a level badge.</summary>
+        private void Camp(string key, NpcDto npc, Vector3 at)
+        {
+            var root = new GameObject("Camp " + npc.name).transform;
+            root.SetParent(_sites, false);
+            root.position = at;
+            float face = Quaternion.LookRotation((Origin - at).sqrMagnitude > 0.01f ? (Origin - at).normalized : Vector3.forward).eulerAngles.y;
+            if (npc.defeated)
+            {
+                ArtLibrary.Spawn("Neutral/building_destroyed", root, Vector3.zero, TileScale * 0.8f, face);
+                ArtLibrary.Spawn("Props/flag_blue", root, new Vector3(1.6f, 0f, 1.2f), TileScale * 0.7f, face);
+            }
+            else
+            {
+                ArtLibrary.Spawn(npc.level >= 3 ? "BuildingsRed/building_tower_A_red" : "BuildingsRed/building_tower_base_red", root, Vector3.zero, TileScale * 0.8f, face);
+                ArtLibrary.Spawn("Props/tent", root, Quaternion.Euler(0f, face, 0f) * new Vector3(2.8f, 0f, -1.4f), TileScale * 0.8f, face + 30f);
+                if (npc.level >= 2) ArtLibrary.Spawn("Props/tent", root, Quaternion.Euler(0f, face, 0f) * new Vector3(-2.8f, 0f, -1.6f), TileScale * 0.8f, face - 25f);
+                ArtLibrary.Spawn("Props/flag_red", root, Quaternion.Euler(0f, face, 0f) * new Vector3(1.8f, 0f, 2f), TileScale * 0.7f, face);
+                int guards = Mathf.Clamp(npc.level + 1, 2, 4);
+                for (int i = 0; i < guards; i++)
+                {
+                    var role = i % 3 == 2 ? CharacterRole.Archer : i % 2 == 0 ? CharacterRole.Swordsman : CharacterRole.Spearman;
+                    var local = Quaternion.Euler(0f, face + (i - (guards - 1) * 0.5f) * 34f, 0f) * new Vector3(0f, 0f, 4.4f);
+                    var g = CharacterRig.Create(role, root, local, 1.55f * 1.3f, i, true);
+                    g.Face(-local);
+                    g.Play(role == CharacterRole.Archer ? "Idle" : i % 2 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
+                }
+            }
+            var col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 2.5f, 0f);
+            col.size = new Vector3(10f, 5f, 10f);
+            root.gameObject.AddComponent<MapCastle>().Id = key;
+            int men = 0; if (npc.troops != null) foreach (var t in npc.troops) men += t.count;
+            MapDecor.Plate(root, npc.name + (npc.defeated ? "  <color=#8FD07A>TAKEN</color>" : "  <size=80%><color=#FFB0A0>" + men + " men</color></size>"),
+                new Color(1f, 0.88f, 0.78f), 9f, npc.level, npc.defeated ? new Color(0.55f, 0.75f, 0.5f) : new Color(0.92f, 0.3f, 0.24f));
+        }
+
         private static void Label(Transform root, string text, Color color, float y)
         {
             var go = new GameObject("Label");
@@ -550,6 +652,7 @@ namespace CastleWars.Client
         public void Select(string id)
         {
             if (View != null && _nodes.TryGetValue(id ?? "", out var site)) { SelectSite(site); return; }
+            if (View != null && _camps.TryGetValue(id ?? "", out var camp)) { SelectCamp(id, camp); return; }
             if (View == null || !_castles.TryGetValue(id ?? "", out var c)) return;
             SelectedId = id;
             if (_ring != null) _ring.transform.position = Spot(id) + Vector3.up * 0.15f;
@@ -580,6 +683,25 @@ namespace CastleWars.Client
                 _act.interactable = true;
                 _action = () => { Close(); Panel.Open("ALLIANCE"); };
             }
+        }
+
+        /// <summary>The bandit camp card: level and garrison, then ATTACK with everyone at home (the field's own march).</summary>
+        private void SelectCamp(string key, NpcDto npc)
+        {
+            SelectedId = key;
+            if (_ring != null) _ring.transform.position = Spot(key) + Vector3.up * 0.15f;
+            int men = 0; if (npc.troops != null) foreach (var t in npc.troops) men += t.count;
+            var data = Field?.Data;
+            int home = 0; if (data?.troops != null) foreach (var t in data.troops) home += t.count;
+            bool marching = data != null && data.hasMarch;
+            _info.text = "<color=#EEC261>" + npc.name + "</color>   <size=80%>bandit camp · level " + npc.level + "</size>\n"
+                + (npc.defeated ? "<color=#8FD07A>Taken: the road is safe.</color>" : men + " bandits hold it. " + (home > 0 ? "You have " + home + " soldiers at home." : "<color=#FF8A7A>No soldiers at home: train some at the barracks.</color>"));
+            _action = null;
+            if (npc.defeated) { _actLabel.text = "TAKEN"; _act.interactable = false; return; }
+            if (marching) { _actLabel.text = "COLUMN OUT"; _act.interactable = false; return; }
+            _actLabel.text = "ATTACK (" + home + ")";
+            _act.interactable = home > 0;
+            _action = () => Field.March(npc.id, () => { _columnSig = ""; Columns(); Select(key); });
         }
 
         /// <summary>The site card: stock, rate and march time, then GATHER with the soldiers at home, or RECALL for your own column there.</summary>
@@ -648,6 +770,8 @@ namespace CastleWars.Client
                 {
                     _nextPoll = Time.unscaledTime + 1f;
                     Marches();
+                    if (CampSignature() != _campSig) { _signature = ""; Rebuild(); }
+                    Columns();
                     long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
                     // a column reached its site, finished, or came home: ask the realm for the new state
                     if (View.gathers.Any(g => (g.phase == "outbound" && g.arrivesAt <= now) || (g.phase == "gathering" && g.gatherEndsAt <= now) || (g.phase == "returning" && g.returnsAt <= now)))

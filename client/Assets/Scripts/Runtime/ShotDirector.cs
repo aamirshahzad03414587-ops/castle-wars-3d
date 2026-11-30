@@ -145,6 +145,7 @@ namespace CastleWars.Client
             game.Refresh();
             yield return Settle(120);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "continents") { yield return ContinentShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "map") { yield return MapShots(game, realm); yield break; }
             yield return IconShot(game);
             yield return ChatShots(game, realm);
             yield return CastleGrowth(game);
@@ -978,6 +979,49 @@ namespace CastleWars.Client
                 yield return null;
             }
             game.Hud.CityRoot.SetActive(true);
+        }
+
+        /// <summary>t87u part 2 (d): nameplates and shield domes, a bandit camp with its level badge, a march line with its column.</summary>
+        private IEnumerator MapShots(GameBootstrap game, OfflineRealm realm)
+        {
+            CloseSplashes();
+            // soldiers at home for the march: a real drill order, then the realm clock runs it out
+            Note("train: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":24,\"tier\":1}").Substring(0, 60));
+            realm.FastForward(TimeSpan.FromHours(3));
+            game.Refresh();
+            yield return Settle(20);
+            CloseSplashes();
+            bool f = false; game.Field.Refresh(() => f = true);
+            yield return Wait(() => f, 10f);
+            bool ready = false; game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(30);
+            var v = game.WorldMap.View;
+            int shielded = 0; foreach (var c in v.nearby) if (c.shielded) shielded++;
+            Note("map: " + v.nearby.Count + " keeps, " + shielded + " shielded, you shielded=" + v.you.shielded + ", camps " + (game.Field.Data?.npcs?.Length ?? 0));
+            View(game, WorldMapPresenter.Origin + new Vector3(0f, 0f, 4f), 75f, 44f, 30f);
+            yield return Settle(40);
+            yield return Capture("120_map_plates_shields");
+            NpcDto camp = null;
+            if (game.Field.Data?.npcs != null) foreach (var n in game.Field.Data.npcs) if (!n.defeated) { camp = n; break; }
+            if (camp == null) { Note("no open bandit camp"); game.WorldMap.Close(); yield break; }
+            game.WorldMap.Select("camp:" + camp.id);
+            View(game, game.WorldMap.Spot("camp:" + camp.id), 46f, 42f, 30f);
+            yield return Settle(40);
+            yield return Capture("121_map_bandit_camp");
+            bool marched = false; game.Field.March(camp.id, () => marched = true);
+            yield return Wait(() => marched, 10f);
+            Note("field march: " + (game.Field.Data != null && game.Field.Data.hasMarch) + " " + (game.Field.Data != null && game.Field.Data.hasMarch ? game.Field.Data.march.departsAt + " → " + game.Field.Data.march.arrivesAt : ""));
+            game.WorldMap.RefreshColumns();
+            Note("map columns: " + game.WorldMap.ColumnCount);
+            yield return Real(1f);
+            game.WorldMap.ColumnsAt(0.45f);
+            var mid = Vector3.Lerp(game.WorldMap.Spot(v.you.id), game.WorldMap.Spot("camp:" + camp.id), 0.45f);
+            View(game, mid, 52f, 42f, 30f);
+            yield return Settle(40);
+            yield return Capture("122_map_march_line");
+            game.WorldMap.Close();
         }
 
         private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)
