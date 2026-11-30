@@ -463,34 +463,41 @@ namespace CastleWars.Client
             }
         }
 
+        public static string ResourceName(string id)
+        {
+            switch (id)
+            {
+                case "food": return "Food"; case "lumber": return "Lumber"; case "stone": return "Stone"; case "ore": return "Iron ore";
+                case "gold": return "Gold"; case "tickets": return "Tickets"; default: return id;
+            }
+        }
+
+        /// <summary>Card/list icons rendered from the same models the city uses (estate halls, castle kit, village houses).</summary>
         public static Sprite BuildingIcon(string kind)
         {
+            string m;
             switch (kind)
             {
-                case "RoyalCastle": return IconFactory.Model("Castle/Castle_Keep", null, 35f);
-                case "Barracks": return IconFactory.Model("Buildings/building_barracks_blue");
-                case "ArcheryRange": return IconFactory.Model("Buildings/building_archeryrange_blue");
-                case "Farm": return IconFactory.Model("Buildings/building_windmill_blue");
-                case "LumberMill": return IconFactory.Model("Buildings/building_lumbermill_blue");
-                case "StoneQuarry":
-                case "IronMine":
-                case "GoldMine": return IconFactory.Model("Buildings/building_mine_blue");
-                case "Marketplace":
-                case "TradeCenter": return IconFactory.Model("Buildings/building_market_blue");
-                case "Blacksmith": return IconFactory.Model("Buildings/building_blacksmith_blue");
-                case "Tavern": return IconFactory.Model("Buildings/building_tavern_blue");
-                case "Academy":
-                case "HeroHall": return IconFactory.Model("Buildings/building_church_blue");
-                case "Watchtower": return IconFactory.Model("Castle/Castle_WatchTower", null, 35f);
-                case "DefensiveTowers": return IconFactory.Model("Castle/Castle_Tower", null, 35f);
-                case "Embassy":
-                case "AllianceCenter": return IconFactory.Model("Castle/Castle_Tower", null, 35f);
-                case "CityWalls": return IconFactory.Model("Neutral/wall_straight_gate");
-                case "Prison":
-                case "Treasury":
-                case "TrainingGrounds": return IconFactory.Model("Buildings/building_tower_base_blue");
-                default: return IconFactory.Model("Buildings/building_home_B_blue");
+                case "RoyalCastle": m = "Castle/Castle_Keep"; break;
+                case "Barracks": m = "Estate/Estate_Barracks"; break;
+                case "Farm": m = "Estate/Estate_Farm"; break;
+                case "LumberMill": m = "Estate/Estate_Sawmill"; break;
+                case "StoneQuarry": m = "Estate/Estate_Quarry"; break;
+                case "IronMine": m = "Estate/Estate_Mine"; break;
+                case "GoldMine": m = "Estate/Estate_GoldMine"; break;
+                case "Blacksmith": m = "Estate/Estate_Smithy"; break;
+                case "ArcheryRange": case "CavalryStables": case "Warehouse": m = "Village/LongHouse"; break;
+                case "Marketplace": m = "Village/Townhouse"; break;
+                case "TradeCenter": case "Embassy": case "HeroHall": m = "Village/Hall"; break;
+                case "Academy": case "Treasury": m = "Village/Manor"; break;
+                case "Hospital": m = "Village/Townhouse"; break;
+                case "Tavern": m = "Village/House"; break;
+                case "Watchtower": case "Prison": m = "Castle/Castle_WatchTower"; break;
+                case "DefensiveTowers": case "AllianceCenter": case "TrainingGrounds": m = "Castle/Castle_Tower"; break;
+                case "CityWalls": m = "Castle/Castle_Gate"; break;
+                default: m = "Village/Cottage"; break;
             }
+            return IconFactory.Model(m, null, 35f);
         }
 
         public static string CostLine(CostDto[] costs, CityPayloadDto city)

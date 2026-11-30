@@ -127,6 +127,7 @@ namespace CastleWars.Client
             Tracker = QuestTracker.Create(Hud.CityRoot.transform, Api);
             Tracker.Status = message => Hud.ShowStatus(message);
             Tracker.Changed = Refresh;
+            Tracker.Rewarded = RewardSplash;
             Tracker.OpenDetails = () => Kingdom.Open(Tracker.Current != null && Tracker.Current.finished ? "QUESTS" : "CAMPAIGN");
             Guide = KingGuide.Create(this);
             WorldMap = gameObject.AddComponent<WorldMapPresenter>();
@@ -391,6 +392,7 @@ namespace CastleWars.Client
 
         private void ApplyCity(CityPayloadDto city)
         {
+            var before = _city;
             _city = city;
             if (DateTime.TryParse(city.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var serverNow))
             {
@@ -401,6 +403,122 @@ namespace CastleWars.Client
             Hud.Band.text = BandName(ZoomBands.FromDistance(Cam.Distance));
             Rebuild(city);
             if (!string.IsNullOrEmpty(_selectedId)) ShowBuilding(FindBuilding(_selectedId));
+            if (before != null && before.accountId == city.accountId) { Celebrate(before, city); Accrue(before, city); }
+        }
+
+        // ---------------- t87u feel ----------------
+
+        private readonly Dictionary<string, BuildingView> _views = new Dictionary<string, BuildingView>();
+        private RectTransform _fxLayer;
+
+        /// <summary>A layer under the city HUD for build bars and flying icons (hidden with the HUD in the region and intro).</summary>
+        public RectTransform FxLayer
+        {
+            get
+            {
+                if (_fxLayer == null)
+                {
+                    _fxLayer = UiSkin.Rect(Hud.CityRoot.transform, "Fx layer", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                    _fxLayer.SetAsFirstSibling();
+                }
+                return _fxLayer;
+            }
+        }
+
+        public DateTime ServerNow => _serverNow + (DateTime.UtcNow - _receivedAt);
+
+        /// <summary>Halls that finished since the last payload get the light beam, flecks and Power +X; a keep level-up opens the splash.</summary>
+        private void Celebrate(CityPayloadDto before, CityPayloadDto after)
+        {
+            if (after.buildings == null || Field.IsOpen) return;
+            var old = new Dictionary<string, int>();
+            if (before.buildings != null) foreach (var b in before.buildings) old[b.id] = b.level;
+            int power = after.power - before.power;
+            bool first = true;
+            foreach (var b in after.buildings)
+            {
+                int was = old.TryGetValue(b.id, out var l) ? l : 0;
+                if (b.level <= was) continue;
+                var at = CityTerrain.CellCenter(b.x, b.y, b.width, b.height);
+                float h = _views.TryGetValue(b.id, out var v) && v != null ? ArtLibrary.LocalBounds(v.gameObject).size.y : 8f;
+                CityFx.Celebrate(at, h, first && power > 0 ? "POWER +" + power.ToString("N0", CultureInfo.InvariantCulture) : "LEVEL " + b.level);
+                first = false;
+                if (b.kind == "RoyalCastle") StartCoroutine(Later(2.2f, () => KeepSplash(b.level)));
+            }
+        }
+
+        private static System.Collections.IEnumerator Later(float seconds, Action act)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+            act();
+        }
+
+        public void KeepSplash(int level)
+        {
+            var cards = new List<(Sprite, string, string)>();
+            foreach (var def in BuildingCatalog.All)
+                if (def.MinCastleLevel == level && def.Id != BuildingId.RoyalCastle) cards.Add((CityHud.BuildingIcon(def.Id.ToString()), def.Name, def.Summary));
+            string line = cards.Count > 0 ? "New halls can be raised in your city" : "Every hall may now rise to level " + level;
+            if (cards.Count == 0) cards.Add((CityHud.BuildingIcon("RoyalCastle"), "Higher halls", "Halls can now be upgraded up to the keep's level."));
+            CityFx.Splash(Hud.SafeRoot, "THE KEEP RISES", "KEEP LEVEL " + level, line, cards);
+        }
+
+        public void RewardSplash(string quest, List<(string id, double amount)> granted, string items)
+        {
+            var cards = new List<(Sprite, string, string)>();
+            foreach (var (id, amount) in granted) cards.Add((IconFactory.Resource(id), "+" + amount.ToString("N0", CultureInfo.InvariantCulture), CityHud.ResourceName(id)));
+            if (!string.IsNullOrEmpty(items)) cards.Add((UiSkin.Ticket, "ITEMS", items));
+            CityFx.Splash(Hud.SafeRoot, "QUEST COMPLETE", "REWARDS", quest, cards);
+        }
+
+        // Every payload settles production on the server, so the polls between COLLECT presses already banked the harvest;
+        // keep the rises seen since the last press so the press can show what the halls brought in.
+        private readonly Dictionary<string, float> _harvest = new Dictionary<string, float>();
+
+        private void Accrue(CityPayloadDto before, CityPayloadDto after)
+        {
+            if (before.resources == null || after.resources == null) return;
+            foreach (var r in after.resources)
+                foreach (var o in before.resources)
+                    if (o.id == r.id && r.amount > o.amount) _harvest[r.id] = (_harvest.TryGetValue(r.id, out var h) ? h : 0f) + (r.amount - o.amount);
+        }
+
+        /// <summary>COLLECT: icons pop out of the halls that made each resource and fly to its purse chip.</summary>
+        private void FlyHarvest(CityPayloadDto before, CityPayloadDto after)
+        {
+            if (before == null || before.resources == null || after.resources == null || after.buildings == null) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            float delay = 0f;
+            foreach (var r in after.resources)
+            {
+                float gain = _harvest.TryGetValue(r.id, out var g) ? g : 0f;
+                if (gain < 1f) continue;
+                string kind = r.id == "food" ? "Farm" : r.id == "lumber" ? "LumberMill" : r.id == "stone" ? "StoneQuarry" : r.id == "ore" ? "IronMine" : r.id == "gold" ? "GoldMine" : null;
+                var chip = FindChip(r.id);
+                int shown = 0;
+                foreach (var b in after.buildings)
+                {
+                    if (b.kind != kind || shown >= 3) continue;
+                    var at = CityTerrain.CellCenter(b.x, b.y, b.width, b.height) + Vector3.up * 4f;
+                    var sp = cam.WorldToScreenPoint(at);
+                    if (sp.z <= 0f) continue;
+                    // a hall off screen still sends its icons in from the nearest edge
+                    sp.x = Mathf.Clamp(sp.x, cam.pixelWidth * 0.12f, cam.pixelWidth * 0.80f);
+                    sp.y = Mathf.Clamp(sp.y, cam.pixelHeight * 0.14f, cam.pixelHeight * 0.72f);
+                    CityFx.FlyIcons(this, FxLayer, sp, chip, IconFactory.Resource(r.id), 4, delay);
+                    if (shown == 0) CityFx.FloatText(at + Vector3.up * 2f, "+" + Mathf.RoundToInt(gain).ToString("N0", CultureInfo.InvariantCulture), new Color(0.65f, 1f, 0.55f), 7f, 2f);
+                    shown++; delay += 0.08f;
+                }
+            }
+            _harvest.Clear();
+        }
+
+        private RectTransform FindChip(string id)
+        {
+            foreach (var t in Hud.CityRoot.GetComponentsInChildren<RectTransform>(true))
+                if (t.name == id && t.parent != null && t.parent.name == "Resources") return t;
+            return null;
         }
 
         private void Rebuild(CityPayloadDto city)
@@ -414,6 +532,8 @@ namespace CastleWars.Client
                 if (child == _ghost) continue;
                 Destroy(child);
             }
+            _views.Clear();
+            foreach (var bar in FxLayer.GetComponentsInChildren<BuildBar>(true)) Destroy(bar.gameObject);
             var doors = new List<Vector3>();
             var footprints = new List<RectInt>();
             var castle = new RectInt(CityGrid.CastleX, CityGrid.CastleY, 4, 4);
@@ -421,7 +541,14 @@ namespace CastleWars.Client
             {
                 foreach (var b in city.buildings)
                 {
-                    BuildingVisuals.Create(_buildings, b.id, b.kind, b.level, b.x, b.y, b.width, b.height, b.bespokeMesh, b.busy);
+                    var view = BuildingVisuals.Create(_buildings, b.id, b.kind, b.level, b.x, b.y, b.width, b.height, b.bespokeMesh, b.busy);
+                    _views[b.id] = view;
+                    if (b.busy && DateTime.TryParse(b.finishesAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var done))
+                    {
+                        var finish = done.ToUniversalTime();
+                        float left = (float)(finish - ServerNow).TotalSeconds;
+                        BuildBar.Create(FxLayer, view.transform, ArtLibrary.LocalBounds(view.gameObject).size.y + 1.5f, finish, Mathf.Max(left, b.nextSeconds), () => ServerNow);
+                    }
                     var rect = new RectInt(b.x, b.y, b.width, b.height);
                     footprints.Add(rect);
                     if (b.kind == "RoyalCastle") castle = rect;
@@ -596,12 +723,14 @@ namespace CastleWars.Client
             });
         }
 
-        private void Collect()
+        public void Collect()
         {
             Api.Collect("collect-" + Guid.NewGuid().ToString("N"), city =>
             {
                 Hud.ShowStatus("Taxes and harvests counted.");
-                ApplyCity(city);
+                var before = _city;
+                ApplyCity(city); // also adds this press's own settle to the harvest
+                FlyHarvest(before, city);
             }, Fail);
         }
 

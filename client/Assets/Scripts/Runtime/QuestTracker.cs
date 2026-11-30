@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -26,6 +27,8 @@ namespace CastleWars.Client
         private RectTransform _fill;
         private Button _claim;
         public Button ClaimButton => _claim;
+        /// <summary>Raised after a successful claim: the quest title, resources granted and the items line.</summary>
+        public Action<string, List<(string id, double amount)>, string> Rewarded;
         private TextMeshProUGUI _claimLabel;
         private float _lastRead = -99f;
         private int _keySeq;
@@ -154,6 +157,9 @@ namespace CastleWars.Client
                     var got = reply.granted != null && reply.granted.Count > 0 ? string.Join(", ", reply.granted.Select(g => g.amount.ToString("N0", CultureInfo.InvariantCulture) + " " + g.id)) : "";
                     var items = reply.itemsGranted != null && reply.itemsGranted.Count > 0 ? Items.Describe(reply.itemsGranted) : "";
                     Status?.Invoke("Quest complete! " + string.Join(", ", new[] { got, items }.Where(s => s.Length > 0)) + ".");
+                    var list = new List<(string, double)>();
+                    if (reply.granted != null) foreach (var g in reply.granted) list.Add((g.id, (double)g.amount));
+                    Rewarded?.Invoke(Current != null ? Current.title : "", list, items);
                     Changed?.Invoke();
                 }
                 if (reply.progress != null) Show(reply.progress.campaign);

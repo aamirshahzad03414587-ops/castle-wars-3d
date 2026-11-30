@@ -132,10 +132,13 @@ namespace CastleWars.Client
                 if (stage >= 6) Standards(body, footprint);
             }
 
-            if (busy && level > 0)
+            if (busy && level > 0 && !ghost)
             {
-                var scaffold = ArtLibrary.Spawn("Neutral/building_scaffolding", body, new Vector3(footprint * 0.05f, 0f, 0f), 1f, 0f);
-                Fit(scaffold, footprint * 0.95f, ModelScale * 1.2f);
+                // t87u: timber scaffolding hugging the hall, with a hoist (was the cartoon KayKit scaffold)
+                var wb = ArtLibrary.LocalBounds(body.gameObject);
+                var lb = new Bounds(root.transform.InverseTransformPoint(wb.center), wb.size);
+                lb.extents = new Vector3(Mathf.Min(lb.extents.x, footprint * 0.48f), lb.extents.y, Mathf.Min(lb.extents.z, footprint * 0.48f));
+                CityFx.Scaffold(root.transform, lb);
             }
 
             if (ghost)

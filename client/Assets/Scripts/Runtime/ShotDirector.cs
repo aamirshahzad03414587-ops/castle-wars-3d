@@ -119,6 +119,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "growth") { yield return CastleGrowth(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -652,6 +653,90 @@ namespace CastleWars.Client
         }
 
         /// <summary>The Blender-built estate halls (t84u) lined up south of the walls, two rows of four.</summary>
+        private static IEnumerator Real(float seconds)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < until) yield return null;
+        }
+
+        private static void CloseSplashes()
+        {
+            foreach (var t in UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None))
+                if (t != null && t.name == "Splash") UnityEngine.Object.Destroy(t.gameObject);
+        }
+
+        /// <summary>t87u feel: every effect below is triggered by a real route (upgrade, finish, collect, claim), never staged.</summary>
+        private IEnumerator FeelShots(GameBootstrap game, OfflineRealm realm)
+        {
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var keep = Find(city, "RoyalCastle");
+            Mut(realm, "/api/city/buildings/" + keep.id + "/upgrade", "{}", city);
+            game.Refresh();
+            yield return Settle(20);
+            View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 6f, 35f, 46f);
+            yield return Real(0.6f);
+            yield return Capture("80_feel_scaffold_bar");
+            realm.FastForward(TimeSpan.FromMinutes(5));
+            game.Refresh();
+            yield return Real(0.55f);
+            yield return Capture("81_feel_beam_power");
+            yield return Real(2.3f);
+            Note("keep splash open: " + (GameObject.Find("Splash") != null));
+            yield return Capture("83_feel_keep_splash");
+            CloseSplashes();
+            yield return Settle(5);
+            game.Tracker.Refresh(true);
+            yield return Wait(() => game.Tracker.Current != null && game.Tracker.Current.done, 10f);
+            bool claimed = false;
+            if (game.Tracker.Current != null && game.Tracker.Current.done) game.Tracker.Claim(() => claimed = true); else Note("feel: no claimable quest");
+            yield return Wait(() => claimed, 10f);
+            yield return Real(1.0f);
+            yield return Capture("84_feel_reward_splash");
+            CloseSplashes();
+
+            // a few days in, then a real harvest
+            Progress(realm, 4);
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(60);
+            CloseSplashes();
+            realm.FastForward(TimeSpan.FromHours(6)); // let the masons finish whatever the days left on the scaffold
+            Call(realm, "POST", "/api/city/collect", "{}");
+            game.Refresh();
+            yield return Settle(30);
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var farm = Find(city, "Farm");
+            if (farm != null)
+            {
+                var up = Mut(realm, "/api/city/buildings/" + farm.id + "/upgrade", "{}", city);
+                var f2 = Find(up, "Farm");
+                Note("feel: farm upgrade -> busy=" + (f2 != null && f2.busy));
+                game.Refresh();
+                yield return Settle(20);
+                View(game, CityTerrain.CellCenter(farm.x, farm.y, farm.width, farm.height) + new Vector3(0f, 0f, 1f), ZoomBands.CityDefault - 10f, 35f, 44f);
+                yield return Real(0.6f);
+                yield return Capture("85_feel_farm_scaffold");
+                realm.FastForward(TimeSpan.FromHours(2));
+                game.Refresh();
+                yield return Real(0.5f);
+                yield return Capture("86_feel_farm_beam");
+                yield return Real(2.5f);
+            }
+            realm.FastForward(TimeSpan.FromHours(3));
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var mill = Find(city, "LumberMill") ?? Find(city, "Farm");
+            View(game, (mill != null ? CityTerrain.CellCenter(mill.x, mill.y, mill.width, mill.height) : keep0) + new Vector3(0f, 0f, 2f), ZoomBands.CityDefault, 35f, 50f);
+            yield return Settle(20);
+            game.Collect();
+            yield return Real(0.3f);
+            yield return Capture("82_feel_collect_icons");
+            yield return Real(0.35f);
+            yield return Capture("82b_feel_collect_icons");
+        }
+
         private IEnumerator EstateShots(GameBootstrap game)
         {
             var rows = new[]
