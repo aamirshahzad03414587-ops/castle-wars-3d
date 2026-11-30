@@ -90,7 +90,19 @@ public static class Endpoints
         {
             var key = IdempotencyKey(http);
             if (key == null) return MissingKey();
-            return await game.PlaceAsync(RequireAccount(http), key, body.BuildingId, body.X, body.Y, cancellationToken);
+            return await game.PlaceAsync(RequireAccount(http), key, body.BuildingId, body.X, body.Y, cancellationToken, body.Rotation);
+        });
+        api.MapPost("/city/buildings/{id:guid}/rotate", async (Guid id, RotateBody body, HttpContext http, GameServices game, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            return await game.RotateAsync(RequireAccount(http), key, id, body.Rotation, cancellationToken);
+        });
+        api.MapPost("/city/land/unlock", async (HttpContext http, GameServices game, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            return await game.UnlockLandAsync(RequireAccount(http), key, cancellationToken);
         });
         api.MapPost("/city/buildings/{id:guid}/upgrade", async (Guid id, HttpContext http, GameServices game, CancellationToken cancellationToken) =>
         {
@@ -288,6 +300,13 @@ public static class Endpoints
         public string? BuildingId { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
+        /// <summary>M10c: 0, 90, 180 or 270.</summary>
+        public int Rotation { get; set; }
+    }
+
+    public sealed class RotateBody
+    {
+        public int Rotation { get; set; }
     }
 }
 

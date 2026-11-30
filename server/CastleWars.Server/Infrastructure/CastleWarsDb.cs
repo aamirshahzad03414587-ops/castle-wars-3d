@@ -47,6 +47,10 @@ public sealed class City
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>M10b: when food and water both ran dry (null otherwise); troops desert past the grace period.</summary>
     public DateTimeOffset? StarvedSince { get; set; }
+    /// <summary>M10c: side of the unlocked square of land in the 128-tile frame (32..128).</summary>
+    public int GridSize { get; set; } = CastleWars.Simulation.CityGrid.StartSize;
+    /// <summary>M10c: 1 = old 24-grid coordinates (rows from before the migration), 2 = frame tiles.</summary>
+    public int GridVersion { get; set; } = CastleWars.Simulation.CityGrid.Version;
     public Account? Account { get; set; }
     public List<CityBuilding> Buildings { get; set; } = new();
     public List<CityResource> Resources { get; set; } = new();
@@ -61,6 +65,11 @@ public sealed class CityBuilding
     public int X { get; set; }
     public int Y { get; set; }
     public DateTimeOffset? FinishesAt { get; set; }
+    /// <summary>M10c: 0, 90, 180 or 270.</summary>
+    public int Rotation { get; set; }
+    /// <summary>M10c: the old 24-grid tile, kept for the down migration.</summary>
+    public int? LegacyX { get; set; }
+    public int? LegacyY { get; set; }
     public City? City { get; set; }
 }
 

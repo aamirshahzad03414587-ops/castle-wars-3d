@@ -27,7 +27,10 @@ public static class CityMapper
                 Level = row.Level,
                 X = row.X,
                 Y = row.Y,
-                FinishesAt = row.FinishesAt
+                FinishesAt = row.FinishesAt,
+                Rotation = row.Rotation,
+                LegacyX = row.LegacyX,
+                LegacyY = row.LegacyY
             });
         }
         return new CityState
@@ -36,7 +39,9 @@ public static class CityMapper
             Resources = resources,
             LastResourceAt = city.LastResourceAt,
             Troops = new List<TroopStack>(),
-            StarvedSince = city.StarvedSince
+            StarvedSince = city.StarvedSince,
+            GridSize = city.GridSize,
+            GridVersion = city.GridVersion
         };
     }
 
@@ -44,6 +49,8 @@ public static class CityMapper
     {
         city.LastResourceAt = state.LastResourceAt;
         city.StarvedSince = state.StarvedSince;
+        city.GridSize = state.GridSize;
+        city.GridVersion = state.GridVersion;
         foreach (var entry in state.Resources.Entries())
         {
             var key = ResourceIds.Key(entry.Id);
@@ -70,15 +77,38 @@ public static class CityMapper
                     Level = building.Level,
                     X = building.X,
                     Y = building.Y,
-                    FinishesAt = building.FinishesAt
+                    FinishesAt = building.FinishesAt,
+                    Rotation = building.Rotation,
+                    LegacyX = building.LegacyX,
+                    LegacyY = building.LegacyY
                 });
             }
             else
             {
                 row.Level = building.Level;
                 row.FinishesAt = building.FinishesAt;
+                // M10c: the grid migration and rotations move rows
+                row.X = building.X;
+                row.Y = building.Y;
+                row.Rotation = building.Rotation;
+                row.LegacyX = building.LegacyX;
+                row.LegacyY = building.LegacyY;
             }
         }
+    }
+
+    /// <summary>M10c: the interior frame, the unlocked square and the next land ring for the client.</summary>
+    public static GridRow Grid(CityState state)
+    {
+        int size = CityGrid.ClampSize(state.GridSize);
+        int next = size + CityGrid.UnlockStep;
+        return new GridRow
+        {
+            Frame = CityGrid.Frame, TileMeters = CityGrid.TileMeters, Size = size, Offset = CityGrid.Offset(size), MaxSize = CityGrid.MaxSize,
+            NextSize = size >= CityGrid.MaxSize ? 0 : next,
+            NextKeepLevel = size >= CityGrid.MaxSize ? 0 : CityGrid.UnlockKeepLevel(next),
+            NextCosts = size >= CityGrid.MaxSize ? Array.Empty<CostRow>() : Costs(CityGrid.UnlockCost(next))
+        };
     }
 
     public static CityPayload Map(CityState state, Profile profile, DateTimeOffset now)
@@ -115,16 +145,17 @@ public static class CityMapper
         {
             var def = BuildingCatalog.Get(building.Kind);
             bool busy = building.FinishesAt.HasValue && building.FinishesAt.Value > now;
-            int nextLevel = Math.Min(BuildingCatalog.MaxLevel, building.Level + 1);
-            BuildingLevelSpec? spec = building.Level >= BuildingCatalog.MaxLevel ? null : BuildingCatalog.Level(building.Kind, Math.Max(1, nextLevel));
+            int top = def.TopLevel;
+            int nextLevel = Math.Min(top, building.Level + 1);
+            BuildingLevelSpec? spec = building.Level >= top ? null : BuildingCatalog.Level(building.Kind, Math.Max(1, nextLevel));
             string code = "";
             string message = "";
             bool can = true;
-            if (building.Level >= BuildingCatalog.MaxLevel)
+            if (building.Level >= top)
             {
                 can = false;
                 code = RuleCodes.MaxLevel;
-                message = "This building has reached level 30.";
+                message = top < BuildingCatalog.MaxLevel ? def.Name + " has no levels to raise." : "This building has reached level 30.";
             }
             else if (busy)
             {
@@ -163,7 +194,9 @@ public static class CityMapper
                 Stage = BuildingCatalog.VisualStage(building.Level),
                 Busy = busy,
                 FinishesAt = busy ? building.FinishesAt!.Value.ToUniversalTime().ToString("o") : "",
-                NextLevel = building.Level >= BuildingCatalog.MaxLevel ? building.Level : nextLevel,
+                NextLevel = building.Level >= top ? building.Level : nextLevel,
+                Rotation = building.Rotation,
+                Footprint = CityGrid.ClassName(def.Footprint),
                 NextSeconds = spec?.Seconds ?? 0,
                 CanUpgrade = can,
                 BlockCode = code,
@@ -192,7 +225,11 @@ public static class CityMapper
                 BlockCode = option.BlockCode,
                 BlockMessage = option.BlockMessage,
                 BespokeMesh = option.BespokeMesh,
-                Costs = Costs(option.Cost)
+                Costs = Costs(option.Cost),
+                Footprint = option.Footprint,
+                MaxCount = option.MaxCount,
+                Count = CityEngine.CountKind(state, option.Kind),
+                Instant = option.Instant
             });
         }
 
@@ -211,6 +248,7 @@ public static class CityMapper
             CastleSkinId = profile.CastleSkinId ?? "",
             LegionSkinId = profile.LegionSkinId ?? "",
             CosmeticsAffectStats = Cosmetics.AffectsStats,
+            Grid = Grid(state),
             Resources = resources.ToArray(),
             Storage = storage.ToArray(),
             Buildings = buildings.ToArray(),
@@ -224,7 +262,7 @@ public static class CityMapper
     public static CostRow[] Costs(ResourceBag bag)
     {
         var list = new List<CostRow>();
-        foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
+        foreach (var id in new[] { ResourceId.Gold, ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore })
         {
             int amount = (int)bag[id];
             if (amount > 0) list.Add(new CostRow { Id = ResourceIds.Key(id), Amount = amount });

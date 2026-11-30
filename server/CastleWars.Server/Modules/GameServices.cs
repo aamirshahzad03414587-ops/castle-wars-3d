@@ -178,7 +178,7 @@ public sealed class GameServices
         return reply.Json;
     }
 
-    public async Task<IResult> PlaceAsync(Guid accountId, string idempotencyKey, string? buildingId, int x, int y, CancellationToken cancellationToken)
+    public async Task<IResult> PlaceAsync(Guid accountId, string idempotencyKey, string? buildingId, int x, int y, CancellationToken cancellationToken, int rotation = 0)
     {
         if (!BuildingCatalog.TryGet(buildingId ?? "", out var definition))
         {
@@ -188,7 +188,7 @@ public sealed class GameServices
         var id = Guid.NewGuid();
         var reply = await RunAsync(accountId, idempotencyKey, bare: false, (state, now) =>
         {
-            var action = CityEngine.Place(state, id, kind, x, y, now);
+            var action = CityEngine.Place(state, id, kind, x, y, now, rotation);
             return new CityWork(action.Ok, action.Code, action.Message, action.State, action.Accrued, action.Spent, action.Ok, "place", false);
         }, cancellationToken);
         return JsonResults.From(reply);
@@ -200,6 +200,28 @@ public sealed class GameServices
         {
             var action = CityEngine.Upgrade(state, buildingId, now);
             return new CityWork(action.Ok, action.Code, action.Message, action.State, action.Accrued, action.Spent, action.Ok, "upgrade", false);
+        }, cancellationToken);
+        return JsonResults.From(reply);
+    }
+
+    /// <summary>M10c: turns a hall a quarter at a time; the turned footprint is checked like a placement.</summary>
+    public async Task<IResult> RotateAsync(Guid accountId, string idempotencyKey, Guid buildingId, int rotation, CancellationToken cancellationToken)
+    {
+        var reply = await RunAsync(accountId, idempotencyKey, bare: false, (state, now) =>
+        {
+            var action = CityEngine.Rotate(state, buildingId, rotation, now);
+            return new CityWork(action.Ok, action.Code, action.Message, action.State, action.Accrued, action.Spent, action.Ok, "rotate", false);
+        }, cancellationToken);
+        return JsonResults.From(reply);
+    }
+
+    /// <summary>M10c: buys the next 16-tile ring of land.</summary>
+    public async Task<IResult> UnlockLandAsync(Guid accountId, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        var reply = await RunAsync(accountId, idempotencyKey, bare: false, (state, now) =>
+        {
+            var action = CityEngine.UnlockLand(state, now);
+            return new CityWork(action.Ok, action.Code, action.Message, action.State, action.Accrued, action.Spent, action.Ok, "unlock_land", false);
         }, cancellationToken);
         return JsonResults.From(reply);
     }

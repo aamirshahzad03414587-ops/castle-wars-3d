@@ -29,6 +29,9 @@ public sealed class CostRow
 
 public sealed class BuildingRow
 {
+    /// <summary>M10c: 0/90/180/270 and the spec footprint class (road, decoration, small, standard, large, main).</summary>
+    public int Rotation { get; set; }
+    public string Footprint { get; set; } = "";
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "";
     public string Name { get; set; } = "";
@@ -66,6 +69,24 @@ public sealed class BuildOptionRow
     public string BlockMessage { get; set; } = "";
     public bool BespokeMesh { get; set; }
     public CostRow[] Costs { get; set; } = Array.Empty<CostRow>();
+    /// <summary>M10c: footprint class, how many may stand, how many stand, laid at once (roads, planters).</summary>
+    public string Footprint { get; set; } = "";
+    public int MaxCount { get; set; } = 1;
+    public int Count { get; set; }
+    public bool Instant { get; set; }
+}
+
+/// <summary>M10c: the castle interior grid (spec CASTLE_INTERIOR).</summary>
+public sealed class GridRow
+{
+    public int Frame { get; set; }
+    public int TileMeters { get; set; }
+    public int Size { get; set; }
+    public int Offset { get; set; }
+    public int MaxSize { get; set; }
+    public int NextSize { get; set; }
+    public int NextKeepLevel { get; set; }
+    public CostRow[] NextCosts { get; set; } = Array.Empty<CostRow>();
 }
 
 public sealed class CityPayload
@@ -91,4 +112,5 @@ public sealed class CityPayload
     public int Citizens { get; set; }
     public int Happiness { get; set; }
     public string Mood { get; set; } = "";
+    public GridRow Grid { get; set; } = new();
 }

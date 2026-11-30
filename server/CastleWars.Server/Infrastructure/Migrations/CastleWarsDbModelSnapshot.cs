@@ -109,6 +109,14 @@ namespace CastleWars.Server.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int>("GridSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("grid_size");
+
+                    b.Property<int>("GridVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("grid_version");
+
                     b.Property<DateTimeOffset>("LastResourceAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_resource_at");
@@ -147,9 +155,21 @@ namespace CastleWars.Server.Infrastructure.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("kind");
 
+                    b.Property<int?>("LegacyX")
+                        .HasColumnType("integer")
+                        .HasColumnName("legacy_x");
+
+                    b.Property<int?>("LegacyY")
+                        .HasColumnType("integer")
+                        .HasColumnName("legacy_y");
+
                     b.Property<int>("Level")
                         .HasColumnType("integer")
                         .HasColumnName("level");
+
+                    b.Property<int>("Rotation")
+                        .HasColumnType("integer")
+                        .HasColumnName("rotation");
 
                     b.Property<int>("X")
                         .HasColumnType("integer")
