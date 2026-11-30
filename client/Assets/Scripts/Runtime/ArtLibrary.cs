@@ -329,6 +329,14 @@ namespace CastleWars.Client
             float scaleWorld = Mathf.Abs(character.transform.lossyScale.y);
             float have = mf.transform.TransformVector(alongLocal * ext[axis]).magnitude;
             if (have > 1e-5f) item.transform.localScale *= lengthMetres * scaleWorld / have;
+            if (model.EndsWith("Longsword"))
+            {
+                // a little broader blade and guard so the sword reads at phone distance
+                var t = mf.transform;
+                var s3 = t.localScale;
+                for (int k = 0; k < 3; k++) if (k != axis) s3[k] *= 1.6f;
+                t.localScale = s3;
+            }
             if (bow)
             {
                 // thicker limbs so the bow reads at phone distance

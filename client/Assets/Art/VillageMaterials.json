@@ -1,0 +1,316 @@
+{
+ "items": [
+  {
+   "name": "MI_WoodTrim",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_UnevenBrick",
+   "base": "T_UnevenBrick_BaseColor",
+   "normal": "T_UnevenBrick_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.001",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster.001",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_UnevenBrick.001",
+   "base": "T_UnevenBrick_BaseColor",
+   "normal": "T_UnevenBrick_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.002",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WindowGlass",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.8,
+    0.8,
+    0.8,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.003",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster.002",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_UnevenBrick.002",
+   "base": "T_UnevenBrick_BaseColor",
+   "normal": "T_UnevenBrick_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.004",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.005",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_RoundTiles",
+   "base": "T_RoundTiles_BaseColor",
+   "normal": "T_RoundTiles_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.006",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster.003",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Interior",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.035,
+    0.03,
+    0.025,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Brick",
+   "base": "T_Brick_BaseColor",
+   "normal": "T_Brick_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster.004",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.007",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_WoodTrim.008",
+   "base": "T_WoodTrim_BaseColor",
+   "normal": "T_WoodTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Plaster.005",
+   "base": "T_Plaster_BaseColor",
+   "normal": "T_Plaster_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_RockTrim",
+   "base": "T_RockTrim_BaseColor",
+   "normal": "T_RockTrim_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Brick.001",
+   "base": "T_Brick_BaseColor",
+   "normal": "T_Brick_Normal",
+   "tint": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  }
+ ]
+}

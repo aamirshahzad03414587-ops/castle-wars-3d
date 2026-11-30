@@ -178,14 +178,15 @@ namespace CastleWars.Client
             // through the square, and a lane from every hall's door to the nearest street.
             int midX = castle.x + castle.width / 2 - 1;
             int midY = castle.y + castle.height / 2 - 1;
-            Stamp(alpha, origin, new RectInt(midX, -1, 2, castle.y + 1), 2, 0.95f, 0.5f);
-            Stamp(alpha, origin, new RectInt(0, midY, CityGrid.Size, 2), 2, 0.9f, 0.5f);
-            Stamp(alpha, origin, new RectInt(midX, castle.y + castle.height, 2, CityGrid.Size - castle.y - castle.height), 2, 0.85f, 0.5f);
-            // a ring street just inside the walls
-            Stamp(alpha, origin, new RectInt(0, 0, CityGrid.Size, 1), 1, 0.7f, 0.5f);
-            Stamp(alpha, origin, new RectInt(0, CityGrid.Size - 1, CityGrid.Size, 1), 1, 0.7f, 0.5f);
-            Stamp(alpha, origin, new RectInt(0, 0, 1, CityGrid.Size), 1, 0.7f, 0.5f);
-            Stamp(alpha, origin, new RectInt(CityGrid.Size - 1, 0, 1, CityGrid.Size), 1, 0.7f, 0.5f);
+            // streets are one cell (3 m) wide with soft edges; lanes to the halls are packed earth
+            Stamp(alpha, origin, new RectInt(midX, -1, 1, castle.y + 1), 2, 0.9f, 0.35f);
+            Stamp(alpha, origin, new RectInt(0, midY, CityGrid.Size, 1), 2, 0.85f, 0.35f);
+            Stamp(alpha, origin, new RectInt(midX, castle.y + castle.height, 1, CityGrid.Size - castle.y - castle.height), 2, 0.8f, 0.35f);
+            // a packed-earth ring lane just inside the walls
+            Stamp(alpha, origin, new RectInt(0, 0, CityGrid.Size, 1), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(0, CityGrid.Size - 1, CityGrid.Size, 1), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(0, 0, 1, CityGrid.Size), 1, 0.55f, 0.4f);
+            Stamp(alpha, origin, new RectInt(CityGrid.Size - 1, 0, 1, CityGrid.Size), 1, 0.55f, 0.4f);
             foreach (var f in footprints)
             {
                 if (f.Equals(castle)) continue;
@@ -193,10 +194,10 @@ namespace CastleWars.Client
                 int doorY = f.y - 1; // halls face south
                 int targetY = doorY < midY ? midY : midY + 1;
                 int y0 = Mathf.Min(doorY, targetY), y1 = Mathf.Max(doorY, targetY);
-                Stamp(alpha, origin, new RectInt(doorX, y0, 1, y1 - y0 + 1), 2, 0.8f, 0.35f);
+                Stamp(alpha, origin, new RectInt(doorX, y0, 1, y1 - y0 + 1), 1, 0.6f, 0.25f);
             }
-            foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.9f, 0.6f);
-            Stamp(alpha, origin, new RectInt(castle.x - 1, castle.y - 1, castle.width + 2, castle.height + 2), 2, 1f, 0.8f);
+            foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.75f, 0.4f);
+            Stamp(alpha, origin, new RectInt(castle.x, castle.y - 1, castle.width, castle.height + 1), 2, 0.9f, 0.5f);
             _data.SetAlphamaps(0, 0, alpha);
         }
 

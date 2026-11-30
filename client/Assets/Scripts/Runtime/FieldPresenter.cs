@@ -469,11 +469,15 @@ namespace CastleWars.Client
             _marchers.Clear();
             for (int i = _squad.childCount - 1; i >= 0; i--) Destroy(_squad.GetChild(i).gameObject);
             var roles = Column(march.troops, 12);
-            int cols = 3;
+            // an open column: four files, wide intervals, a little stagger so it reads as a company, not a block
+            int cols = 4;
             for (int i = 0; i < roles.Count; i++)
             {
                 int row = i / cols, col = i % cols;
-                var local = new Vector3((col - 1) * 1.25f + (row % 2) * 0.2f, 0f, -row * 1.45f);
+                float jitterX = (Mathf.PerlinNoise(i * 0.73f, 1.3f) - 0.5f) * 0.5f;
+                float jitterZ = (Mathf.PerlinNoise(2.1f, i * 0.61f) - 0.5f) * 0.6f;
+                bool mounted = roles[i] == CharacterRole.Cavalry;
+                var local = new Vector3((col - 1.5f) * 2.0f + (row % 2) * 0.45f + jitterX, 0f, -row * (mounted ? 3.0f : 2.3f) + jitterZ);
                 var rig = CharacterRig.Create(roles[i], _squad, local, SoldierHeight, i);
                 rig.transform.localRotation = Quaternion.Euler(0f, rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f, 0f);
                 rig.Play("Walking_A", 0f, 1f, (i * 0.17f) % 1f);

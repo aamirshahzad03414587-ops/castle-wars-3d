@@ -11,7 +11,7 @@ namespace CastleWars.Client.EditorTools
     public sealed class ArtImport : AssetPostprocessor
     {
         /// <summary>Bump when the rules change so Unity re-imports the art.</summary>
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         private static readonly string[] Looping =
         {
@@ -22,7 +22,7 @@ namespace CastleWars.Client.EditorTools
 
         /// <summary>Quaternius models carry flat-colour materials; those are imported as URP materials.</summary>
         private bool Quaternius => assetPath.Contains("/Animals/") || assetPath.EndsWith("/Weapons/Bow.fbx") || assetPath.EndsWith("/Weapons/Spear.fbx")
-            || assetPath.EndsWith("/Weapons/Longsword.fbx") || assetPath.Contains("/Humans/") || assetPath.Contains("/Props2/");
+            || assetPath.EndsWith("/Weapons/Longsword.fbx") || assetPath.Contains("/Humans/") || assetPath.Contains("/Props2/") || assetPath.Contains("/Village/");
 
         /// <summary>Realistic humans (vinish.dev knights, Quaternius outfits) and the Universal Animation Library share Unity's Humanoid retargeting.</summary>
         private bool Humanoid => assetPath.Contains("/Art/Humans/") || assetPath.Contains("/Art/Anim/");
@@ -117,6 +117,9 @@ namespace CastleWars.Client.EditorTools
         private static HumanMats _humanMats;
         private const string HumanMatsPath = "Assets/Art/HumanMaterials.json";
         private const string HumanTextures = "Assets/Resources/Art/Humans/Textures/";
+        private static HumanMats _villageMats;
+        private const string VillageMatsPath = "Assets/Art/VillageMaterials.json";
+        private const string VillageTextures = "Assets/Resources/Art/Village/Textures/";
 
         /// <summary>
         /// FBX cannot carry the glTF colour factors and texture links of the human models, so the Blender build
@@ -124,21 +127,26 @@ namespace CastleWars.Client.EditorTools
         /// </summary>
         private void OnPreprocessMaterialDescription(UnityEditor.AssetImporters.MaterialDescription description, Material material, AnimationClip[] clips)
         {
-            if (!assetPath.StartsWith("Assets/Resources/Art/Humans/")) return;
-            context.DependsOnSourceAsset(HumanMatsPath);
-            if (_humanMats == null)
+            bool village = assetPath.StartsWith("Assets/Resources/Art/Village/");
+            if (!assetPath.StartsWith("Assets/Resources/Art/Humans/") && !village) return;
+            string manifest = village ? VillageMatsPath : HumanMatsPath;
+            string textures = village ? VillageTextures : HumanTextures;
+            context.DependsOnSourceAsset(manifest);
+            var mats = village ? _villageMats : _humanMats;
+            if (mats == null)
             {
-                var json = System.IO.File.Exists(HumanMatsPath) ? System.IO.File.ReadAllText(HumanMatsPath) : "{\"items\":[]}";
-                _humanMats = JsonUtility.FromJson<HumanMats>(json);
+                var json = System.IO.File.Exists(manifest) ? System.IO.File.ReadAllText(manifest) : "{\"items\":[]}";
+                mats = JsonUtility.FromJson<HumanMats>(json);
+                if (village) _villageMats = mats; else _humanMats = mats;
             }
             string name = description.materialName;
             HumanMat spec = null;
-            foreach (var item in _humanMats.items) if (item.name == name) spec = item;
+            foreach (var item in mats.items) if (item.name == name) spec = item;
             if (spec == null)
             {
                 int dot = name.LastIndexOf('.');
                 string bare = dot > 0 ? name.Substring(0, dot) : name;
-                foreach (var item in _humanMats.items) if (item.name == bare) spec = item;
+                foreach (var item in mats.items) if (item.name == bare) spec = item;
             }
             if (spec == null) return;
             material.shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -146,14 +154,14 @@ namespace CastleWars.Client.EditorTools
             material.SetColor("_BaseColor", tint);
             if (!string.IsNullOrEmpty(spec.@base))
             {
-                var path = HumanTextures + spec.@base + ".png";
+                var path = textures + spec.@base + ".png";
                 context.DependsOnArtifact(path);
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
                 if (tex != null) { material.SetTexture("_BaseMap", tex); material.mainTexture = tex; }
             }
             if (!string.IsNullOrEmpty(spec.normal))
             {
-                var path = HumanTextures + spec.normal + ".png";
+                var path = textures + spec.normal + ".png";
                 context.DependsOnArtifact(path);
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
                 if (tex != null) { material.SetTexture("_BumpMap", tex); material.EnableKeyword("_NORMALMAP"); }
@@ -166,7 +174,7 @@ namespace CastleWars.Client.EditorTools
         private void OnPreprocessTexture()
         {
             var texture = (TextureImporter)assetImporter;
-            if (assetPath.StartsWith("Assets/Resources/Art/Humans/Textures/"))
+            if (assetPath.StartsWith("Assets/Resources/Art/Humans/Textures/") || assetPath.StartsWith("Assets/Resources/Art/Village/Textures/"))
             {
                 var lower = System.IO.Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
                 if (lower.Contains("normal")) texture.textureType = TextureImporterType.NormalMap;
