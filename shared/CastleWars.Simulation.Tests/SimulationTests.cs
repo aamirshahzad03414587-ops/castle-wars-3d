@@ -626,4 +626,16 @@ public class PresentationTests
         Assert.Equal(6, Formations.All.Length);
         Assert.False(Formations.EffectsImplemented);
     }
+
+    [Fact]
+    public void A_bad_first_build_cannot_deadlock_the_starter_city()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var city = CityEngine.CreateNew(now);
+        var placed = CityEngine.Place(city, Guid.NewGuid(), BuildingId.GoldMine, 6, 10, now);
+        Assert.True(placed.Ok);
+        var later = CityEngine.Settle(placed.State, now.AddHours(24)).State;
+        Assert.True(later.Resources.CanAfford(BuildingCatalog.Level(BuildingId.LumberMill, 1).Cost));
+        Assert.True(later.Resources.CanAfford(BuildingCatalog.Level(BuildingId.StoneQuarry, 1).Cost));
+    }
 }

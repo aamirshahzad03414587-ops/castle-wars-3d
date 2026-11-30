@@ -29,6 +29,7 @@ namespace CastleWars.Client
             if (!Application.isEditor) return;
             var dir = Environment.GetEnvironmentVariable("CW_SHOTS");
             if (string.IsNullOrEmpty(dir)) return;
+            CharacterRig.AlwaysAnimate = true;
             var go = new GameObject("Shot director");
             Debug.Log("[shots] director booted, writing to " + dir);
             var d = go.AddComponent<ShotDirector>();
@@ -55,7 +56,7 @@ namespace CastleWars.Client
             Note("bootstrap ready");
             yield return null;
             _cam = Camera.main;
-            _rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 2, name = "Shot target" };
+            _rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1, name = "Shot target" };
             _rt.Create();
             _cam.targetTexture = _rt;
             var canvas = game.Hud.GetComponent<Canvas>();
@@ -105,6 +106,11 @@ namespace CastleWars.Client
             game.Day.Phase = 0.34f;
             game.Day.Frozen = true;
             yield return Settle(120);
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_QUICK") == "1")
+            {
+                yield return Lineup(game);
+                yield break;
+            }
 
             var castle = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
             View(game, castle + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault, 35f, 50f);
@@ -126,6 +132,8 @@ namespace CastleWars.Client
             yield return Settle(10);
             yield return Capture("04_city_build_menu", () => OpenBuildMenu(game));
             game.Deselect();
+
+            yield return Lineup(game);
 
             // the army
             foreach (var order in new[] { ("swordsman", 10), ("archer", 8), ("cavalry", 6), ("spearman", 6) })
@@ -171,8 +179,6 @@ namespace CastleWars.Client
             yield return Settle(2);
             yield return Capture("06_troop_march");
 
-            yield return Lineup(game);
-
             realm.FastForward(TimeSpan.FromSeconds(travel));
             bool refreshed = false;
             game.Field.Refresh(() => refreshed = true);
@@ -202,29 +208,33 @@ namespace CastleWars.Client
         private IEnumerator Lineup(GameBootstrap game)
         {
             var root = new GameObject("Troop lineup").transform;
-            var centre = FieldPresenter.RegionOrigin + new Vector3(-8f, 0f, -14f);
+            // on the dirt road south of the city, outside the building grid
+            var centre = CityTerrain.Center + new Vector3(-3f, 0f, -30f);
             var roles = new[] { CharacterRole.Swordsman, CharacterRole.Spearman, CharacterRole.Archer, CharacterRole.Cavalry };
             var names = new[] { "SWORDSMAN", "SPEARMAN", "ARCHER", "CAVALRY" };
             for (int side = 0; side < 2; side++)
             {
                 for (int i = 0; i < roles.Length; i++)
                 {
-                    var pos = centre + new Vector3((i - 1.5f) * 3.2f, 0f, side * 4.5f);
-                    var rig = CharacterRig.Create(roles[i], root, pos, FieldPresenter.SoldierHeight * 1.2f, i, side == 1);
+                    var pos = centre + new Vector3((i - 1.5f) * 2.6f, 0f, side * 3.4f);
+                    pos.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(pos) : 0f;
+                    var rig = CharacterRig.Create(roles[i], root, pos, 1.9f, i, side == 1);
                     rig.Face(Vector3.back);
-                    rig.Play(roles[i] == CharacterRole.Archer ? "2H_Ranged_Aiming" : roles[i] == CharacterRole.Cavalry ? "Idle" : "Idle", 0f, 1f, 0.3f);
+                    rig.Play(roles[i] == CharacterRole.Archer ? "1H_Ranged_Aiming" : roles[i] == CharacterRole.Cavalry ? "Idle" : "Idle", 0f, 1f, 0.3f);
                 }
             }
-            game.Cam.FocusOn(centre + new Vector3(0f, 1.2f, 2f), 15f);
-            game.Cam.Yaw = 180f;
-            game.Cam.Pitch = 16f;
+            var look = centre + new Vector3(0f, 0f, 1.7f);
+            look.y = (CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(look) : 0f) + 1.1f;
+            game.Cam.FocusOn(look, 13f);
+            game.Cam.Yaw = 0f;
+            game.Cam.Pitch = 18f;
             game.Cam.Snap();
             yield return Settle(30);
             yield return Capture("06b_troop_types");
-            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Spearman || rig.Role == CharacterRole.Swordsman) rig.Play(rig.Role == CharacterRole.Spearman ? "1H_Melee_Attack_Stab" : "1H_Melee_Attack_Chop", 0f);
-            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Character == "Horse") rig.Play("Running_A", 0f);
-            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Archer) rig.Play("2H_Ranged_Shoot", 0f);
-            yield return new WaitForSeconds(0.35f);
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Spearman || rig.Role == CharacterRole.Swordsman) rig.Play(rig.Role == CharacterRole.Spearman ? "1H_Melee_Attack_Stab" : "1H_Melee_Attack_Chop", 0f, 1f, 0.4f);
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Character == "Horse") rig.Play("1H_Melee_Attack_Slice_Diagonal", 0f, 1f, 0.4f);
+            foreach (var rig in root.GetComponentsInChildren<CharacterRig>()) if (rig.Role == CharacterRole.Archer) rig.Play("1H_Ranged_Shoot", 0f, 1f, 0.3f);
+            yield return Settle(2);
             yield return Capture("06c_troop_types_action");
             Destroy(root.gameObject);
         }
@@ -276,8 +286,8 @@ namespace CastleWars.Client
 
         private static readonly (string kind, int x, int y)[] Plan =
         {
-            ("GoldMine", 6, 10), ("Farm", 6, 6), ("Barracks", 14, 11), ("ArcheryRange", 14, 8), ("LumberMill", 9, 5),
-            ("StoneQuarry", 13, 4), ("Warehouse", 6, 13), ("IronMine", 17, 5), ("CityWalls", 10, 14), ("HeroHall", 14, 15),
+            ("LumberMill", 9, 5), ("StoneQuarry", 13, 4), ("Farm", 6, 6), ("GoldMine", 6, 10), ("Barracks", 14, 11), ("ArcheryRange", 14, 8),
+            ("Warehouse", 6, 13), ("IronMine", 17, 5), ("CityWalls", 10, 14), ("HeroHall", 14, 15),
             ("Watchtower", 9, 8), ("TrainingGrounds", 17, 9), ("Tavern", 17, 13), ("Academy", 10, 17), ("Blacksmith", 6, 16),
             ("Treasury", 13, 18), ("Hospital", 3, 9), ("Marketplace", 17, 17), ("Prison", 3, 13), ("DefensiveTowers", 13, 14),
             ("CavalryStables", 3, 5), ("Embassy", 20, 9)

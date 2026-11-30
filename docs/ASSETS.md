@@ -1,44 +1,45 @@
-# Temporary assets
+# Art and asset sources
 
-Every mesh, material, and UI panel in `client/` is a placeholder. They are labeled in the running scene with the word TEMPORARY and a `TemporaryVisual` component that says what to replace. Do not ship them.
+All art in `client/` is free to use. Nothing was bought, and nothing comes from a commercial pack.
+There are no flat images used as buildings. Every building, character, horse, weapon, tree, rock and
+tile is a 3D mesh rendered with lights and shadows.
 
-Nothing here is from a commercial pack. Nothing was copied from the 2D paintings. The 2D paintings stay in the live repository and can be used as reference for the new meshes. They are not imported into this project.
+| What | Where in the project | Source | License |
+|---|---|---|---|
+| Buildings (blue kingdom set, red bandit set, neutral walls, fences, bridge), hex tiles, trees, rocks, props, flags | `Assets/Resources/Art/Buildings`, `BuildingsRed`, `Neutral`, `Nature`, `Props`, `Tiles`, `Textures/hexagons_medieval.png` | KayKit **Medieval Hexagon Pack** by Kay Lousberg, https://kaylousberg.itch.io/kaykit-medieval-hexagon | CC0 1.0 (see `Art/LICENSE-KayKit-MedievalHexagon.txt`) |
+| Knights, rogues (archers, townspeople) and barbarians (human bandits), with their animation sets and the sword, axe and shields they carry | `Assets/Resources/Art/Characters`, `Textures/*_texture.png` | KayKit **Adventurers** by Kay Lousberg, https://kaylousberg.itch.io/kaykit-adventurers | CC0 1.0 (see `Art/LICENSE-KayKit-Adventurers.txt`) |
+| Animated horse (Walk, Gallop, Idle, Attack_Kick, Death, hit reacts) for cavalry | `Assets/Resources/Art/Animals/Horse.fbx` | Quaternius "Horse" (Animated Animal Pack), https://poly.pizza/m/qvTrSG9pZF | CC0 1.0 (see `Art/LICENSE-Quaternius.txt`) |
+| Bow (archers) | `Assets/Resources/Art/Weapons/Bow.fbx` | Quaternius "Bow", https://poly.pizza/m/H6vbuPvWtg | CC0 1.0 |
+| Spear (spearmen) | `Assets/Resources/Art/Weapons/Spear.fbx` | Quaternius "Spear", https://poly.pizza/m/fH1zmvjPNx | CC0 1.0 |
+| Ground textures: grass/rock, dirt trail, cobblestone (diffuse + normal) | `Assets/Resources/Art/Terrain` | Poly Haven: `aerial_grass_rock`, `rocky_trail`, `cobblestone_floor_08`, https://polyhaven.com/textures | CC0 1.0 |
+| Sky (HDR panorama) | `Assets/Art/Sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr` | Poly Haven "Kloofendal 48d Partly Cloudy (Pure Sky)", https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 |
+| Title and heading font | `Assets/Art/Fonts/Cinzel.ttf` → `Resources/Fonts/Cinzel SDF.asset` | Google Fonts, Cinzel by Natanael Gama | SIL Open Font License 1.1 (`OFL-Cinzel.txt`) |
+| Body font | `Assets/Art/Fonts/FiraSans-SemiBold.ttf` → `Resources/Fonts/Fira SDF.asset` | Google Fonts, Fira Sans by Carrois / Mozilla | SIL Open Font License 1.1 (`OFL-FiraSans.txt`) |
+| TextMesh Pro essentials (LiberationSans fallback) | `Assets/TextMesh Pro` | Unity TextMesh Pro package | Unity Companion License / OFL for LiberationSans |
 
-## Replace a building
+The original downloads (GLB files from Poly Pizza, the KayKit archives, the Poly Haven files) are kept
+outside the repository in `/workspace/castlewars3d/assets-src/`. Poly Pizza serves GLB only, so the horse,
+bow and spear were converted to FBX with Blender 4.3 (the stray icosphere and duplicate actions were dropped
+from the horse). An arrow model found next to the bow was CC-BY, not CC0, and is **not** used.
 
-1. Model the hall in Blender, or another tool you already have. Export FBX or glTF. Keep the pivot at the footprint center, on the ground.
-2. Six visual stages, matching `BuildingCatalog.VisualStage`:
-   - Stage 1, levels 1–5
-   - Stage 2, levels 6–10
-   - Stage 3, levels 11–15
-   - Stage 4, levels 16–20
-   - Stage 5, levels 21–25
-   - Stage 6, levels 26–30
-3. Put the prefabs under `client/Assets/Art/Buildings/<Kind>/Stage1.prefab` and so on.
-4. Stop `BuildingVisuals` from building that kind. The flag `BespokeMesh` on the catalog only means a procedural silhouette exists. A real prefab replaces both the silhouette and the crate.
-5. Keep the box collider on the footprint so selection still works. The collider size is `width * 2` by `height * 2` metres. `CityTerrain.Cell` is 2.
-6. Delete the TextMesh that says TEMPORARY.
+Removed on the owner's request: the KayKit Mage (fantasy caster). The game has one civilization, a human
+medieval kingdom, so only human characters remain. Bandit camps use the human Barbarian model.
 
-The seven procedural silhouettes are Royal Castle, Farm, Lumber Mill, Stone Quarry, Iron Mine, Gold Mine, and Warehouse. Their boxes live in `MeshRecipes` and `BuildingVisuals` instantiates that list. Iron Mine and Gold Mine share a builder and differ by color. Every other hall is a crate with its name on it.
+## How the art is used
 
-`docs/previews/city-boxes.png` is a preview render of those recipes, drawn by `tools/MeshPreview` without Unity. The banner on the image says it is not gameplay. Do not treat it as a screenshot of the city scene. The region squad and the battle playback are capsules, and they are not in that picture.
+- **Buildings**: `BuildingVisuals` assembles each hall from kit pieces. Each building has six visual stages
+  (levels 1–5, 6–10, …, 26–30): the main model grows, then annexes, towers, walls, banners and props are added.
+  A hall under construction shows a scaffold and a `BUILDING` badge.
+- **Troops**: exactly four types, each trained at tiers T1–T6.
+  - Swordsman: Knight with sword and badge shield (bandit: Barbarian with axe and round shield).
+  - Spearman: Knight with rectangle shield and spear (bandit: Barbarian with round shield and spear).
+  - Archer: Rogue with bow (bandit: Barbarian with bow).
+  - Cavalry: Knight (or Barbarian) seated on the animated horse. The rider keeps a saddle pose and swings through an upper-body animation mask.
+  `WeaponHold` keeps the bow upright and the spear upright on the march, levelling it for a stab.
+- **Lighting**: URP with a sun that casts soft shadows, a moon, a day/night cycle, SSAO, fog, ACES tonemapping and mild bloom in one global volume.
 
-## Terrain, grid, citizens, UI
+## Known art limits
 
-- `CityTerrain` is a hashed heightfield with a flat bowl in the middle. Replace it with a mesh or terrain tile. Put the collider on layer `Terrain` or the camera will not shorten itself against hills.
-- The placement grid is a debug overlay. Hide it when the ground art shows plots.
-- Citizens are capsules from a pool of 12. They walk straight lines between doors. There is no NavMesh. A real crowd needs a baked mesh and an animator.
-- The HUD is uGUI built in code, dark brown panels and a gold title, using Unity's built-in font. Replace the panels with your own sprites. Keep the 52-pixel buttons. The 2D game used 44-pixel targets. These are larger because the reference resolution is 1920×1080.
-- The field panel, the region ground, the four-capsule squad, and the battle capsules are the same kind of placeholder. The squad count on screen is not the company size. The company size is the server's troop row.
-
-## URP
-
-`Assets/Editor/EnsureUrp.cs` creates `Assets/Settings/CastleWarsUrp.asset` the first time the editor loads, if no pipeline is assigned. That generated asset is gitignored. If the script fails, the Console explains it. Assign a Universal Render Pipeline asset by hand before expecting the lit materials to look right. Materials fall back to Standard or Diffuse if the URP shader is missing, so the meshes should still be visible.
-
-## Audio
-
-There is no audio. The live game's cues are dedicated to the public domain. They can be copied in later. Do not add a commercial pack.
-
-## Addressables
-
-The package is referenced. No groups exist, because there is no authored content to put in them. When a building prefab is real, mark it addressable and load it by `Kind/Stage` instead of constructing primitives.
+- KayKit characters are stylised, big-headed "chibi" figures. They are real rigged and animated humans but they are not realistic.
+- The horse is from a different artist (Quaternius) and is lower-poly than the riders.
+- There is no audio yet.

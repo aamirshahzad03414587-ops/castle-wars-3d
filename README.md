@@ -1,83 +1,76 @@
 # Castle Wars
 
-Castle Wars is a 3D medieval city strategy game for Android, iOS, and Windows, from Daily Trend Co. The campaign is Thrones of the Eternal War. This repository is the rebuild of the live 2D game at [github.com/aamirshahzad03414587-ops/castle-wars](https://github.com/aamirshahzad03414587-ops/castle-wars). The bundle id is `co.dailytrend.castlewars`.
+Castle Wars is a 3D medieval city strategy game for phones, from Daily Trend Co. The campaign is
+*Thrones of the Eternal War*. This repository is the rebuild of the live 2D game at
+[github.com/aamirshahzad03414587-ops/castle-wars](https://github.com/aamirshahzad03414587-ops/castle-wars).
+The bundle id is `co.dailytrend.castlewars`. **Android first; iOS later.** There is no WebGL or browser build.
 
-What works today, on the server and in tests, is the city plus the first military loop. You can create an account, receive a ruined keep, place and upgrade halls, collect food, wood, stone, iron, and gold, train militia or bowmen, appoint one commander, march them at an NPC camp, and read the battle report and the reward the server wrote. The Unity project draws that loop and has not been run in an editor here. Read [docs/DEV_TRACKER.md](docs/DEV_TRACKER.md) before believing a feature exists. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and the path off the 2D game.
+## The game today
 
-`docs/previews/city-boxes.png` is a preview render of the temporary box recipes. It is not a Unity screenshot and it is not gameplay.
+- One civilization: a single human medieval kingdom. Bandit camps are human too.
+- A city of 25 buildings on a 3D valley terrain. Each building has a real 3D model with six visual stages across levels 1–30, plus a scaffold while it is being built.
+- Exactly four troop types, each trainable at tiers T1–T6:
+  - **Archer**, trained at the Archery Range
+  - **Swordsman** (footman with a sword), trained at the Barracks; all-round
+  - **Spearman** with shield, trained at the Barracks
+  - **Cavalry** (mounted), trained at the Cavalry Stables
+- Counter triangle: spear beats cavalry, cavalry beats archers, archers beat spears. The swordsman has no big edge and no big weakness.
+- Region map: a hex board with your keep and three bandit camps. Train, appoint a commander, march, and watch the battle replay. Troops are animated knights, archers and riders on animated horses.
+- Lighting: URP sun with soft shadows, SSAO, fog, ACES tonemapping, an HDR sky and a day/night cycle.
+- Phone UI: landscape, touch (one finger pans, pinch zooms, two fingers rotate and tilt), safe-area aware, Low/Med/High/Ultra graphics presets (mid-range phones default to Med at 30 fps).
 
-Meshes and the HUD are temporary and labeled. [docs/ASSETS.md](docs/ASSETS.md) says how to replace them.
+### Offline mode, and why it exists
 
-## What you need
+There is **no hosted server** yet. So the client contains an *offline realm* (`client/Assets/Scripts/Runtime/OfflineRealm.cs`):
+it answers the same API routes on the phone, using the same shared rules as the server
+(`shared/CastleWars.Simulation`: CityEngine, training, marches, BattleResolver), and saves the kingdom in the app's
+private storage. Press **PLAY** on the title screen to use it. **ONLINE SERVER** connects to a real server when one exists
+(`server/`, .NET 8 + PostgreSQL + Redis). Offline progress is single-player and stays on the device.
 
-- Windows 10 or 11. This was not built on a Mac, and an iOS build needs a Mac with Xcode. Android and Windows players are built from the Windows editor.
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/), for PostgreSQL and Redis
-- Unity 6 (any 6000.x editor) with the Android Build Support module if you want an APK. The project file says 6000.0.58f2. A newer 6000 editor can upgrade it. No paid Unity license is required for a Personal seat. This environment did not have Unity installed, so that upgrade step is yours.
+Read [docs/DEV_TRACKER.md](docs/DEV_TRACKER.md) for what was actually run, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map,
+and [docs/ASSETS.md](docs/ASSETS.md) for every art source and license (all CC0 or OFL; nothing bought).
 
-## Run the server
+## Build and test
 
-From the repository root:
+- Unity **6000.3.29f1** (Unity 6.3) with Android Build Support. A Personal license is enough.
+- .NET 8 SDK for the shared rules and the server.
 
 ```bash
-docker compose up -d
-dotnet test
-cd server/CastleWars.Server
-dotnet run
+# shared rules
+cd shared/CastleWars.Simulation.Tests && dotnet test
+# Unity EditMode tests (batchmode)
+Unity -batchmode -projectPath client -runTests -testPlatform EditMode -testResults results.xml
+# server (needs PostgreSQL and Redis, see docker-compose.yml)
+docker compose up -d && cd server/CastleWars.Server && dotnet run
 ```
 
-`dotnet test` runs the simulation tests and the API tests. The API tests need PostgreSQL on `127.0.0.1:5432` with database `castlewars_test`, user `castlewars`, password `castlewars`. Create that database once if the test host is not the compose project:
+### Android APK
 
-```sql
-CREATE ROLE castlewars LOGIN PASSWORD 'castlewars';
-CREATE DATABASE castlewars OWNER castlewars;
-CREATE DATABASE castlewars_test OWNER castlewars;
+`client/Assets/Editor/AndroidBuild.cs` builds a signed IL2CPP ARM64 APK in batchmode:
+
+```bash
+export CW_KEYSTORE=/path/outside/repo/castlewars-release.keystore CW_KEYSTORE_PASS=... CW_KEY_ALIAS=castlewars CW_KEY_PASS=...
+export CW_APK_OUT=/path/CastleWars.apk
+Unity -batchmode -projectPath client -executeMethod CastleWars.Client.EditorTools.AndroidBuild.Run
 ```
 
-Compose publishes Postgres on 5432 and Redis on 6379, which matches `server/CastleWars.Server/appsettings.json`. If those ports are already taken, change the compose ports and the connection string together.
+The keystore and its passwords never go in this repository; the build script clears them from the project settings afterwards.
+Back up your keystore: Google Play updates must be signed with the same key.
 
-The API listens on `http://0.0.0.0:5088`. On Render, leave `PORT` alone. The process binds `0.0.0.0:$PORT`.
+### In-engine screenshots
 
-`appsettings.Development.json` contains a development signing key so a restart does not log you out. It is not a secret worth anything, and the process will not boot with it outside Development. Set `Auth:SigningKey` before any shared host. Leave `ConnectionStrings:Redis` empty for a single instance. Set it to `127.0.0.1:6379` when you run more than one.
-
-Useful checks:
-
-- `GET http://127.0.0.1:5088/health`
-- `GET http://127.0.0.1:5088/api/modules` shows which modules have routes
-- `POST http://127.0.0.1:5088/api/auth/guest` with `{ "deviceId": "device-test-0001", "displayName": "Aamir" }`
-
-## Open the city in Unity
-
-1. Install Unity 6 and add the project folder `client/` in Unity Hub.
-2. Let it import. If a package version is missing, accept the version Unity offers for that major. The first editor load runs `Assets/Editor/EnsureUrp.cs`, which writes a URP asset under `Assets/Settings/` when none is assigned.
-3. Open `Assets/Scenes/Bootstrap.unity` and press Play.
-4. The login panel is already pointed at `http://127.0.0.1:5088`. The server must be running. Enter as guest. The castle appears only after the server responds. Place a farm on an empty plot. The gold count drops. Wait out the timer, or call collect. Stop Play, press Play, enter as guest again. The farm is still there, because the device id is remembered.
-
-The camera: left drag or one finger pans, the wheel or a pinch zooms, right drag or two fingers rotate, two-finger vertical drag tilts, WASD pans, Q and E rotate, R and F tilt. Click a hall to focus it. The four zoom bands are labeled in the corner. The farthest one does not load other players.
-
-Field, on the city HUD, opens the region. Train militia or train archers, appoint a commander, then march. The squad on the road is four capsules standing in for the company the server is counting. Watch report plays the rounds the server already stored. Back to city returns to the keep. None of this screen has been opened in Unity on the machine that wrote it.
-
-Low, Med, High, and Ultra are the graphics presets. High and Ultra ask for 60 frames. Low and Med ask for 30.
-
-## Android
-
-On the phone, `127.0.0.1` is the phone. In the login panel, type `http://<your PC's LAN address>:5088`. The PC firewall has to allow port 5088. The phone and the PC have to be on the same network.
-
-In Unity: File, Build Settings, Android. Confirm the package name is `co.dailytrend.castlewars`. Build the APK and sideload it. This repository does not contain a keystore. Create your own before a Play upload. Player Settings already allow cleartext HTTP so the local server works. A public server should be HTTPS, and that setting should go back to development-only.
-
-## iOS
-
-A Windows PC cannot produce a signed iOS build. On a Mac, open `client/` in Unity 6, set the signing team, and build to Xcode. The bundle id is `co.dailytrend.castlewars`. There is no Xcode project in this repository yet. Unity creates it on the Mac.
+`client/Assets/Scripts/Runtime/ShotDirector.cs` runs only in the editor when the `CW_SHOTS` environment variable names an
+output folder. It plays a scripted offline session with the device clock fast-forwarded (a scripted lord builds the city,
+trains the four troop types, marches on a camp and replays the battle) and renders each frame with `Camera.Render`
+into a 2400×1080 RenderTexture. Run it with `-executeMethod CastleWars.Client.EditorTools.ShotRunner.Run`.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `shared/CastleWars.Simulation` | Rules shared by the server and the client |
+| `shared/CastleWars.Simulation` | Rules shared by the server and the client (also a Unity package) |
 | `server/CastleWars.Server` | The API |
 | `client/` | The Unity project |
 | `docs/ARCHITECTURE.md` | Boundaries, and how a 2D player moves over |
 | `docs/DEV_TRACKER.md` | What was run, and what was not |
-| `docs/ASSETS.md` | How to replace the placeholders |
-| `docs/previews/city-boxes.png` | Preview render of the box recipes, not gameplay |
-| `tools/MeshPreview` | Throwaway rasterizer that wrote that preview |
+| `docs/ASSETS.md` | Art sources and licenses |

@@ -14,7 +14,7 @@ namespace CastleWars.Client
     /// </summary>
     public static class BuildingVisuals
     {
-        public const float ModelScale = 2.2f;
+        public const float ModelScale = 2.6f;
         public const float FacingYaw = 215f;
 
         private sealed class Recipe

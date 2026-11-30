@@ -16,6 +16,18 @@ namespace CastleWars.Client
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Dictionary<string, AnimationClip>> Clips = new Dictionary<string, Dictionary<string, AnimationClip>>();
 
+        /// <summary>A tinted copy of a shared material (cached), e.g. to calm the bright kit grass on the region board.</summary>
+        public static Material Tinted(string name, Color tint)
+        {
+            string key = name + "#" + ColorUtility.ToHtmlStringRGB(tint);
+            if (Mats.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(Material(name)) { name = key };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+            else m.color = tint;
+            Mats[key] = m;
+            return m;
+        }
+
         public static Material Material(string name)
         {
             if (Mats.TryGetValue(name, out var m) && m != null) return m;
@@ -187,8 +199,8 @@ namespace CastleWars.Client
                 if (System.Array.IndexOf(Weapons, r.name) >= 0) r.gameObject.SetActive(System.Array.IndexOf(keep, r.name) >= 0);
                 if (r is SkinnedMeshRenderer skinned) skinned.updateWhenOffscreen = false;
             }
-            if (role == CharacterRole.Spearman) Attach(go, "handslot.r", "Weapons/Spear", 3.1f, 0.38f, Vector3.up);
-            if (role == CharacterRole.Archer) Attach(go, "handslot.l", "Weapons/Bow", 1.25f, 0.5f, Vector3.up);
+            if (role == CharacterRole.Spearman) Attach(go, "handslot.r", "Weapons/Spear", 3.6f, 0.36f, Vector3.up);
+            if (role == CharacterRole.Archer) Attach(go, "handslot.l", "Weapons/Bow", 1.55f, 0.5f, Vector3.up);
             // KayKit characters stand about 2.45 units tall in their own space.
             go.transform.localScale = Vector3.one * (height / 2.45f);
             var rig = go.AddComponent<CharacterRig>();
@@ -206,7 +218,7 @@ namespace CastleWars.Client
             // scale the horse so its length is about one and a half riders
             var b = ArtLibrary.LocalBounds(horse);
             float length = Mathf.Max(b.size.x, b.size.z);
-            float s = length > 0.01f ? (height * 1.45f) / length : 1f;
+            float s = length > 0.01f ? (height * 1.75f) / length : 1f;
             horse.transform.localScale = Vector3.one * s;
             var horseRig = horse.AddComponent<CharacterRig>();
             horseRig.Role = CharacterRole.Cavalry;
@@ -245,17 +257,21 @@ namespace CastleWars.Client
             var ext = bounds.size;
             int axis = ext.x >= ext.y && ext.x >= ext.z ? 0 : ext.y >= ext.z ? 1 : 2;
             var along = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
-            float meshLength = ext[axis] * mf.transform.lossyScale.x / Mathf.Max(0.0001f, item.transform.lossyScale.x);
-            // reference: the sword the character ships with lies along the slot's own up axis
-            item.transform.localScale = Vector3.one * (lengthInCharacterUnits / Mathf.Max(0.0001f, ext[axis])) / Mathf.Max(0.0001f, slot.lossyScale.x / character.transform.lossyScale.x);
-            var meshAxis = mf.transform.rotation * along;
-            var rot = Quaternion.FromToRotation(item.transform.InverseTransformDirection(meshAxis).normalized, axisHint);
-            item.transform.localRotation = rot;
-            var centre = mf.transform.TransformPoint(bounds.center);
-            var tip = mf.transform.TransformPoint(bounds.center + along * ext[axis] * 0.5f);
-            var gripPoint = Vector3.Lerp(centre, tip, (grip - 0.5f) * 2f);
-            if (grip < 0.5f) gripPoint = Vector3.Lerp(centre, mf.transform.TransformPoint(bounds.center - along * ext[axis] * 0.5f), (0.5f - grip) * 2f);
-            item.transform.position += slot.position - gripPoint;
+            // Work in world space so bone scales (FBX unit conversions) cannot blow the weapon up.
+            float wantWorld = lengthInCharacterUnits * Mathf.Abs(character.transform.lossyScale.y);
+            float haveWorld = mf.transform.TransformVector(along * ext[axis]).magnitude;
+            if (haveWorld > 1e-5f) item.transform.localScale *= wantWorld / haveWorld;
+            int thinAxis = ext.x <= ext.y && ext.x <= ext.z ? 0 : ext.y <= ext.z ? 1 : 2;
+            if (thinAxis == axis) thinAxis = (axis + 1) % 3;
+            var thin = thinAxis == 0 ? Vector3.right : thinAxis == 1 ? Vector3.up : Vector3.forward;
+            var hold = item.AddComponent<WeaponHold>();
+            hold.Slot = slot;
+            hold.Character = character.transform;
+            hold.Spear = model.EndsWith("Spear");
+            hold.Axis = item.transform.InverseTransformDirection(mf.transform.TransformDirection(along)).normalized;
+            hold.Thin = item.transform.InverseTransformDirection(mf.transform.TransformDirection(thin)).normalized;
+            hold.Grip = item.transform.InverseTransformPoint(mf.transform.TransformPoint(bounds.center + along * ext[axis] * (grip - 0.5f)));
+            hold.LateUpdate();
         }
 
         public static Transform FindDeep(Transform root, string name)
@@ -274,7 +290,7 @@ namespace CastleWars.Client
             var animator = GetComponent<Animator>();
             if (animator == null) animator = gameObject.AddComponent<Animator>();
             animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            animator.cullingMode = AlwaysAnimate ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
             _graph = PlayableGraph.Create(name);
             _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             _mixer = AnimationMixerPlayable.Create(_graph, 2);
@@ -289,6 +305,8 @@ namespace CastleWars.Client
 
         public CharacterRig Rider;
         public static float HorseYaw = 0f;
+        /// <summary>Capture mode renders the camera by hand, so visibility culling would freeze every pose.</summary>
+        public static bool AlwaysAnimate;
 
         public void Play(string clipName, float fade = 0.2f, float speed = 1f, float startTime = -1f)
         {
@@ -420,6 +438,47 @@ namespace CastleWars.Client
         private void OnDestroy()
         {
             if (_graph.IsValid()) _graph.Destroy();
+        }
+    }
+
+    /// <summary>
+    /// Holds a bow or spear the way a person would, whatever the hand bone is doing: the grip stays in the
+    /// hand, the bow stands upright facing the target, the spear rides upright and drops level to stab.
+    /// </summary>
+    public sealed class WeaponHold : MonoBehaviour
+    {
+        public Transform Slot;
+        public Transform Character;
+        public bool Spear;
+        public Vector3 Axis = Vector3.up;
+        public Vector3 Thin = Vector3.right;
+        public Vector3 Grip;
+        private CharacterRig _rig;
+        private float _level;
+
+        public void LateUpdate()
+        {
+            if (Slot == null || Character == null) return;
+            if (_rig == null) _rig = Character.GetComponent<CharacterRig>();
+            var forward = Character.forward;
+            var right = Character.right;
+            Vector3 along;
+            if (Spear)
+            {
+                bool striking = _rig != null && _rig.Current != null && _rig.Current.Contains("Attack");
+                _level = Mathf.MoveTowards(_level, striking ? 1f : 0f, Time.deltaTime * 6f);
+                along = Vector3.Slerp((Vector3.up * 1f + forward * 0.28f).normalized, (forward + Vector3.up * 0.12f).normalized, _level);
+            }
+            else
+            {
+                along = Vector3.up;
+            }
+            var local = Quaternion.LookRotation(Axis, Thin);
+            // a bow is turned three-eighths toward the viewer side so its curve reads from the front and the side
+            var flat = Spear ? right : (right + forward * 1.2f).normalized;
+            var world = Quaternion.LookRotation(along, Vector3.ProjectOnPlane(flat, along).normalized);
+            transform.rotation = world * Quaternion.Inverse(local);
+            transform.position += Slot.position - transform.TransformPoint(Grip);
         }
     }
 

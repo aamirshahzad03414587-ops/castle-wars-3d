@@ -285,7 +285,8 @@ namespace CastleWars.Client
                     if (d > BoardRadius) continue;
                     var pos = HexToWorld(center, q, r);
                     bool water = d == BoardRadius || (d == BoardRadius - 1 && Noise(q, r, 1) < 0.45f);
-                    ArtLibrary.Spawn(water ? "Tiles/hex_water" : "Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    var tile = ArtLibrary.Spawn(water ? "Tiles/hex_water" : "Tiles/hex_grass", _board, pos, TileScale, 0f);
+                    if (!water) ArtLibrary.Paint(tile, ArtLibrary.Tinted("KayKitAtlas", new Color(0.62f, 0.8f, 0.5f)));
                     if (water)
                     {
                         if (Noise(q, r, 9) < 0.18f) ArtLibrary.Spawn(Noise(q, r, 10) < 0.5f ? "Nature/waterlily_A" : "Nature/waterplant_B", _board, pos + new Vector3(0f, -0.9f, 0f), TileScale, Noise(q, r, 11) * 360f);
@@ -323,11 +324,12 @@ namespace CastleWars.Client
             sea.name = "Region sea";
             Destroy(sea.GetComponent<Collider>());
             sea.transform.SetParent(_board, false);
-            sea.transform.position = center + new Vector3(0f, -1.35f, 0f);
+            sea.transform.position = center + new Vector3(0f, -1.9f, 0f);
             sea.transform.localScale = new Vector3(60f, 1f, 60f);
             var seaRenderer = sea.GetComponent<Renderer>();
             seaRenderer.sharedMaterial = ArtLibrary.Material("Water");
             seaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            seaRenderer.receiveShadows = false;
             sea.AddComponent<WaterRipple>();
             for (int i = 0; i < 6; i++)
             {
@@ -401,7 +403,7 @@ namespace CastleWars.Client
                     var local = Quaternion.Euler(0f, face, 0f) * new Vector3((i - (shown - 1) * 0.5f) * 1.7f, 0f, 3.4f + (i % 2) * 0.9f);
                     var g = CharacterRig.Create(guardRoles[i], site, local, SoldierHeight, i, true);
                     g.Face(Quaternion.Euler(0f, face, 0f) * Vector3.forward);
-                    g.Play(guardRoles[i] == CharacterRole.Archer ? "2H_Ranged_Aiming" : i % 3 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
+                    g.Play(guardRoles[i] == CharacterRole.Archer ? "1H_Ranged_Aiming" : i % 3 == 0 ? "2H_Melee_Idle" : "Idle", 0f, 0.9f + i * 0.05f, i * 0.23f);
                 }
                 Label(site, npc.name + "  <size=70%><color=#F26B59>Lv " + npc.level + " · " + garrison + " men</color></size>", new Color(1f, 0.9f, 0.75f), 7f);
             }
@@ -674,7 +676,7 @@ namespace CastleWars.Client
                 string clip;
                 switch (f.Rig.Role)
                 {
-                    case CharacterRole.Archer: clip = "2H_Ranged_Shoot"; break;
+                    case CharacterRole.Archer: clip = "1H_Ranged_Shoot"; break;
                     case CharacterRole.Spearman: clip = "1H_Melee_Attack_Stab"; break;
                     case CharacterRole.Cavalry: clip = "1H_Melee_Attack_Slice_Diagonal"; break;
                     default: clip = (i + seed) % 2 == 0 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Slice_Horizontal"; break;
@@ -693,7 +695,7 @@ namespace CastleWars.Client
 
         private static string Guard(Fighter f)
         {
-            if (f.Ranged) return "2H_Ranged_Aiming";
+            if (f.Ranged) return "1H_Ranged_Aiming";
             if (f.Rig.Role == CharacterRole.Cavalry) return "Idle";
             return f.Rig.Enemy ? "2H_Melee_Idle" : "Blocking";
         }

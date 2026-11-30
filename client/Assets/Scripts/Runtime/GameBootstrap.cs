@@ -96,6 +96,22 @@ namespace CastleWars.Client
 
             GraphicsPresetApplier.Apply(PlayerPrefs.HasKey("castlewars.preset") ? (GraphicsPreset)PlayerPrefs.GetInt("castlewars.preset") : GraphicsPresetApplier.DefaultForDevice());
             Hud.ShowLogin();
+            TitleBackdrop();
+        }
+
+        /// <summary>Before anyone signs in, the title screen looks at a ruined level-1 keep instead of empty grass.</summary>
+        private void TitleBackdrop()
+        {
+            var keep = BuildingCatalog.Get(BuildingId.RoyalCastle);
+            var view = BuildingVisuals.Create(_buildings, "title-keep", "RoyalCastle", 1, CityGrid.CastleX, CityGrid.CastleY, keep.Width, keep.Height, keep.BespokeMesh);
+            foreach (var label in view.GetComponentsInChildren<TMPro.TMP_Text>(true)) label.gameObject.SetActive(false);
+            // keep the ruin off to the right of the title and the PLAY button
+            var right = Quaternion.Euler(0f, 35f, 0f) * Vector3.right;
+            Cam.Focus = CastleFocus() - right * 5.5f + Vector3.up * 1.6f;
+            Cam.Distance = 19f;
+            Cam.Pitch = 14f;
+            Cam.Yaw = 35f;
+            Cam.Snap();
         }
 
         // ---------------- scene ----------------
@@ -151,6 +167,7 @@ namespace CastleWars.Client
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             data.renderShadows = true;
             if (cameraGo.GetComponent<AudioListener>() == null) cameraGo.AddComponent<AudioListener>();
+            foreach (var extra in FindObjectsByType<AudioListener>(FindObjectsSortMode.None)) if (extra.gameObject != cameraGo) Destroy(extra);
             Cam = cameraGo.GetComponent<StrategyCamera>();
             if (Cam == null) Cam = cameraGo.AddComponent<StrategyCamera>();
             Cam.CollisionMask = 0;
@@ -173,7 +190,7 @@ namespace CastleWars.Client
 
         private void Update()
         {
-            if (_city == null || Hud == null) return;
+                        if (_city == null || Hud == null) return;
             if (Time.unscaledTime > _nextPoll && !Field.IsOpen)
             {
                 _nextPoll = Time.unscaledTime + (Api.IsOffline ? 5f : 20f);

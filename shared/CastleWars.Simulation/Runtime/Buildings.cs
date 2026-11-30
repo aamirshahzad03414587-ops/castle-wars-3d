@@ -102,7 +102,7 @@ namespace CastleWars.Simulation
             var defs = new List<BuildingDefinition>
             {
                 Def(BuildingId.RoyalCastle, "Royal Castle", "The keep. Levels 1 to 25 still decide which troop tier the kingdom can field. The building itself continues to 30.", 3, 3, 1, "keep", true, 3,
-                    new[] { Prod(ResourceId.Gold, 30m, 1.05m, ProductionCurve.Scaled) }, 100, 24, 60, 55, 0, 18),
+                    new[] { Prod(ResourceId.Gold, 30m, 1.05m, ProductionCurve.Scaled), Prod(ResourceId.Wood, 6m, 1.05m, ProductionCurve.Scaled), Prod(ResourceId.Stone, 5m, 1.05m, ProductionCurve.Scaled) }, 100, 24, 60, 55, 0, 18),
                 Def(BuildingId.Barracks, "Barracks", "Infantry are raised here. A ruined start can afford this hall or the archery range, not both.", 2, 2, 1, "barracks", false, 2,
                     Array.Empty<ProductionRule>(), 90, 55, 60, 40, 0, 16),
                 Def(BuildingId.ArcheryRange, "Archery Range", "Archers are raised here. A ruined start can afford this range or the barracks, not both.", 2, 2, 1, "archeryRange", false, 2,
