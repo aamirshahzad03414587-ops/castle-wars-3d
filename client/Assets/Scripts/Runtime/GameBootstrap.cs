@@ -121,7 +121,7 @@ namespace CastleWars.Client
             Hud.OnWorld += () => Alliance.Refresh(() => { if (Alliance.View != null) WorldMap.Open(Alliance.View); });
             WorldMap.Closed += () =>
             {
-                Cam.FocusOn(CastleFocus(), ZoomBands.CityDefault);
+                EnterCityCamera();
                 Refresh();
             };
 
@@ -129,7 +129,7 @@ namespace CastleWars.Client
             Field.Bind(Api, Cam, Hud);
             Field.Closed += () =>
             {
-                Cam.FocusOn(CastleFocus(), ZoomBands.CityDefault);
+                EnterCityCamera();
                 Refresh();
             };
 
@@ -149,6 +149,7 @@ namespace CastleWars.Client
             var right = Quaternion.Euler(0f, 35f, 0f) * Vector3.right;
             Cam.Focus = CastleFocus() - right * 5.5f + Vector3.up * 1.6f;
             Cam.Distance = 19f;
+            Cam.MinPitch = 10f; // the title backdrop looks low across the ruin; the city limits apply once you play
             Cam.Pitch = 14f;
             Cam.Yaw = 35f;
             Cam.Snap();
@@ -212,13 +213,30 @@ namespace CastleWars.Client
             if (Cam == null) Cam = cameraGo.AddComponent<StrategyCamera>();
             Cam.CollisionMask = 0;
             Cam.MinDistance = 9f;
-            Cam.MaxDistance = 300f;
-            Cam.PanMin = new Vector2(-60f, -110f);
-            Cam.PanMax = new Vector2(150f, 150f);
+            // t83u: the city camera stays over the land: zoom out to a whole-city view at most, pan only over the walls
+            // and their fields, and never tilt so low that the horizon (and the void past the terrain) shows
+            Cam.MaxDistance = CityMaxDistance;
+            Cam.MinPitch = CityMinPitch;
+            Cam.PanMin = new Vector2(CityTerrain.Center.x - 48f, CityTerrain.Center.z - 56f);
+            Cam.PanMax = new Vector2(CityTerrain.Center.x + 48f, CityTerrain.Center.z + 48f);
             Cam.Clicked += OnClick;
             Cam.BandChanged += band => { if (Hud != null) Hud.Band.text = BandName(band); };
-            Cam.Focus = CityTerrain.Center;
-            Cam.Distance = ZoomBands.CityDefault;
+            Cam.Focus = CastleFocus();
+            Cam.Distance = CityStartDistance;
+            Cam.Pitch = 50f;
+        }
+
+        /// <summary>The city opens close on the keep; the farthest zoom still shows only the walls and the fields around them.</summary>
+        public const float CityStartDistance = 30f, CityMaxDistance = 85f, CityMinPitch = 42f;
+
+        /// <summary>Into the city: close on the keep, with the city's zoom, tilt and pan limits.</summary>
+        public void EnterCityCamera()
+        {
+            Cam.MaxDistance = CityMaxDistance;
+            Cam.MinPitch = CityMinPitch;
+            Cam.Pitch = 50f;
+            Cam.Yaw = 35f;
+            Cam.FocusOn(CastleFocus(), CityStartDistance);
         }
 
         private static Vector3 CastleFocus()
@@ -318,7 +336,7 @@ namespace CastleWars.Client
             }
             Hud.ShowStatus("Welcome, " + auth.displayName + ".");
             Hud.RealmLine.text = Api.IsOffline ? "Realm: <color=#EEC261>this phone</color>\n(offline save, bot lords)" : "Realm: <color=#8DB8FF>online</color>\n" + Api.BaseUrl;
-            Cam.FocusOn(CastleFocus() + new Vector3(2f, 0f, 2f), ZoomBands.CityDefault);
+            EnterCityCamera();
             Refresh();
             // the campaign intro greets a lord who has not sworn the oath yet
             if (!ShotDirector.Enabled)

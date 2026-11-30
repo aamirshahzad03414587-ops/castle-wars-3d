@@ -95,6 +95,9 @@ namespace CastleWars.Client
             }
             Distance = Mathf.Clamp(Distance, MinDistance, MaxDistance);
             Pitch = Mathf.Clamp(Pitch, MinPitch, MaxPitch);
+            // t83u: every focus change (gestures, code, FocusOn) stays inside the pan box, so the view never leaves the land
+            Focus.x = Mathf.Clamp(Focus.x, PanMin.x, PanMax.x);
+            Focus.z = Mathf.Clamp(Focus.z, PanMin.y, PanMax.y);
             _distance = Mathf.SmoothDamp(_distance, Distance, ref _distanceVelocity, 0.18f);
             _yaw = Mathf.SmoothDampAngle(_yaw, Yaw, ref _yawVelocity, 0.12f);
             _pitch = Mathf.SmoothDampAngle(_pitch, Pitch, ref _pitchVelocity, 0.12f);

@@ -169,19 +169,19 @@ namespace CastleWars.Client
             var noon = new Color(1f, 0.96f, 0.88f);
             var sunColor = Color.Lerp(warm, noon, Mathf.Clamp01((pitch - 10f) / 40f));
             Sun.color = sample.IsNight ? new Color(0.55f, 0.65f, 0.95f) : sunColor;
-            Sun.intensity = sample.IsNight ? 0.35f : Mathf.Lerp(0.9f, 2.1f, day);
+            Sun.intensity = sample.IsNight ? 1.05f : Mathf.Lerp(0.9f, 2.1f, day); // t83u: a bright moon, the city stays readable at night
             Sun.shadowStrength = sample.IsNight ? 0.5f : 0.85f;
-            float amb = sample.IsNight ? 0.25f : Mathf.Lerp(0.55f, 1f, day);
+            float amb = sample.IsNight ? 0.85f : Mathf.Lerp(0.55f, 1f, day);
             RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.88f) * amb;
             RenderSettings.ambientEquatorColor = new Color(0.62f, 0.62f, 0.55f) * amb;
             RenderSettings.ambientGroundColor = new Color(0.32f, 0.30f, 0.24f) * amb;
-            var fog = sample.IsNight ? new Color(0.10f, 0.13f, 0.22f) : Color.Lerp(new Color(0.86f, 0.74f, 0.62f), new Color(0.70f, 0.80f, 0.90f), day);
+            var fog = sample.IsNight ? new Color(0.22f, 0.27f, 0.40f) : Color.Lerp(new Color(0.86f, 0.74f, 0.62f), new Color(0.70f, 0.80f, 0.90f), day);
             RenderSettings.fogColor = fog;
             RenderSettings.fogStartDistance = 110f;
             RenderSettings.fogEndDistance = 420f;
             if (_sky != null)
             {
-                _sky.SetFloat("_Exposure", sample.IsNight ? 0.12f : Mathf.Lerp(0.55f, 1.05f, day));
+                _sky.SetFloat("_Exposure", sample.IsNight ? 0.38f : Mathf.Lerp(0.55f, 1.05f, day));
                 _sky.SetColor("_Tint", sample.IsNight ? new Color(0.35f, 0.42f, 0.65f) : Color.Lerp(new Color(0.85f, 0.62f, 0.5f), new Color(0.5f, 0.5f, 0.5f), Mathf.Clamp01((pitch - 8f) / 30f)));
             }
         }

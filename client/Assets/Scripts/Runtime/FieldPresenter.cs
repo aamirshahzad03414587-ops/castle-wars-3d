@@ -32,6 +32,7 @@ namespace CastleWars.Client
         public const float SoldierHeight = 1.55f;
         private const int BoardRadius = 9;
 
+        private float _cityMaxDistance = 85f, _cityMinPitch = 42f;
         public bool IsOpen { get; private set; }
         public bool Playing => _playing;
         public FieldDto Data => _field;
@@ -78,6 +79,8 @@ namespace CastleWars.Client
             _cityPanMin = _camera.PanMin;
             _cityPanMax = _camera.PanMax;
             _cityPitch = _camera.Pitch;
+            _cityMaxDistance = _camera.MaxDistance; _cityMinPitch = _camera.MinPitch;
+            _camera.MaxDistance = 160f; _camera.MinPitch = 30f;
             _camera.PanMin = new Vector2(RegionOrigin.x - 50f, RegionOrigin.z - 40f);
             _camera.PanMax = new Vector2(RegionOrigin.x + 70f, RegionOrigin.z + 80f);
             _camera.Pitch = 50f;
@@ -96,6 +99,7 @@ namespace CastleWars.Client
             _camera.PanMin = _cityPanMin;
             _camera.PanMax = _cityPanMax;
             _camera.Pitch = _cityPitch;
+            _camera.MaxDistance = _cityMaxDistance; _camera.MinPitch = _cityMinPitch;
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
             _camera.Snap();
             Closed?.Invoke();

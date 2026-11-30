@@ -101,7 +101,7 @@ namespace CastleWars.Client
             _terrain.materialTemplate = ArtLibrary.Material("TerrainLit");
             _terrain.heightmapPixelError = 6f;
             _terrain.basemapDistance = 400f;
-            _terrain.drawInstanced = true;
+            _terrain.drawInstanced = false; // t83u: instanced terrain variants can be stripped from a phone build; plain draw is safe
             _terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             PaintBase(origin);
@@ -123,7 +123,8 @@ namespace CastleWars.Client
             {
                 float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(plateau / 50f));
                 float noise = Mathf.PerlinNoise(x * 0.018f + 3.1f, z * 0.018f + 7.7f) * 9f + Mathf.PerlinNoise(x * 0.06f, z * 0.06f) * 2.2f;
-                h = rise * noise + Mathf.Max(0f, plateau - 70f) * 0.35f;
+                // ridges close the valley in so the camera never looks past the land into the void
+                h = rise * noise * 1.5f + Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((plateau - 35f) / 60f)) * 20f;
             }
             float river = RiverDistance(x, z);
             if (river < 9f)
@@ -294,17 +295,9 @@ namespace CastleWars.Client
                 ArtLibrary.Spawn("Nature/" + (i % 3 == 0 ? "waterplant_B" : "waterplant_C"), root, new Vector3(x, Elevation(x, z) + 0.02f, z), 6f, i * 53f);
                 if (i % 4 == 0) ArtLibrary.Spawn("Nature/waterlily_B", root, new Vector3(x + 1.5f, -1.5f, riverZ + side * 2.8f), 7f, i * 11f);
             }
-            // Mountains frame the valley.
-            string[] mountains = { "mountain_A_grass_trees", "mountain_B_grass_trees", "mountain_C_grass_trees", "mountain_B_grass", "mountain_C" };
-            for (int i = 0; i < 22; i++)
-            {
-                float a = i / 22f * Mathf.PI * 2f;
-                float rad = 118f + (float)rng.NextDouble() * 12f;
-                float x = Center.x + Mathf.Cos(a) * rad;
-                float z = Center.z + Mathf.Sin(a) * rad;
-                float s = 16f + (float)rng.NextDouble() * 10f;
-                ArtLibrary.Spawn("Nature/" + mountains[i % mountains.Length], root, new Vector3(x, Elevation(x, z) - 2f, z), s, (float)rng.NextDouble() * 360f);
-            }
+            // t83u: the stacked-hex KayKit mountains that used to ring the valley are gone. Their grass tops sample the
+            // kit atlas's lime swatch (#D3D945), which read as flat bright yellow on a phone; the valley is now framed
+            // by the terrain itself rising into grass-and-rock ridges (Poly Haven CC0 terrain layers).
             // A ford bridge where the road meets the river.
             float bx = Center.x + Mathf.Sin(( RiverZ) * 0.05f) * 3f;
             ArtLibrary.Spawn("Neutral/building_bridge_A", root, new Vector3(bx, -0.15f,  RiverZ + Mathf.Sin((bx - Center.x) * 0.028f) * 7f), 5.2f, 0f);

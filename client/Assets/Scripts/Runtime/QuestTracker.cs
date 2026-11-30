@@ -39,26 +39,54 @@ namespace CastleWars.Client
             return t;
         }
 
+        private RectTransform _rt;
+        private TextMeshProUGUI _toggleLabel;
+        private bool _expanded;
+        private const float Collapsed = 118f, Expanded = 236f;
+
+        /// <summary>t83u: a compact strip (quest line, progress bar, one button) that unfolds to show the reward and what
+        /// comes next. It starts folded; the choice is remembered on the phone.</summary>
         private void Build(Transform cityRoot)
         {
-            var rt = UiSkin.Rect(cityRoot, "Starter quests", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -186f), new Vector2(660f, 330f));
+            _rt = UiSkin.Rect(cityRoot, "Starter quests", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -186f), new Vector2(680f, Collapsed));
+            var rt = _rt;
             _root = rt.gameObject;
             UiSkin.Image(rt, UiSkin.Panel);
-            _head = Text(rt, new Vector2(24f, -14f), new Vector2(-48f, 40f), 24f, UiSkin.Gold, true);
-            _title = Text(rt, new Vector2(24f, -50f), new Vector2(-48f, 46f), 34f, UiSkin.Parchment, true);
-            _goal = Text(rt, new Vector2(24f, -98f), new Vector2(-48f, 36f), 26f, UiSkin.Parchment, false);
-            var barBg = UiSkin.Rect(rt, "Bar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -142f), new Vector2(-48f, 30f));
+            _head = Text(rt, new Vector2(70f, -10f), new Vector2(-250f, 30f), 20f, UiSkin.Gold, true);
+            _title = Text(rt, new Vector2(70f, -36f), new Vector2(-250f, 38f), 28f, UiSkin.Parchment, true);
+            _title.enableAutoSizing = true; _title.fontSizeMin = 18f; _title.fontSizeMax = 28f;
+            var barBg = UiSkin.Rect(rt, "Bar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(18f, -80f), new Vector2(-200f, 28f));
             UiSkin.Image(barBg, null, new Color(0f, 0f, 0f, 0.45f));
             _fill = UiSkin.Rect(barBg, "Fill", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
             UiSkin.Image(_fill, null, new Color(0.55f, 0.86f, 0.45f, 0.95f));
-            _count = UiSkin.Text(barBg, "", 22f, Color.white, TextAlignmentOptions.Center, true);
-            _reward = Text(rt, new Vector2(24f, -180f), new Vector2(-48f, 64f), 22f, UiSkin.Gold, false);
-            _reward.textWrappingMode = TextWrappingModes.Normal;
-            _next = Text(rt, new Vector2(24f, -246f), new Vector2(-300f, 70f), 20f, UiSkin.Muted, false);
-            _next.textWrappingMode = TextWrappingModes.Normal;
-            _claim = UiSkin.Button(rt, "CLAIM", new Vector2(1f, 0f), new Vector2(-136f, 50f), new Vector2(240f, 80f), Press, true, 32f);
+            _count = UiSkin.Text(barBg, "", 19f, Color.white, TextAlignmentOptions.Center, true);
+            _count.textWrappingMode = TextWrappingModes.NoWrap; _count.enableAutoSizing = true; _count.fontSizeMin = 13f; _count.fontSizeMax = 19f;
+            _goal = Text(rt, new Vector2(18f, -122f), new Vector2(-36f, 32f), 24f, UiSkin.Parchment, false);
+            _reward = Text(rt, new Vector2(18f, -156f), new Vector2(-36f, 34f), 21f, UiSkin.Gold, false);
+            _next = Text(rt, new Vector2(18f, -194f), new Vector2(-36f, 32f), 19f, UiSkin.Muted, false);
+            _claim = UiSkin.Button(rt, "CLAIM", new Vector2(1f, 1f), new Vector2(-96f, -58f), new Vector2(170f, 84f), Press, true, 28f);
             _claimLabel = _claim.GetComponentInChildren<TextMeshProUGUI>();
+            var toggle = UiSkin.Button(rt, "+", new Vector2(0f, 1f), new Vector2(38f, -34f), new Vector2(52f, 52f), Toggle, false, 30f);
+            _toggleLabel = toggle.GetComponentInChildren<TextMeshProUGUI>();
+            _expanded = PlayerPrefs.GetInt("cw.quest.expanded", 0) == 1;
+            Layout();
             _root.SetActive(false);
+        }
+
+        private void Toggle()
+        {
+            _expanded = !_expanded;
+            PlayerPrefs.SetInt("cw.quest.expanded", _expanded ? 1 : 0);
+            Layout();
+        }
+
+        public void SetExpanded(bool expanded) { _expanded = expanded; Layout(); }
+
+        private void Layout()
+        {
+            _rt.sizeDelta = new Vector2(_rt.sizeDelta.x, _expanded ? Expanded : Collapsed);
+            _goal.gameObject.SetActive(_expanded); _reward.gameObject.SetActive(_expanded); _next.gameObject.SetActive(_expanded);
+            if (_toggleLabel != null) _toggleLabel.text = _expanded ? "-" : "+";
         }
 
         private static TextMeshProUGUI Text(RectTransform parent, Vector2 pos, Vector2 size, float fontSize, Color color, bool bold)
@@ -94,16 +122,16 @@ namespace CastleWars.Client
                 _claim.interactable = true; _claimLabel.text = "QUESTS";
                 return;
             }
-            _head.text = "STARTER QUEST " + (c.index + 1) + "/" + c.total + "  ·  KEEP " + c.band;
+            _head.text = "QUEST " + (c.index + 1) + "/" + c.total + "  ·  KEEP " + c.band;
             _title.text = c.title;
             _goal.text = c.goal;
             float pct = c.target > 0 ? Mathf.Clamp01(c.value / (float)c.target) : 0f;
             _fill.anchorMax = new Vector2(pct, 1f);
-            _count.text = c.value.ToString("N0", CultureInfo.InvariantCulture) + " / " + c.target.ToString("N0", CultureInfo.InvariantCulture);
+            _count.text = c.goal + "  " + c.value.ToString("N0", CultureInfo.InvariantCulture) + "/" + c.target.ToString("N0", CultureInfo.InvariantCulture);
             _reward.text = "Reward: " + c.reward;
             _next.text = c.next != null && c.next.Count > 0 ? "Next: " + string.Join(" · ", c.next.Take(2).Select(n => n.title)) : "";
             _claim.interactable = true;
-            _claimLabel.text = c.done ? "CLAIM" : "DETAILS";
+            _claimLabel.text = c.done ? "CLAIM" : "QUESTS";
             _claim.GetComponent<Image>().sprite = c.done ? UiSkin.ButtonGold : UiSkin.ButtonSteel;
             _claimLabel.color = c.done ? new Color(0.22f, 0.13f, 0.04f) : UiSkin.Parchment;
         }

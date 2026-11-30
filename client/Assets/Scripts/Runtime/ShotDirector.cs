@@ -117,6 +117,7 @@ namespace CastleWars.Client
             game.Day.Frozen = true;
             yield return Settle(120);
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "growth") { yield return CastleGrowth(game); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "device") { yield return DeviceShots(game); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -581,6 +582,32 @@ namespace CastleWars.Client
         /// <summary>t75u: the state map seen from a keep on each of the four continents (your keep swaps places with a
         /// bot's there for the frame, then goes home): snow, desert, marsh and jungle ground, props and weather, and the
         /// minimap of the whole state.</summary>
+        /// <summary>t83u: what the phone showed wrong, re-checked: the opening view, the farthest zoom and lowest tilt the
+        /// city camera allows (no void past the land), the night, and the folded / unfolded quest strip.</summary>
+        private IEnumerator DeviceShots(GameBootstrap game)
+        {
+            Note("camera start: distance " + game.Cam.Distance + ", pitch " + game.Cam.Pitch + ", max " + game.Cam.MaxDistance + ", min pitch " + game.Cam.MinPitch);
+            yield return Capture("50_city_opening_view");
+            game.Cam.Distance = 999f; game.Cam.Pitch = 5f; game.Cam.Focus = new Vector3(-500f, 0f, -500f);
+            yield return Settle(90);
+            Note("after a full pinch-out and pan: distance " + game.Cam.Distance + ", pitch " + game.Cam.Pitch + ", focus " + game.Cam.Focus);
+            yield return Capture("51_city_max_zoom_corner");
+            game.Cam.Focus = new Vector3(500f, 0f, 500f);
+            yield return Settle(90);
+            yield return Capture("51b_city_max_zoom_far_corner");
+            var keep = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            game.Day.Phase = 0.0f;
+            View(game, keep + new Vector3(1f, 0f, 3f), 60f, 35f, 46f);
+            yield return Settle(40);
+            yield return Capture("52_city_night");
+            game.Day.Phase = 0.34f;
+            game.Tracker.SetExpanded(true);
+            yield return Settle(10);
+            yield return Capture("53_quest_strip_open");
+            game.Tracker.SetExpanded(false);
+            yield return Settle(10);
+        }
+
         private IEnumerator ContinentShots(GameBootstrap game, OfflineRealm realm)
         {
             var w = realm.ShotsWorld;

@@ -44,7 +44,7 @@ namespace CastleWars.Client
         private TextMeshProUGUI _actLabel;
         private Action _action;
         private Vector2 _panMin, _panMax;
-        private float _pitch;
+        private float _pitch, _maxDistance = 85f, _minPitch = 42f;
         private string _signature = "";
         private readonly Dictionary<string, Vector3> _spots = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, CastleView> _castles = new Dictionary<string, CastleView>();
@@ -71,6 +71,8 @@ namespace CastleWars.Client
             if (!IsOpen)
             {
                 _panMin = _camera.PanMin; _panMax = _camera.PanMax; _pitch = _camera.Pitch;
+                _maxDistance = _camera.MaxDistance; _minPitch = _camera.MinPitch;
+                _camera.MaxDistance = 300f; _camera.MinPitch = 26f;
                 _camera.PanMin = new Vector2(Origin.x - 170f, Origin.z - 170f);
                 _camera.PanMax = new Vector2(Origin.x + 170f, Origin.z + 170f);
                 _camera.Pitch = 48f;
@@ -92,6 +94,7 @@ namespace CastleWars.Client
             if (_columnRoot != null) { Destroy(_columnRoot.gameObject); _columnRoot = null; _columnSig = ""; _columns.Clear(); }
             _ui.gameObject.SetActive(false);
             _camera.PanMin = _panMin; _camera.PanMax = _panMax; _camera.Pitch = _pitch;
+            _camera.MaxDistance = _maxDistance; _camera.MinPitch = _minPitch;
             if (_hud != null && _hud.CityRoot != null) _hud.CityRoot.SetActive(true);
             _camera.Snap();
             Closed?.Invoke();
