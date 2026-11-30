@@ -123,7 +123,7 @@ def finish(name):
         return obj
     bpy.ops.object.select_all(action='DESELECT'); obj.select_set(True)
     path = os.path.join(out, name + '.fbx')
-    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, path_mode='STRIP', apply_scale_options='FBX_SCALE_UNITS', bake_anim=False, mesh_smooth_type='FACE')
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, path_mode='STRIP', apply_scale_options='FBX_SCALE_UNITS', bake_anim=False, mesh_smooth_type='FACE', axis_forward='-Z', axis_up='Y', bake_space_transform=True)
     print('BUILT', name, len(obj.data.polygons), 'faces', [round(v, 2) for v in obj.dimensions])
 
 BUILDS = {

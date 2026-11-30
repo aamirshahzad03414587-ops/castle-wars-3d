@@ -11,7 +11,7 @@ namespace CastleWars.Client.EditorTools
     public sealed class ArtImport : AssetPostprocessor
     {
         /// <summary>Bump when the rules change so Unity re-imports the art.</summary>
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
 
         private static readonly string[] Looping =
         {
@@ -51,6 +51,9 @@ namespace CastleWars.Client.EditorTools
             model.isReadable = false;
             model.meshCompression = ModelImporterMeshCompression.Medium;
             model.importBlendShapes = false;
+            // Blender FBX meshes carry the Z-up -> Y-up turn on the root transform; Spawn() overwrites root rotation,
+            // so bake it into the vertices for the static village houses and props.
+            if (assetPath.Contains("/Art/Village/") || assetPath.Contains("/Art/Props2/")) model.bakeAxisConversion = true;
             if (Humanoid)
             {
                 bool anim = assetPath.Contains("/Art/Anim/");
