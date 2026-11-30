@@ -51,7 +51,7 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Verified live: /health database ok; smoke_api.py SMOKE_OK; tools/live_gather.py LIVE_GATHER_OK (guest keep 0, food 120/lumber 150/stone 120/ore 60/gold 0, 0 troops, 961/1000 castles, idempotency 422 mismatch, keep repair → oath → barracks → 3 swordsmen → ore gather 54 home, site 1200→1146).
 
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
-- 4 continents per world map with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Much larger maps; each state (e.g. 001) holds 900-1,000 players; new players land on a random continent.
+- 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
 - Castle exterior changes shape per level: small house at level 1 growing into a big castle.
 - Every inner building gets a unique shape and working animations where sensible (farms, mills, mines, a river through the grounds). Resource buildings produce by level and time.
 - Upgrade costs rise steeply with level; no building above the castle level; the castle needs specific buildings at set levels before it can upgrade.
