@@ -66,7 +66,8 @@ namespace CastleWars.Simulation
         public static int NodeAmount(int level) => 1200 + 900 * (Math.Max(1, level) - 1);
         /// <summary>Units gathered per second at a site of this level (L1 30 a minute, L5 90 a minute).</summary>
         public static double GatherRate(int level) => 0.5 + 0.25 * (Math.Max(1, level) - 1);
-        public static int MarchSeconds(double tiles) => 20 + (int)Math.Round(3.0 * tiles);
+        // M10c: tiles are a third of the old size on the 1200-tile grid, so a tile takes a third of the time
+        public static int MarchSeconds(double tiles) => 20 + (int)Math.Round(1.0 * tiles);
         public static int GatherSlots(int keepLevel) => Math.Max(1, Math.Min(4, 1 + keepLevel / 5));
 
         public static int Capacity(List<UnitCount> troops)
@@ -133,8 +134,8 @@ namespace CastleWars.Simulation
                 if (x < 1 || y < 1 || x >= MapSize - 1 || y >= MapSize - 1) continue;
                 if (Continents.At(x, y) != Continents.All[continent]) continue;
                 bool clear = true;
-                for (int dx = -1; dx <= 1 && clear; dx++)
-                    for (int dy = -1; dy <= 1 && clear; dy++)
+                for (int dx = -3; dx <= 3 && clear; dx++)
+                    for (int dy = -3; dy <= 3 && clear; dy++)
                         if (taken.Contains((long)(x + dx) * 100000 + (y + dy))) clear = false;
                 if (!clear) continue;
                 int level = Math.Max(1, Math.Min(5, 1 + (int)((1.0 - r / outer) * 3.2 + Rng.Unit(seed, attempt * 3 + 3) * 1.8)));
@@ -165,9 +166,10 @@ namespace CastleWars.Simulation
                 if (x < 1 || y < 1 || x >= MapSize - 1 || y >= MapSize - 1) continue;
                 if (Continents.At(x, y) != Continents.All[continent]) continue;
                 bool clear = true;
-                for (int dx = -2; dx <= 2 && clear; dx++)
-                    for (int dy = -2; dy <= 2 && clear; dy++)
-                        if (dx * dx + dy * dy < 5 && taken.Contains((long)(x + dx) * 100000 + (y + dy))) clear = false;
+                // keeps own 2x2 tiles from their anchor; keep a clear ring round every keep (M10c footprints)
+                for (int dx = -3; dx <= 3 && clear; dx++)
+                    for (int dy = -3; dy <= 3 && clear; dy++)
+                        if (taken.Contains((long)(x + dx) * 100000 + (y + dy))) clear = false;
                 if (!clear) continue;
                 // richer sites toward the middle of the state
                 double inner = 1.0 - r / outer;

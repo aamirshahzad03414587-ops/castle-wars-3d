@@ -41,10 +41,13 @@ namespace CastleWars.Simulation
         public const int ChatBurstWindow = 30;
         public const int ShieldSeconds = 3600;
         public const long BotStepSeconds = 600;
-        /// <summary>t75u: one state map of 400×400 tiles holding all four continents (was 210 and one round realm).</summary>
-        public const int MapSize = 400;
-        /// <summary>Map layout version: 2 = four continents. Older worlds are laid out again on their next read.</summary>
-        public const int LayoutVersion = 2;
+        /// <summary>M10c (t102u, spec/WORLD_GRID_SPEC.yaml): one state map of 1200×1200 tiles of 20 m holding all four
+        /// continents (was 400 in v3d-0.6..0.11, 210 before).</summary>
+        public const int MapSize = WorldGrid.StateTiles;
+        /// <summary>Map layout version: 2 = four continents on 400 tiles, 3 = the 1200-tile grid (every coordinate x3).</summary>
+        public const int LayoutVersion = 3;
+        /// <summary>How much the 1200-tile grid scales a 400-tile layout.</summary>
+        public const int GridScale = 3;
 
         // ---------------- generation ----------------
 
@@ -133,10 +136,44 @@ namespace CastleWars.Simulation
         public static void EnsureLayout(WorldData w)
         {
             if (w.layout >= LayoutVersion) return;
+            if (w.layout == 2)
+            {
+                // M10c: the 400-tile four-continent map grows to 1200 tiles; every stored tile coordinate scales x3, so
+                // keeps keep their neighbours, sites stay where they were and marches stay on their roads
+                ScaleLayout(w, GridScale, 1);
+                w.layout = LayoutVersion;
+                return;
+            }
             if (w.layout == 0)
                 for (int i = 0; i < w.castles.Count; i++) { var p = Position(i); w.castles[i].x = p.x; w.castles[i].y = p.y; }
             if (w.gathers.Count == 0) { w.nodes.Clear(); w.layout = LayoutVersion; }
             else w.layout = 1; // castles moved; sites wait until the last column is home
+        }
+
+        /// <summary>Multiplies (or with div divides) every tile coordinate the world stores. Used by the v3 migration and its rollback.</summary>
+        public static void ScaleLayout(WorldData w, int mul, int div)
+        {
+            int S(int v) => (int)Math.Round(v * (double)mul / div);
+            foreach (var c in w.castles) { c.x = S(c.x); c.y = S(c.y); }
+            foreach (var n in w.nodes) { n.x = S(n.x); n.y = S(n.y); }
+            foreach (var g in w.gathers) { g.x = S(g.x); g.y = S(g.y); g.fromX = S(g.fromX); g.fromY = S(g.fromY); }
+        }
+
+        /// <summary>Rollback of the M10c layout (to run before an older server reads the world): back to 400 tiles.</summary>
+        public static void RollbackLayoutV3(WorldData w)
+        {
+            if (w.layout != LayoutVersion) return;
+            ScaleLayout(w, 1, GridScale);
+            w.layout = 2;
+        }
+
+        /// <summary>Tile occupancy of a state (logical footprints only, t104u): keeps 2x2, sites 1x1, the capital 10x10.</summary>
+        public static WorldOccupancy Occupancy(WorldData w)
+        {
+            var o = new WorldOccupancy();
+            foreach (var c in w.castles) o.Add(c.id, WorldObjectKind.PlayerCastle, c.x, c.y, force: true);
+            foreach (var n in w.nodes) o.Add(n.id, WorldObjectKind.ResourceTile, n.x, n.y, force: true);
+            return o;
         }
 
         public static List<UnitCount> BotDefense(int keepLevel, int seed)

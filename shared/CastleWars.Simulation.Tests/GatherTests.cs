@@ -61,8 +61,8 @@ public class GatherTests
     public void The_map_has_all_four_sites_off_the_castle_slots()
     {
         var w = WorldDesk.Generate("state-1", "Ember March", 1, 960, 3, T0, false);
-        Assert.InRange(w.nodes.Count, 200, WorldDesk.NodeCount);
-        foreach (var kind in new[] { "food", "lumber", "stone", "ore" }) Assert.Contains(w.nodes, n => n.kind == kind);
+        Assert.InRange(w.nodes.Count, 200, WorldDesk.NodeCount + WorldDesk.WaterSiteCount);
+        foreach (var kind in new[] { "food", "lumber", "stone", "ore", "water" }) Assert.Contains(w.nodes, n => n.kind == kind);
         Assert.All(w.nodes, n => Assert.InRange(n.level, 1, 5));
         Assert.All(w.nodes, n => Assert.Equal(WorldDesk.NodeAmount(n.level), n.amount));
         var castleSpots = new HashSet<(int, int)>(w.castles.Select(c => (c.x, c.y)));

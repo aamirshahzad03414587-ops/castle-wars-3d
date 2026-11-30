@@ -11,13 +11,15 @@ namespace CastleWars.Simulation
     public static class Continents
     {
         public const string Snow = "snow", Desert = "desert", Marsh = "marsh", Jungle = "jungle", Water = "water";
+        /// <summary>M10c: the state capital's island where the straits cross (WorldGrid.Capital).</summary>
+        public const string Capital = "capital";
         public static readonly string[] All = { Snow, Desert, Marsh, Jungle };
         /// <summary>Tiles either side of the centre lines that are open water.</summary>
-        public const int StraitHalfWidth = 3;
+        public const int StraitHalfWidth = 9;
         /// <summary>Bridges cross each strait at a quarter and three quarters of the map.</summary>
-        public const int BridgeHalfWidth = 2;
+        public const int BridgeHalfWidth = 6;
         /// <summary>Spiral pitch on a continent: keeps stand about this far apart.</summary>
-        public const double Pitch = 4.6;
+        public const double Pitch = 13.8;
 
         public static int Half => WorldDesk.MapSize / 2;
 
@@ -73,6 +75,7 @@ namespace CastleWars.Simulation
         public static string At(int x, int y)
         {
             int h = Half;
+            if (x >= h - 5 && x < h + 5 && y >= h - 5 && y < h + 5) return Capital;
             if (Math.Abs(x - h) <= StraitHalfWidth || Math.Abs(y - h) <= StraitHalfWidth) return Water;
             int col = x < h ? 0 : 1, row = y < h ? 0 : 1;
             return All[row * 2 + col];
