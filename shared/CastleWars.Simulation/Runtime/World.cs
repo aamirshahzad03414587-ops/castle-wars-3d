@@ -136,6 +136,8 @@ namespace CastleWars.Simulation
         public List<ChatLine> kingdomChat = new List<ChatLine>();
         /// <summary>Private 1:1 lines between lords of this state, newest last.</summary>
         public List<ChatLine> dms = new List<ChatLine>();
+        /// <summary>Map layout version (WorldDesk.LayoutVersion); 0 = the old single round realm.</summary>
+        public int layout;
 
         public void Normalise()
         {
@@ -279,7 +281,11 @@ namespace CastleWars.Simulation
         public string id; public string lord; public string name; public int x; public int y; public int keepLevel; public int power;
         public string allianceId; public string allianceTag; public bool bot; public bool you; public bool ally; public bool enemy;
         public bool shielded; public int distance; public int defenders;
+        /// <summary>snow / desert / marsh / jungle (Continents).</summary>
+        public string continent;
     }
+
+    [Serializable] public sealed class ContinentView { public string id; public string name; public string blurb; public int keeps; public int players; public int x; public int y; public bool yours; }
 
     [Serializable] public sealed class AllianceSummary { public string id; public string name; public string tag; public string motto; public int members; public int power; public string leader; public bool bot; public bool open; }
     [Serializable] public sealed class MemberView { public string id; public string name; public int power; public int keepLevel; public bool leader; public bool bot; public bool you; public int sentByYou; public int room; }
@@ -326,6 +332,9 @@ namespace CastleWars.Simulation
         public List<ChatLine> kingdomChat = new List<ChatLine>();
         /// <summary>The acting lord's private lines (both directions), newest last.</summary>
         public List<ChatLine> privateChat = new List<ChatLine>();
+        /// <summary>t75u: the state map size in tiles and its four continents (keeps and players on each).</summary>
+        public int mapSize;
+        public List<ContinentView> continents = new List<ContinentView>();
     }
 
     [Serializable]

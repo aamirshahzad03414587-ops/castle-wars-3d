@@ -49,12 +49,13 @@ namespace CastleWars.Simulation
         public string note = "";
     }
 
-    [Serializable] public sealed class NodeView { public string id; public string kind; public int level; public int x; public int y; public int amount; public int max; public int respawnIn; public bool occupied; public bool mine; public int distance; public int marchSeconds; public float ratePerMinute; }
+    [Serializable] public sealed class NodeView { public string id; public string kind; public int level; public int x; public int y; public int amount; public int max; public int respawnIn; public bool occupied; public bool mine; public int distance; public int marchSeconds; public float ratePerMinute; public string continent; }
     [Serializable] public sealed class GatherView { public string id; public string nodeId; public string kind; public int level; public int x; public int y; public int fromX; public int fromY; public int count; public int capacity; public int cargo; public long departsAt; public long arrivesAt; public long gatherEndsAt; public long returnsAt; public string phase; public List<UnitCount> troops = new List<UnitCount>(); }
 
     public static partial class WorldDesk
     {
-        public const int NodeCount = 260;
+        /// <summary>Resource sites per state, spread over the four continents (t75u; was 260 on one realm).</summary>
+        public const int NodeCount = 520;
         public const int RespawnSeconds = 1800;
         /// <summary>A new keep stands under a 72-hour beginner shield; attacking anyone ends it early.</summary>
         public const int BeginnerShieldSeconds = 72 * 3600;
@@ -98,19 +99,25 @@ namespace CastleWars.Simulation
             if (w.nodes.Count > 0) return;
             int seed = unchecked((int)Rng.HashString(w.stateId + ":nodes"));
             int slots = Math.Max(w.cap, KingdomRules.DefaultCastleCap);
-            var taken = new List<(int x, int y)>();
-            for (int i = 0; i < slots; i++) taken.Add(Position(i));
-            double outer = 3.2 * Math.Sqrt(slots + 1.5);
+            var taken = new HashSet<long>();
+            for (int i = 0; i < slots; i++) { var p = Position(i); taken.Add((long)p.x * 100000 + p.y); }
+            // sites on all four continents, round each continent's spiral of keeps
+            double outer = Continents.Pitch * Math.Sqrt(slots / 4.0 + 1.5) + 4;
             int made = 0;
             for (int attempt = 0; made < NodeCount && attempt < NodeCount * 40; attempt++)
             {
+                int continent = attempt % 4;
+                var centre = Continents.Centre(continent);
                 double r = outer * Math.Sqrt(Rng.Unit(seed, attempt * 5 + 1));
                 double a = Rng.Unit(seed, attempt * 5 + 2) * Math.PI * 2;
-                int x = (int)Math.Round(MapSize / 2.0 + r * Math.Cos(a));
-                int y = (int)Math.Round(MapSize / 2.0 + r * Math.Sin(a));
+                int x = (int)Math.Round(centre.x + r * Math.Cos(a));
+                int y = (int)Math.Round(centre.y + r * Math.Sin(a));
                 if (x < 1 || y < 1 || x >= MapSize - 1 || y >= MapSize - 1) continue;
+                if (Continents.At(x, y) != Continents.All[continent]) continue;
                 bool clear = true;
-                foreach (var p in taken) if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) < 5) { clear = false; break; }
+                for (int dx = -2; dx <= 2 && clear; dx++)
+                    for (int dy = -2; dy <= 2 && clear; dy++)
+                        if (dx * dx + dy * dy < 5 && taken.Contains((long)(x + dx) * 100000 + (y + dy))) clear = false;
                 if (!clear) continue;
                 // richer sites toward the middle of the state
                 double inner = 1.0 - r / outer;
@@ -118,7 +125,7 @@ namespace CastleWars.Simulation
                 string kind = NodeKinds[(made + (int)(Rng.Unit(seed, attempt * 5 + 4) * 4)) % 4];
                 int max = NodeAmount(level);
                 w.nodes.Add(new ResourceNode { id = w.stateId + "-node-" + made.ToString("000"), kind = kind, level = level, x = x, y = y, amount = max, max = max });
-                taken.Add((x, y));
+                taken.Add((long)x * 100000 + y);
                 made++;
             }
         }
@@ -134,7 +141,15 @@ namespace CastleWars.Simulation
             if (have >= target) return;
             var bots = Generate(w.stateId, w.stateName, w.sequence, target, unchecked((int)Rng.HashString(w.stateId + ":bots")), now, false);
             var added = new HashSet<string>();
-            for (int i = have; i < bots.castles.Count; i++) { w.castles.Add(bots.castles[i]); added.Add(bots.castles[i].id); }
+            var used = new HashSet<long>();
+            foreach (var k in w.castles) used.Add((long)k.x * 100000 + k.y);
+            for (int i = have; i < bots.castles.Count; i++)
+            {
+                var b = bots.castles[i];
+                if (used.Contains((long)b.x * 100000 + b.y)) { var p = FreeSpot(w, i % 4); b.x = p.x; b.y = p.y; }
+                used.Add((long)b.x * 100000 + b.y);
+                w.castles.Add(b); added.Add(b.id);
+            }
             foreach (var al in bots.alliances)
             {
                 al.members.RemoveAll(m => !added.Contains(m));
@@ -147,12 +162,24 @@ namespace CastleWars.Simulation
         }
 
         /// <summary>When the state is full, a newcomer takes the place of the outermost bot that holds no one's soldiers.</summary>
-        private static WorldCastle EvictBot(WorldData w)
+        private static WorldCastle EvictBot(WorldData w, string continent = null)
+        {
+            // prefer the outermost free bot on the newcomer's continent, else any
+            if (continent != null)
+            {
+                var c = EvictBotOn(w, continent);
+                if (c != null) return c;
+            }
+            return EvictBotOn(w, null);
+        }
+
+        private static WorldCastle EvictBotOn(WorldData w, string continent)
         {
             for (int i = w.castles.Count - 1; i >= 0; i--)
             {
                 var c = w.castles[i];
                 if (!c.bot) continue;
+                if (continent != null && Continents.At(c.x, c.y) != continent) continue;
                 bool tied = false;
                 foreach (var r in w.reinforcements) if (r.fromId == c.id || r.toId == c.id) { tied = true; break; }
                 if (tied) continue;
@@ -307,7 +334,8 @@ namespace CastleWars.Simulation
                 {
                     id = n.id, kind = n.kind, level = n.level, x = n.x, y = n.y, amount = n.amount, max = n.max,
                     respawnIn = n.respawnAt > t ? (int)(n.respawnAt - t) : 0, occupied = !string.IsNullOrEmpty(n.gatherId), mine = owner == actor.Id,
-                    distance = (int)Math.Round(tiles), marchSeconds = MarchSeconds(tiles), ratePerMinute = (float)(GatherRate(n.level) * 60)
+                    distance = (int)Math.Round(tiles), marchSeconds = MarchSeconds(tiles), ratePerMinute = (float)(GatherRate(n.level) * 60),
+                    continent = Continents.At(n.x, n.y)
                 });
             }
         }

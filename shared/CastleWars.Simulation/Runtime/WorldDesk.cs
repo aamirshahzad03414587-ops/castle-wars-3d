@@ -41,7 +41,10 @@ namespace CastleWars.Simulation
         public const int ChatBurstWindow = 30;
         public const int ShieldSeconds = 3600;
         public const long BotStepSeconds = 600;
-        public const int MapSize = 210;
+        /// <summary>t75u: one state map of 400×400 tiles holding all four continents (was 210 and one round realm).</summary>
+        public const int MapSize = 400;
+        /// <summary>Map layout version: 2 = four continents. Older worlds are laid out again on their next read.</summary>
+        public const int LayoutVersion = 2;
 
         // ---------------- generation ----------------
 
@@ -116,18 +119,24 @@ namespace CastleWars.Simulation
             }
             w.seq = bots;
             w.filled = true;
+            w.layout = LayoutVersion;
             EnsureNodes(w);
             return w;
         }
 
-        /// <summary>A sunflower spiral: castle n sits further out than castle n-1, so a full state of 1,000 fills a round realm.</summary>
-        public static (int x, int y) Position(int index)
+        /// <summary>Castle slot n: slots take turns over the four continents (n % 4), each continent filling its own
+        /// sunflower spiral (n / 4), so a full state of 1,000 puts about 250 keeps on every continent.</summary>
+        public static (int x, int y) Position(int index) => Continents.Spot(index % 4, index / 4);
+
+        /// <summary>Lays an older world out on the four-continent map: keeps take the slots in list order (ids, levels,
+        /// alliances and garrisons are untouched), and the resource sites are seeded again once no column is out.</summary>
+        public static void EnsureLayout(WorldData w)
         {
-            double r = 3.2 * Math.Sqrt(index + 1.5);
-            double a = index * 2.399963229728653;
-            int x = (int)Math.Round(MapSize / 2.0 + r * Math.Cos(a));
-            int y = (int)Math.Round(MapSize / 2.0 + r * Math.Sin(a));
-            return (Math.Max(0, Math.Min(MapSize - 1, x)), Math.Max(0, Math.Min(MapSize - 1, y)));
+            if (w.layout >= LayoutVersion) return;
+            if (w.layout == 0)
+                for (int i = 0; i < w.castles.Count; i++) { var p = Position(i); w.castles[i].x = p.x; w.castles[i].y = p.y; }
+            if (w.gathers.Count == 0) { w.nodes.Clear(); w.layout = LayoutVersion; }
+            else w.layout = 1; // castles moved; sites wait until the last column is home
         }
 
         public static List<UnitCount> BotDefense(int keepLevel, int seed)
@@ -168,6 +177,8 @@ namespace CastleWars.Simulation
             enemy?.Normalise();
             var fx = new WorldEffects();
             long t = now.ToUnixTimeSeconds();
+            EnsureLayout(w);
+            if (enemy != null) EnsureLayout(enemy);
             FillWithBots(w, now);
             EnsureNodes(w);
             var me = Register(w, actor.Id, actor.Name, t);
@@ -235,20 +246,22 @@ namespace CastleWars.Simulation
             if (c != null) return c;
             long t = now > 0 ? now : w.lastBotTick;
             (int x, int y) pos;
-            var evicted = w.castles.Count >= w.cap ? EvictBot(w) : null;
-            pos = evicted != null ? (evicted.x, evicted.y) : FreeSpot(w);
+            int landing = Continents.LandingFor(id); // t75u: a newcomer lands on a random continent
+            var evicted = w.castles.Count >= w.cap ? EvictBot(w, Continents.All[landing]) : null;
+            pos = evicted != null ? (evicted.x, evicted.y) : FreeSpot(w, landing);
             c = new WorldCastle { id = id, lord = name, name = "Keep of " + name, x = pos.x, y = pos.y, keepLevel = 0, shieldUntil = t + BeginnerShieldSeconds, lastSeen = t };
             w.castles.Add(c);
             return c;
         }
 
-        private static (int x, int y) FreeSpot(WorldData w)
+        private static (int x, int y) FreeSpot(WorldData w, int continent)
         {
             var used = new HashSet<long>();
             foreach (var k in w.castles) used.Add((long)k.x * 100000 + k.y);
-            for (int i = 0; i < w.castles.Count + w.cap + 8; i++)
+            int room = (w.castles.Count + w.cap) / 4 + 8;
+            for (int i = 0; i < room; i++)
             {
-                var p = Position(i);
+                var p = Continents.Spot(continent, i);
                 if (!used.Contains((long)p.x * 100000 + p.y)) return p;
             }
             return Position(w.castles.Count);
@@ -566,7 +579,8 @@ namespace CastleWars.Simulation
             var defenders = new List<ArmyStack>();
             foreach (var d in target.defense) if (d.count > 0) defenders.Add(new ArmyStack { UnitId = d.unitId, Tier = d.tier, Count = d.count });
             int seed = unchecked((int)Rng.HashString(raid.id + ":" + raid.targetId));
-            var report = BattleResolver.Resolve(attackers, defenders, Terrain.Plains, actor.Commander, seed, actor.Mods, null);
+            // t75u: the fight is on the target's continent (snow = mountains, desert = hills, marsh = swamp, jungle = forest)
+            var report = BattleResolver.Resolve(attackers, defenders, Continents.Battlefield(Continents.At(target.x, target.y)), actor.Commander, seed, actor.Mods, null);
             foreach (var line in report.Attacker) if (line.Remaining > 0) fx.TroopsBack.Add(new UnitCount { unitId = line.UnitId, tier = line.Tier, count = line.Remaining });
             var lost = new List<UnitCount>();
             int killed = 0;
@@ -657,6 +671,14 @@ namespace CastleWars.Simulation
             if (me == null) return v;
             var al = w.AllianceById(me.allianceId);
             v.you = Castle(me, me, al, w, false, now);
+            v.mapSize = MapSize;
+            foreach (var id in Continents.All)
+            {
+                int keeps = 0, lords = 0;
+                foreach (var c in w.castles) if (Continents.At(c.x, c.y) == id) { keeps++; if (!c.bot) lords++; }
+                var centre = Continents.Centre(Continents.Index(id));
+                v.continents.Add(new ContinentView { id = id, name = Continents.Name(id), blurb = Continents.Blurb(id), keeps = keeps, players = lords, x = centre.x, y = centre.y, yours = Continents.At(me.x, me.y) == id });
+            }
             var near = new List<WorldCastle>(w.castles);
             near.Sort((a, b) => Dist(a, me).CompareTo(Dist(b, me)));
             for (int i = 0; i < near.Count && i < 72; i++) v.nearby.Add(Castle(near[i], me, al, w, false, now));
@@ -725,7 +747,8 @@ namespace CastleWars.Simulation
             {
                 id = c.id, lord = c.lord, name = c.name, x = c.x, y = c.y, keepLevel = c.keepLevel, power = c.power, allianceId = c.allianceId ?? "",
                 allianceTag = al?.tag ?? "", bot = c.bot, you = c.id == me.id, ally = mine != null && c.allianceId == mine.id && c.id != me.id, enemy = enemy,
-                shielded = c.shieldUntil > now.ToUnixTimeSeconds(), distance = enemy ? 0 : (int)Math.Round(Math.Sqrt(Dist(c, me))), defenders = defenders
+                shielded = c.shieldUntil > now.ToUnixTimeSeconds(), distance = enemy ? 0 : (int)Math.Round(Math.Sqrt(Dist(c, me))), defenders = defenders,
+                continent = Continents.At(c.x, c.y)
             };
         }
 
