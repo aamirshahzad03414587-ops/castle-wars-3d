@@ -67,6 +67,7 @@ namespace CastleWars.Client
             canvas.planeDistance = 1f;
             GraphicsPresetApplier.Apply(GraphicsPreset.High);
 
+            KingGuide.SuppressChapterCards = true;
             Exception failure = null;
             IEnumerator body = Session(game);
             while (true)
@@ -121,6 +122,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "estate") { yield return EstateShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
             Note("new player: castle " + fresh.castleLevel + ", " + fresh.buildings.Length + " building(s), purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
@@ -401,7 +403,8 @@ namespace CastleWars.Client
         {
             before?.Invoke();
             yield return null;
-            // WaitForEndOfFrame never resumes in a batchmode editor, so render explicitly.
+            // WaitForEndOfFrame never resumes in a batchmode editor, so render explicitly (off-screen cameras such as the portrait stage first).
+            foreach (var c in Camera.allCameras) if (c != _cam && c.enabled && c.targetTexture != null) c.Render();
             _cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = _rt;
@@ -736,6 +739,28 @@ namespace CastleWars.Client
             yield return Capture("82_feel_collect_icons");
             yield return Real(0.35f);
             yield return Capture("82b_feel_collect_icons");
+        }
+
+        /// <summary>t87u tutorial: the chapter card, the lord's line, Maerith's instruction under the golden gauntlet.</summary>
+        private IEnumerator GuideShots(GameBootstrap game, OfflineRealm realm)
+        {
+            PlayerPrefs.DeleteKey(KingGuide.HiddenKey);
+            PlayerPrefs.DeleteKey(KingGuide.ChapterSeenKey);
+            KingGuide.SuppressChapterCards = false;
+            game.Guide.Replay();
+            var keep0 = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3);
+            View(game, keep0 + new Vector3(1f, 0f, 3f), ZoomBands.CityDefault - 6f, 35f, 46f);
+            game.Tracker.Refresh(true);
+            yield return Wait(() => ChapterCard.Showing, 10f);
+            yield return Real(1.2f);
+            yield return Capture("95_chapter_card_1");
+            yield return Wait(() => !ChapterCard.Showing, 8f);
+            yield return Real(0.5f);
+            Note("guide speaker: " + (game.Guide != null ? game.Guide.Speaker : "none"));
+            yield return Capture("96_guide_lord_line");
+            yield return Real(4.5f);
+            yield return Capture("97_guide_gauntlet_keep");
+            KingGuide.SuppressChapterCards = true;
         }
 
         /// <summary>t87u living city: a lord some days in, the city left to run for a few seconds, then framed close.</summary>

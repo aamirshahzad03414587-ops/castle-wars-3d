@@ -313,8 +313,28 @@ def sheep():
             cyl(0.055, 0.42, x, y, 0.0, face, 8, 'leg')
     ico(0.09, 0, 0.62, 0.66, wool, 1, 1, 1, 1, 'tail')
 
+def gauntlet():
+    """t87u: the tutorial's golden gauntlet, index finger pointing straight down at the origin (about 1.6 m tall)."""
+    g = flat_mat('MI_GuideGold', (0.98, 0.70, 0.20), 0.35)
+    g.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = 0.35
+    trim = flat_mat('MI_GuideTrim', (0.62, 0.34, 0.08), 0.5)
+    # the pointing finger: three segments down to a rounded tip at z=0
+    cyl(0.085, 0.30, 0, 0, 0.05, g, 12, 'tip', r2=0.095); ico(0.085, 0, 0, 0.07, g, 1, 1, 1, 1, 'tip round')
+    cyl(0.1, 0.28, 0, 0, 0.36, g, 12, 'mid'); ico(0.1, 0, 0, 0.36, trim, 1, 1, 0.6, 1, 'knuckle')
+    cyl(0.11, 0.26, 0, 0, 0.64, g, 12, 'base'); ico(0.11, 0, 0, 0.64, trim, 1, 1, 0.6, 1, 'knuckle')
+    # the back of the hand and the curled fingers
+    ico(0.32, 0.18, 0.02, 1.02, g, 1.0, 0.62, 0.85, 2, 'hand')
+    for i in range(3):
+        x = 0.22 + i * 0.13
+        ico(0.1, x, -0.05, 0.78, g, 1, 1.15, 1, 1, 'curl'); ico(0.08, x, -0.12, 0.88, trim, 1, 1, 1, 1, 'curl nail')
+    beam((0.0, -0.05, 1.0), (-0.12, -0.22, 0.86), 0.12, g, 'thumb'); ico(0.08, -0.12, -0.22, 0.86, g, 1, 1, 1, 1, 'thumb tip')
+    # a flared cuff with a rolled rim
+    cyl(0.27, 0.42, 0.2, 0.03, 1.22, g, 16, 'cuff', r2=0.36)
+    cyl(0.38, 0.08, 0.2, 0.03, 1.62, trim, 16, 'cuff rim')
+    cyl(0.29, 0.06, 0.2, 0.03, 1.2, trim, 16, 'wrist band')
+
 BUILDS = {
-    'Estate_Sheep': sheep, 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
+    'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
 }
 

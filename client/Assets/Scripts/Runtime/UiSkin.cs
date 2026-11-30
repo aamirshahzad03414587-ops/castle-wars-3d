@@ -238,8 +238,15 @@ namespace CastleWars.Client
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
         public static Sprite Model(string path, string material = "KayKitAtlas", float yaw = 215f, float pitch = 24f, int size = 192)
+            => Model(path, material, yaw, pitch, size, 1f);
+
+        /// <summary>
+        /// Renders a model to a sprite. <paramref name="top"/> below 1 frames only that top fraction of the model's height
+        /// (0.55 = a head-and-shoulders bust for dialogue portraits).
+        /// </summary>
+        public static Sprite Model(string path, string material, float yaw, float pitch, int size, float top)
         {
-            var key = path + "|" + yaw + "|" + size;
+            var key = path + "|" + yaw + "|" + size + "|" + top;
             if (Cache.TryGetValue(key, out var s) && s != null) return s;
             var stage = new GameObject("Icon stage");
             stage.transform.position = new Vector3(0f, -500f, 0f);
@@ -254,9 +261,10 @@ namespace CastleWars.Client
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             cam.orthographic = true;
             float extent = Mathf.Max(b.size.x, b.size.y, b.size.z);
-            cam.orthographicSize = extent * 0.62f;
+            cam.orthographicSize = top < 1f ? b.size.y * top * 0.5f : extent * 0.62f;
             var dir = Quaternion.Euler(pitch, 0f, 0f) * Vector3.forward;
-            cam.transform.position = b.center - dir * extent * 4f;
+            var aim = top < 1f ? new Vector3(b.center.x, b.max.y - b.size.y * top * 0.5f, b.center.z) : b.center;
+            cam.transform.position = aim - dir * extent * 4f;
             cam.transform.rotation = Quaternion.LookRotation(dir);
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = extent * 10f;

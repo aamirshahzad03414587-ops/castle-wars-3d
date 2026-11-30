@@ -34,39 +34,55 @@ namespace CastleWars.Client
             return g;
         }
 
+        private RectTransform _portraitRt;
+        private Image _portrait;
+        private Sprite _maerith, _lord;
+        private CanvasGroup _group;
+        private Transform _ground;
+        private string _lastStep, _lastSay;
+        private float _slide = 1f, _lordUntil;
+        private string _lordLine;
+        public string Speaker { get; private set; } = "";
+        /// <summary>Shots turn the chapter cards off except where they are the subject.</summary>
+        public static bool SuppressChapterCards;
+        public const string ChapterSeenKey = "cw.chapter.seen";
+
         private void Build()
         {
             var root = _game.Hud.CityRoot.transform;
-            _card = UiSkin.Rect(root, "Advisor", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 10f), new Vector2(680f, 190f));
-            UiSkin.Image(_card, UiSkin.Panel);
-            var face = UiSkin.Rect(_card, "Portrait", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(150f, 150f));
-            UiSkin.Image(face, UiSkin.CircleGold);
-            var faceIcon = UiSkin.Rect(face, "Face", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-22f, -22f));
-            var img = UiSkin.Image(faceIcon, null); img.preserveAspect = true; img.raycastTarget = false;
-            StartCoroutine(Later(() => img.sprite = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Commander), null, 200f, 8f, 192)));
-            var t = UiSkin.Rect(_card, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(180f, -14f), new Vector2(-250f, 34f));
-            _title = UiSkin.Text(t, "MAERITH, THE KING'S ADVISOR", 22f, UiSkin.Gold, TextAlignmentOptions.TopLeft, true);
-            var b = UiSkin.Rect(_card, "Say", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
-            b.offsetMin = new Vector2(180f, 14f); b.offsetMax = new Vector2(-24f, -50f);
-            _text = UiSkin.Text(b, "", 27f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
-            _text.textWrappingMode = TextWrappingModes.Normal; _text.richText = true;
-            _text.enableAutoSizing = true; _text.fontSizeMin = 18f; _text.fontSizeMax = 27f;
-            UiSkin.Button(_card, "HIDE", new Vector2(1f, 1f), new Vector2(-62f, -30f), new Vector2(104f, 46f), () => { PlayerPrefs.SetInt(HiddenKey, 1); Clear(); _card.gameObject.SetActive(false); }, false, 20f);
-
-            // the world arrow: a gold shaft and head built from solids, bobbing over the target
-            _arrow = new GameObject("Guide arrow").transform;
-            var gold = ArtLibrary.Material("PlotGold");
-            var shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(shaft.GetComponent<Collider>());
-            shaft.transform.SetParent(_arrow, false); shaft.transform.localPosition = new Vector3(0f, 2.2f, 0f); shaft.transform.localScale = new Vector3(0.45f, 1.2f, 0.45f);
-            shaft.GetComponent<Renderer>().sharedMaterial = gold;
-            for (int i = 0; i < 2; i++)
+            // t87u: a visual-novel strip along the bottom; the speaker's full figure stands up out of it on the left
+            _card = UiSkin.Rect(root, "Advisor", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(430f, 18f), new Vector2(1010f, 200f));
+            _group = _card.gameObject.AddComponent<CanvasGroup>();
+            var shade = UiSkin.Image(_card, UiSkin.Panel); shade.color = new Color(1f, 1f, 1f, 0.97f);
+            _portraitRt = UiSkin.Rect(_card, "Portrait", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(-10f, 4f), new Vector2(300f, 300f));
+            // a head-and-shoulders bust of the real character model, standing up out of the strip
+            _portrait = UiSkin.Image(_portraitRt, null); _portrait.preserveAspect = true; _portrait.raycastTarget = false; _portrait.enabled = false;
+            StartCoroutine(Later(() =>
             {
-                var head = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(head.GetComponent<Collider>());
-                head.transform.SetParent(_arrow, false); head.transform.localPosition = new Vector3(0f, 0.75f, 0f);
-                head.transform.localRotation = Quaternion.Euler(45f, i * 90f, 0f) * Quaternion.identity;
-                head.transform.localScale = new Vector3(0.18f, 1.25f, 1.25f);
-                head.GetComponent<Renderer>().sharedMaterial = gold;
-            }
+                _maerith = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Commander), null, 20f, 6f, 320, 0.62f);
+                _lord = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Swordsman), null, 340f, 6f, 320, 0.62f);
+            }));
+            var plate = UiSkin.Rect(_card, "Name plate", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(270f, 0f), new Vector2(460f, 52f));
+            UiSkin.Image(plate, UiSkin.Panel);
+            _title = UiSkin.Text(plate, "MAERITH SENN, QUARTERMASTER", 24f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            _title.enableAutoSizing = true; _title.fontSizeMin = 16f; _title.fontSizeMax = 24f;
+            var b = UiSkin.Rect(_card, "Say", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
+            b.offsetMin = new Vector2(290f, 18f); b.offsetMax = new Vector2(-130f, -36f);
+            _text = UiSkin.Text(b, "", 30f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
+            _text.textWrappingMode = TextWrappingModes.Normal; _text.richText = true;
+            _text.enableAutoSizing = true; _text.fontSizeMin = 20f; _text.fontSizeMax = 30f;
+            UiSkin.Button(_card, "HIDE", new Vector2(1f, 1f), new Vector2(-66f, -40f), new Vector2(110f, 50f), () => { PlayerPrefs.SetInt(HiddenKey, 1); Clear(); _card.gameObject.SetActive(false); }, false, 20f);
+            UiSkin.Button(_card, "NEXT", new Vector2(1f, 0f), new Vector2(-66f, 44f), new Vector2(110f, 56f), () => { _lordUntil = 0f; }, false, 22f);
+
+            // the world pointer: a big golden gauntlet (tools/build_estate.py) tapping the target, over a pulsing gold ring
+            _arrow = new GameObject("Guide gauntlet").transform;
+            var hand = ArtLibrary.Spawn("Estate/Estate_Gauntlet", _arrow, Vector3.zero, 2.4f, 0f, null);
+            foreach (var r in hand.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _ground = GameObject.CreatePrimitive(PrimitiveType.Cylinder).transform; Destroy(_ground.GetComponent<Collider>());
+            _ground.name = "Guide ring"; _ground.SetParent(_arrow, false);
+            var rm = new Material(ArtLibrary.Material("PlotGold")); rm.SetColor("_BaseColor", new Color(1f, 0.82f, 0.35f, 0.45f));
+            _ground.GetComponent<Renderer>().sharedMaterial = rm;
+            _ground.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _arrow.gameObject.SetActive(false);
 
             _ring = UiSkin.Rect(_game.Hud.SafeRoot, "Guide ring", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100f, 100f));
@@ -80,18 +96,74 @@ namespace CastleWars.Client
 
         private System.Collections.IEnumerator Later(System.Action a) { yield return null; a(); }
 
+
+        /// <summary>Start the current step's lines over (the lord first), e.g. after the guide is un-hidden.</summary>
+        public void Replay() { _lastStep = null; }
+
         private void Clear() { _arrowOn = false; _ringTarget = null; _arrow.gameObject.SetActive(false); _ring.gameObject.SetActive(false); }
+
+        /// <summary>The lord's own words when a step opens; Maerith's instructions follow.</summary>
+        private static string LordLine(string step)
+        {
+            switch (step)
+            {
+                case "c1_oath": return "So this is all that is left of the keep. Then this is where we begin.";
+                case "s_farm": return "Our people are hungry. Show me where the old fields lie, Maerith.";
+                case "s_mill": return "We will need timber for every roof in this valley.";
+                case "s_barracks": return "Bandits watch the road. We need soldiers of our own.";
+                case "s_keep2": return "Raise the hall higher. Let the March see that we mean to stay.";
+                case "s_battle": return "The toll road is ours by right. Time to take it back.";
+                default: return null;
+            }
+        }
 
         private void Update()
         {
             var q = _game.Tracker != null ? _game.Tracker.Current : null;
-            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && _game.Hud.CityRoot.activeInHierarchy && _game.City != null;
+            bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
+            if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
+            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp;
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
-            if (!_card.gameObject.activeSelf) _card.gameObject.SetActive(true);
+            if (!_card.gameObject.activeSelf) { _card.gameObject.SetActive(true); _slide = 0f; }
+            if (q.stepId != _lastStep)
+            {
+                _lastStep = q.stepId;
+                _lordLine = LordLine(q.stepId);
+                _lordUntil = _lordLine != null && !q.done ? Time.unscaledTime + 4.5f : 0f;
+            }
+            if (ChapterCard.Showing && _lordUntil > 0f) _lordUntil += Time.unscaledDeltaTime; // the lord speaks after the card, not under it
             Decide(q);
-            _text.text = Hint;
+            bool lord = Time.unscaledTime < _lordUntil;
+            string say = lord ? "\u201C" + _lordLine + "\u201D" : Hint;
+            Speaker = lord ? "THE LORD" : "MAERITH SENN, QUARTERMASTER";
+            if (say != _lastSay) { _lastSay = say; _slide = 0f; }
+            _text.text = say;
+            _title.text = Speaker;
+            var face = lord ? _lord : _maerith;
+            if (face != null && _portrait.sprite != face) { _portrait.sprite = face; _portrait.enabled = true; }
+            // the strip and the figure slide up a little whenever the line changes
+            _slide = Mathf.Min(1f, _slide + Time.unscaledDeltaTime / 0.3f);
+            float e = 1f - (1f - _slide) * (1f - _slide);
+            _card.anchoredPosition = new Vector2(430f, Mathf.Lerp(-40f, 18f, e));
+            _portraitRt.anchoredPosition = new Vector2(-6f, Mathf.Lerp(-60f, 4f, e));
+            _group.alpha = Mathf.Lerp(0.2f, 1f, e);
+            if (lord) { _arrowOn = false; _ringTarget = null; }
             _arrow.gameObject.SetActive(_arrowOn);
-            if (_arrowOn) { _arrow.position = _arrowAt + Vector3.up * (5.5f + Mathf.Sin(Time.unscaledTime * 4f) * 0.6f); _arrow.Rotate(0f, 90f * Time.unscaledDeltaTime, 0f, Space.World); }
+            if (_arrowOn)
+            {
+                var cam = Camera.main;
+                float tap = Mathf.Pow(Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.6f)), 0.6f);
+                _arrow.position = _arrowAt + Vector3.up * (1.6f + tap * 2.0f);
+                if (cam != null)
+                {
+                    var f = cam.transform.forward; f.y = 0f;
+                    if (f.sqrMagnitude > 0.001f) _arrow.rotation = Quaternion.LookRotation(f.normalized) * Quaternion.Euler(40f, 0f, 0f); // lean toward the camera so the hand is seen side-on
+                }
+                _ground.position = _arrowAt + Vector3.up * 0.15f;
+                _ground.rotation = Quaternion.identity;
+                float g = 3.4f + (1f - tap) * 1.2f;
+                _ground.localScale = new Vector3(g / 2.4f, 0.02f, g / 2.4f);
+            }
             bool ring = _ringTarget != null && _ringTarget.gameObject.activeInHierarchy;
             _ring.gameObject.SetActive(ring);
             if (ring)
@@ -124,7 +196,7 @@ namespace CastleWars.Client
                 case "c1_oath":
                 case "s_keep2":
                     if (_game.SelectedKind == "RoyalCastle") { Hint = "Press <color=#EEC261>UPGRADE</color>. The masons start at once."; _ringTarget = (RectTransform)hud.UpgradeButton.transform; }
-                    else { Hint = q.stepId == "c1_oath" ? "Our keep is a ruin. <color=#EEC261>Tap the keep</color> under the arrow to repair it." : "Raise the keep: <color=#EEC261>tap the keep</color>, then UPGRADE."; Point(Keep()); }
+                    else { Hint = q.stepId == "c1_oath" ? "Our keep is a ruin. <color=#EEC261>Tap the keep</color> under the golden hand to repair it." : "Raise the keep: <color=#EEC261>tap the keep</color>, then UPGRADE."; Point(Keep()); }
                     return;
                 case "s_speed":
                     Hint = "A timer is running. Open the <color=#EEC261>SHOP</color>, then ITEMS, and spend a speed-up.";
@@ -149,7 +221,7 @@ namespace CastleWars.Client
                 }
                 else
                 {
-                    Hint = q.goal + ": <color=#EEC261>tap the empty ground</color> under the arrow to open the build list.";
+                    Hint = q.goal + ": <color=#EEC261>tap the empty ground</color> under the golden hand to open the build list.";
                     var plot = FreePlot(kind);
                     if (plot.HasValue) Point(plot.Value);
                 }
@@ -208,3 +280,87 @@ namespace CastleWars.Client
         }
     }
 }
+
+namespace CastleWars.Client
+{
+    /// <summary>t87u: the campaign's quest bands presented as the chapters of the Last Banner addendum (spec/ADDENDUM_LAST_BANNER.md §5).</summary>
+    public static class Chapters
+    {
+        private static readonly string[] Titles =
+        {
+            "A Roof Before a Crown", "The Broken Road", "Those Who Remain", "The Missing Seal", "A Debt of Steel",
+            "The Neighbor's Banner", "Winter Stores", "The False Regent", "Beyond the Frontier", "A Crown of Our Own"
+        };
+        private static readonly string[] Roman = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" };
+
+        /// <summary>Bands 0 and 1 (the oath, the first halls, keep 2) are chapter 1; each later band is the next chapter.</summary>
+        public static int Number(int band) => Mathf.Clamp(band <= 1 ? 1 : band, 1, Titles.Length);
+        public static string Title(int n) => Titles[Mathf.Clamp(n, 1, Titles.Length) - 1];
+        public static string Numeral(int n) => Roman[Mathf.Clamp(n, 1, Roman.Length) - 1];
+
+        /// <summary>The steps of the starter chain that belong to a chapter.</summary>
+        public static List<CampaignStep> Steps(int n)
+        {
+            var list = new List<CampaignStep>();
+            foreach (var s in Campaign.Steps) if (Number(s.Band) == n) list.Add(s);
+            return list;
+        }
+    }
+
+    /// <summary>A full-screen chapter title card: letterbox, "CHAPTER II", the title in gold, a rule, then it fades.</summary>
+    public sealed class ChapterCard : MonoBehaviour
+    {
+        private CanvasGroup _g;
+        private float _t;
+        private const float Hold = 3.4f;
+        public static bool Showing { get; private set; }
+
+        public static void MaybeShow(GameBootstrap game, int chapter)
+        {
+            if (Showing || PlayerPrefs.GetInt(KingGuide.ChapterSeenKey, 0) >= chapter) return;
+            PlayerPrefs.SetInt(KingGuide.ChapterSeenKey, chapter);
+            PlayerPrefs.Save();
+            Show(game.Hud.SafeRoot.parent, chapter);
+        }
+
+        public static GameObject Show(Transform parent, int chapter)
+        {
+            var root = UiSkin.Rect(parent, "Chapter card", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            UiSkin.Image(root, null, new Color(0.02f, 0.015f, 0.01f, 0.86f));
+            var top = UiSkin.Rect(root, "Bar top", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 130f));
+            UiSkin.Image(top, null, Color.black).raycastTarget = false;
+            var bottom = UiSkin.Rect(root, "Bar bottom", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 130f));
+            UiSkin.Image(bottom, null, Color.black).raycastTarget = false;
+            var rays = UiSkin.Rect(root, "Glow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(1500f, 1500f));
+            var ri = UiSkin.Image(rays, CityFx.Rays()); ri.raycastTarget = false; ri.color = new Color(1f, 1f, 1f, 0.35f);
+            rays.gameObject.AddComponent<FxTurn>();
+            var k = UiSkin.Rect(root, "Kicker", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 110f), new Vector2(1200f, 60f));
+            UiSkin.Text(k, "CHAPTER " + Chapters.Numeral(chapter), 40f, UiSkin.Parchment, TextAlignmentOptions.Center, true).characterSpacing = 18f;
+            var t = UiSkin.Rect(root, "Title", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(1600f, 130f));
+            var tt = UiSkin.Text(t, Chapters.Title(chapter), 96f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            tt.enableAutoSizing = true; tt.fontSizeMin = 50f; tt.fontSizeMax = 96f;
+            var rule = UiSkin.Rect(root, "Rule", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(720f, 4f));
+            UiSkin.Image(rule, null, UiSkin.Gold).raycastTarget = false;
+            var l = UiSkin.Rect(root, "Line", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -120f), new Vector2(1400f, 50f));
+            UiSkin.Text(l, "THE LAST BANNER", 28f, UiSkin.Muted, TextAlignmentOptions.Center, true).characterSpacing = 10f;
+            var card = root.gameObject.AddComponent<ChapterCard>();
+            card._g = root.gameObject.AddComponent<CanvasGroup>();
+            card._g.alpha = 0f;
+            var btn = root.gameObject.AddComponent<Button>();
+            btn.onClick.AddListener(() => card._t = Mathf.Max(card._t, Hold));
+            root.SetAsLastSibling();
+            Showing = true;
+            return root.gameObject;
+        }
+
+        private void Update()
+        {
+            _t += Time.unscaledDeltaTime;
+            _g.alpha = _t < 0.6f ? _t / 0.6f : _t < Hold ? 1f : 1f - (_t - Hold) / 0.8f;
+            if (_t > Hold + 0.8f) Destroy(gameObject);
+        }
+
+        private void OnDestroy() { Showing = false; }
+    }
+}
+

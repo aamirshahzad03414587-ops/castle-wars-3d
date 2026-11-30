@@ -27,6 +27,32 @@
    "roughness": 0.8
   },
   {
+   "name": "MI_GuideGold",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.98,
+    0.7,
+    0.2,
+    1.0
+   ],
+   "metallic": 0.35,
+   "roughness": 0.35
+  },
+  {
+   "name": "MI_GuideTrim",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.62,
+    0.34,
+    0.08,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
    "name": "MI_CastleBlocks",
    "base": "T_CastleBlocks_BaseColor",
    "normal": "T_CastleBlocks_Normal",
