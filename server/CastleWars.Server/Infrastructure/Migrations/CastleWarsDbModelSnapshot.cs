@@ -113,6 +113,10 @@ namespace CastleWars.Server.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_resource_at");
 
+                    b.Property<DateTimeOffset?>("StarvedSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starved_since");
+
                     b.HasKey("Id")
                         .HasName("pk_cities");
 
@@ -159,7 +163,6 @@ namespace CastleWars.Server.Infrastructure.Migrations
                         .HasName("pk_city_buildings");
 
                     b.HasIndex("CityId", "Kind")
-                        .IsUnique()
                         .HasDatabaseName("ix_city_buildings_city_id_kind");
 
                     b.ToTable("city_buildings", (string)null);

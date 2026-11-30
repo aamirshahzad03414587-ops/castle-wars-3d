@@ -45,6 +45,8 @@ public sealed class City
     public Guid AccountId { get; set; }
     public DateTimeOffset LastResourceAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>M10b: when food and water both ran dry (null otherwise); troops desert past the grace period.</summary>
+    public DateTimeOffset? StarvedSince { get; set; }
     public Account? Account { get; set; }
     public List<CityBuilding> Buildings { get; set; } = new();
     public List<CityResource> Resources { get; set; } = new();
@@ -256,7 +258,8 @@ public sealed class CastleWarsDb : DbContext
             entity.HasKey(b => b.Id);
             entity.Property(b => b.Id).ValueGeneratedNever();
             entity.Property(b => b.Kind).HasMaxLength(40);
-            entity.HasIndex(b => new { b.CityId, b.Kind }).IsUnique();
+            // M10b: houses and wells may repeat, so (city, kind) is no longer unique; CityEngine enforces MaxCount
+            entity.HasIndex(b => new { b.CityId, b.Kind });
             entity.HasOne(b => b.City).WithMany(c => c.Buildings).HasForeignKey(b => b.CityId);
         });
 

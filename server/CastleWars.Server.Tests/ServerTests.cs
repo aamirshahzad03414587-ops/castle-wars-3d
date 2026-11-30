@@ -44,7 +44,7 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("planned", names["Admin"]);
 
         var catalog = await Json(await client.GetAsync("/api/catalog"));
-        Assert.Equal(25, catalog.RootElement.GetProperty("buildings").GetArrayLength());
+        Assert.Equal(28, catalog.RootElement.GetProperty("buildings").GetArrayLength()); // + house, well, water tower (M10b)
         Assert.Equal("temporary", catalog.RootElement.GetProperty("balance").GetString());
     }
 

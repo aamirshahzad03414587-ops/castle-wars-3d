@@ -35,13 +35,15 @@ public static class CityMapper
             Buildings = buildings,
             Resources = resources,
             LastResourceAt = city.LastResourceAt,
-            Troops = new List<TroopStack>()
+            Troops = new List<TroopStack>(),
+            StarvedSince = city.StarvedSince
         };
     }
 
     public static void Apply(City city, CityState state)
     {
         city.LastResourceAt = state.LastResourceAt;
+        city.StarvedSince = state.StarvedSince;
         foreach (var entry in state.Resources.Entries())
         {
             var key = ResourceIds.Key(entry.Id);
@@ -85,7 +87,8 @@ public static class CityMapper
         int warehouse = CityEngine.WarehouseLevel(state);
         int heroHall = CityEngine.HeroHallLevel(state);
         var rates = CityEngine.ProductionPerHour(state);
-        decimal upkeep = CityEngine.FoodUpkeepPerHour(state.Troops);
+        decimal upkeep = Population.FoodPerHour(state);
+        decimal drink = Population.WaterPerHour(state);
         int queueSlots = BuildingCatalog.QueueSlotsForCastleLevel(castleLevel);
         int queueUsed = CityEngine.QueueUsed(state, now);
         bool queueFull = queueUsed >= queueSlots;
@@ -97,6 +100,7 @@ public static class CityMapper
             resources.Add(new ResourceRow { Id = ResourceIds.Key(id), Amount = Float(state.Resources[id]) });
             decimal perHour = rates[id];
             if (id == ResourceId.Food) perHour -= upkeep;
+            if (id == ResourceId.Water) perHour -= drink;
             storage.Add(new StorageRow
             {
                 Id = ResourceIds.Key(id),
@@ -210,7 +214,10 @@ public static class CityMapper
             Resources = resources.ToArray(),
             Storage = storage.ToArray(),
             Buildings = buildings.ToArray(),
-            BuildOptions = options.ToArray()
+            BuildOptions = options.ToArray(),
+            Citizens = Population.Citizens(state),
+            Happiness = Population.Happiness(state),
+            Mood = Population.Mood(state)
         };
     }
 

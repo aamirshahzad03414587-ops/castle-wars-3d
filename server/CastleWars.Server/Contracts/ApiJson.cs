@@ -87,4 +87,8 @@ public sealed class CityPayload
     public StorageRow[] Storage { get; set; } = Array.Empty<StorageRow>();
     public BuildingRow[] Buildings { get; set; } = Array.Empty<BuildingRow>();
     public BuildOptionRow[] BuildOptions { get; set; } = Array.Empty<BuildOptionRow>();
+    /// <summary>M10b: citizens housed, happiness 0-100 and a plain mood line for the HUD and keep card.</summary>
+    public int Citizens { get; set; }
+    public int Happiness { get; set; }
+    public string Mood { get; set; } = "";
 }

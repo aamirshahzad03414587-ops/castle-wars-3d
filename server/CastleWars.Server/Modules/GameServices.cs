@@ -362,7 +362,15 @@ public sealed class GameServices
         var now = _clock.UtcNow;
         await MilitaryService.ResolveDueAsync(_db, city, now, cancellationToken);
         var before = CityMapper.ToState(city);
+        // M10b: the garrison eats and drinks, and deserts when both stores are empty past the grace period
+        var troopRows = await _db.Troops.Where(row => row.CityId == city.Id && row.Count > 0).ToListAsync(cancellationToken);
+        foreach (var row in troopRows) before.Troops.Add(new TroopStack { UnitId = row.UnitId, Tier = row.Tier, Count = row.Count });
         var outcome = work(before, now);
+        foreach (var row in troopRows)
+        {
+            var left = outcome.State.Troops.FirstOrDefault(t => t.UnitId == row.UnitId && t.Tier == row.Tier);
+            if (left != null && left.Count < row.Count) row.Count = left.Count;
+        }
         var (progressRow, progress) = await ProgressService.LoadAsync(_db, accountId, now, cancellationToken);
         var researchBonus = Research.ProductionBonus(progress, outcome.Accrued, outcome.State);
         if (researchBonus.AnyNonZero()) outcome.State.Resources = outcome.State.Resources.Add(researchBonus);
