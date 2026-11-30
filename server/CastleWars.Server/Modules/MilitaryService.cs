@@ -38,14 +38,19 @@ public static class MilitaryService
             db.TrainingOrders.Remove(order);
         }
 
+        var (progressRow, progress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
+        foreach (var healed in ProgressionDesk.Tick(progress, now).TroopsHome)
+        {
+            await AddTroopsAsync(db, city.Id, healed.unitId, healed.tier, healed.count, cancellationToken);
+        }
         var marches = await db.Marches.Where(march => march.CityId == city.Id && march.Status == "marching" && march.ArrivesAt <= now)
             .ToListAsync(cancellationToken);
         foreach (var march in marches)
         {
             var npc = await db.NpcTargets.SingleAsync(target => target.Id == march.NpcId, cancellationToken);
             if (!Enum.TryParse<Terrain>(npc.Terrain, out var terrain)) terrain = Terrain.Plains;
-            CommanderEffect? effect = null;
-            if (march.CommanderId != null)
+            CommanderEffect? effect = ProgressionDesk.Commander(progress);
+            if (effect == null && march.CommanderId != null)
             {
                 var commander = await db.Commanders.SingleOrDefaultAsync(row => row.Id == march.CommanderId, cancellationToken);
                 if (commander != null)
@@ -64,7 +69,7 @@ public static class MilitaryService
             var attackers = ReadStacks(march.TroopsJson);
             var defenders = ReadStacks(npc.TroopsJson);
             int seed = Math.Abs(march.Id.GetHashCode());
-            var report = BattleResolver.Resolve(attackers, defenders, terrain, effect, seed);
+            var report = BattleResolver.Resolve(attackers, defenders, terrain, effect, seed, Research.Modifiers(progress, false), null);
             foreach (var line in report.Attacker)
             {
                 if (line.Remaining > 0)
@@ -98,6 +103,7 @@ public static class MilitaryService
                 },
                 rewards = CityMapper.Costs(reward)
             }, ApiJson.Options);
+            ProgressionDesk.AfterBattle(progress, report, (report.Winner == "attacker" ? "Victory at " : "Defeat at ") + npc.Name, Level(city, BuildingId.Hospital), payload, now);
             db.BattleReports.Add(new BattleReportRow
             {
                 Id = Guid.NewGuid(),
@@ -121,6 +127,7 @@ public static class MilitaryService
                 });
             }
         }
+        ProgressService.Store(progressRow, progress, now);
     }
 
     public static async Task<IResult> FieldAsync(CastleWarsDb db, IClock clock, Guid accountId, CancellationToken cancellationToken)
@@ -187,6 +194,7 @@ public static class MilitaryService
                 Hall = order.Hall,
                 FinishesAt = order.FinishesAt.ToUniversalTime().ToString("o")
             }).ToArray();
+            await ProgressService.RecordAsync(db, city.AccountId, QuestEvent.Train, count, now, cancellationToken);
             Remember(db, city, key, "train", Negate(cost), snapshot);
             return (StatusCodes.Status200OK, snapshot);
         }, cancellationToken));
@@ -266,7 +274,7 @@ public static class MilitaryService
             if (wanted.Count == 0) return Fail("bad_request", "Send at least one soldier.");
             foreach (var stack in wanted)
             {
-                var row = await db.Troops.SingleOrDefaultAsync(troop => troop.CityId == city.Id && troop.UnitId == stack.UnitId && troop.Tier == stack.Tier, cancellationToken);
+                var row = await FindTroopAsync(db, city.Id, stack.UnitId, stack.Tier, cancellationToken);
                 if (row == null || row.Count < stack.Count)
                 {
                     return Fail("insufficient_troops", "You don't have those soldiers at home.");
@@ -411,9 +419,17 @@ public static class MilitaryService
         };
     }
 
-    private static async Task AddTroopsAsync(CastleWarsDb db, Guid cityId, string unitId, int tier, int count, CancellationToken cancellationToken)
+    /// <summary>A troop row, including one added earlier in this unit of work and not saved yet.</summary>
+    private static async Task<TroopRow?> FindTroopAsync(CastleWarsDb db, Guid cityId, string unitId, int tier, CancellationToken cancellationToken)
     {
-        var row = await db.Troops.SingleOrDefaultAsync(troop => troop.CityId == cityId && troop.UnitId == unitId && troop.Tier == tier, cancellationToken);
+        var local = db.Troops.Local.FirstOrDefault(troop => troop.CityId == cityId && troop.UnitId == unitId && troop.Tier == tier);
+        if (local != null) return local;
+        return await db.Troops.SingleOrDefaultAsync(troop => troop.CityId == cityId && troop.UnitId == unitId && troop.Tier == tier, cancellationToken);
+    }
+
+    internal static async Task AddTroopsAsync(CastleWarsDb db, Guid cityId, string unitId, int tier, int count, CancellationToken cancellationToken)
+    {
+        var row = await FindTroopAsync(db, cityId, unitId, tier, cancellationToken);
         if (row == null)
         {
             db.Troops.Add(new TroopRow { CityId = cityId, UnitId = unitId, Tier = tier, Count = count });
@@ -421,13 +437,13 @@ public static class MilitaryService
         else row.Count += count;
     }
 
-    private static int Level(City city, BuildingId kind)
+    internal static int Level(City city, BuildingId kind)
     {
         var row = city.Buildings.FirstOrDefault(building => building.Kind == kind.ToString());
         return row?.Level ?? 0;
     }
 
-    private static ResourceBag Bag(City city)
+    internal static ResourceBag Bag(City city)
     {
         var bag = new ResourceBag();
         foreach (var row in city.Resources)
@@ -437,13 +453,13 @@ public static class MilitaryService
         return bag;
     }
 
-    private static void Spend(City city, ResourceBag cost)
+    internal static void Spend(City city, ResourceBag cost)
     {
         var next = Bag(city).Spend(cost);
         Write(city, next);
     }
 
-    private static void AddResources(City city, ResourceBag reward)
+    internal static void AddResources(City city, ResourceBag reward)
     {
         Write(city, Bag(city).Add(reward));
     }
@@ -469,7 +485,7 @@ public static class MilitaryService
         return next;
     }
 
-    private static Dictionary<string, decimal> NonZero(ResourceBag bag)
+    internal static Dictionary<string, decimal> NonZero(ResourceBag bag)
     {
         var dict = new Dictionary<string, decimal>();
         foreach (var entry in bag.Entries())

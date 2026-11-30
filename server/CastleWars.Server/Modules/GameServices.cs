@@ -346,6 +346,13 @@ public sealed class GameServices
         await MilitaryService.ResolveDueAsync(_db, city, now, cancellationToken);
         var before = CityMapper.ToState(city);
         var outcome = work(before, now);
+        var (progressRow, progress) = await ProgressService.LoadAsync(_db, accountId, now, cancellationToken);
+        var researchBonus = Research.ProductionBonus(progress, outcome.Accrued, outcome.State);
+        if (researchBonus.AnyNonZero()) outcome.State.Resources = outcome.State.Resources.Add(researchBonus);
+        Quests.Record(progress, QuestEvent.Login, 1, now);
+        if (outcome.Ok && outcome.Action == "collect") Quests.Record(progress, QuestEvent.Collect, 1, now);
+        if (outcome.Ok && (outcome.Action == "place" || outcome.Action == "upgrade")) Quests.Record(progress, QuestEvent.Upgrade, 1, now);
+        ProgressService.Store(progressRow, progress, now);
         CityMapper.Apply(city, outcome.State);
 
         if (!outcome.AccrualIsTheAction && outcome.Accrued.AnyNonZero())

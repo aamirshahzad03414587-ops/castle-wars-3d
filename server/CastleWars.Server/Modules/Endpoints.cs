@@ -125,6 +125,21 @@ public static class Endpoints
             return await MilitaryService.MarchAsync(db, clock, RequireAccount(http), key, body.NpcId, body.Stacks, cancellationToken);
         });
 
+        api.MapGet("/progress", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
+            await ProgressService.GetAsync(db, clock, RequireAccount(http), cancellationToken));
+        api.MapPost("/progress", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            using var reader = new StreamReader(http.Request.Body);
+            var raw = await reader.ReadToEndAsync(cancellationToken);
+            CastleWars.Simulation.DeskRequest? request;
+            try { request = System.Text.Json.JsonSerializer.Deserialize<CastleWars.Simulation.DeskRequest>(string.IsNullOrWhiteSpace(raw) ? "{}" : raw, ProgressService.Json); }
+            catch (System.Text.Json.JsonException) { request = null; }
+            if (request == null) return Results.Json(new { error = "bad_request", message = "Send a JSON body with an action." }, statusCode: StatusCodes.Status400BadRequest);
+            return await ProgressService.PostAsync(db, clock, RequireAccount(http), key, request, cancellationToken);
+        });
+
         app.Map("/ws/city", HandleSocket);
     }
 

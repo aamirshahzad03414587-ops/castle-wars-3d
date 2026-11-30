@@ -45,6 +45,8 @@ namespace CastleWars.Client
             public SavedCommander commander;
             public string lastReportJson;
             public SavedKey[] keys;
+            public bool hasProgress;
+            public Progress progress;
         }
 
         [Serializable] private class ReportOut { public string marchId; public string npcId; public string npcName; public ReportBodyOut report; public CostDto[] rewards; }
@@ -86,6 +88,8 @@ namespace CastleWars.Client
                 else if (path == "/api/field/train") result = Train(body);
                 else if (path == "/api/field/commander") result = Appoint(body);
                 else if (path == "/api/field/march") result = March(body);
+                else if (method == "GET" && path == "/api/progress") result = ProgressGet();
+                else if (path == "/api/progress") result = ProgressPost(body);
                 else return Error("not_found", "This route is not available offline: " + path);
                 if (!string.IsNullOrEmpty(key) && !IsError(result))
                 {
@@ -154,6 +158,11 @@ namespace CastleWars.Client
             ResolveDue(now);
             var state = ReadState();
             var settled = CityEngine.Settle(state, now);
+            var p = Prog();
+            var bonus = Research.ProductionBonus(p, settled.Accrued, settled.State);
+            if (bonus.AnyNonZero()) settled.State.Resources = settled.State.Resources.Add(bonus);
+            Quests.Record(p, QuestEvent.Login, 1, now);
+            if (action == "collect") Quests.Record(p, QuestEvent.Collect, 1, now);
             WriteState(settled.State);
             var payload = Map(settled.State, now);
             if (action == null) return JsonUtility.ToJson(payload);
@@ -186,6 +195,7 @@ namespace CastleWars.Client
                 return JsonUtility.ToJson(new MutationDto { error = action.Code, message = action.Message, city = Map(action.State, now) });
             }
             WriteState(action.State);
+            Quests.Record(Prog(), QuestEvent.Upgrade, 1, now);
             return JsonUtility.ToJson(new MutationDto { replayed = false, city = Map(action.State, now) });
         }
 
@@ -220,6 +230,7 @@ namespace CastleWars.Client
                 new SavedOrder { id = Guid.NewGuid().ToString(), unitId = unit.Id, tier = req.tier, count = req.count, hall = unit.Hall.ToString(), finishesAt = finish.UtcTicks }
             };
             _save.training = list.ToArray();
+            Quests.Record(Prog(), QuestEvent.Train, req.count, now);
             return JsonUtility.ToJson(Snapshot(now));
         }
 
@@ -290,7 +301,7 @@ namespace CastleWars.Client
                 departsAt = now.UtcTicks,
                 arrivesAt = now.AddSeconds(seconds).UtcTicks,
                 troops = wanted.Select(w => new SavedStack { unitId = w.UnitId, tier = w.Tier, count = w.Count }).ToArray(),
-                hasCommander = _save.hasCommander
+                hasCommander = _save.hasCommander || ProgressionDesk.Commander(Prog()) != null
             };
             return JsonUtility.ToJson(Snapshot(now));
         }
@@ -306,13 +317,15 @@ namespace CastleWars.Client
                 orders.Remove(o);
             }
             _save.training = orders.ToArray();
+            foreach (var healed in ProgressionDesk.Tick(Prog(), now).TroopsHome) AddTroops(healed.unitId, healed.tier, healed.count);
             if (_save.hasMarch && _save.march != null && _save.march.arrivesAt <= now.UtcTicks)
             {
                 var march = _save.march;
                 var npc = _save.npcs.First(n => n.id == march.npcId);
                 if (!Enum.TryParse(npc.terrain, out Terrain terrain)) terrain = Terrain.Plains;
-                CommanderEffect effect = null;
-                if (march.hasCommander && _save.hasCommander)
+                var prog = Prog();
+                CommanderEffect effect = march.hasCommander ? ProgressionDesk.Commander(prog) : null;
+                if (effect == null && march.hasCommander && _save.hasCommander)
                 {
                     var c = _save.commander;
                     effect = new CommanderEffect
@@ -324,7 +337,7 @@ namespace CastleWars.Client
                 var attackers = march.troops.Select(t => new ArmyStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList();
                 var defenders = npc.troops.Where(t => t.count > 0).Select(t => new ArmyStack { UnitId = t.unitId, Tier = t.tier, Count = t.count }).ToList();
                 int seed = Math.Abs(march.id.GetHashCode());
-                var report = BattleResolver.Resolve(attackers, defenders, terrain, effect, seed);
+                var report = BattleResolver.Resolve(attackers, defenders, terrain, effect, seed, Research.Modifiers(prog, false), null);
                 foreach (var line in report.Attacker) if (line.Remaining > 0) AddTroops(line.UnitId, line.Tier, line.Remaining);
                 var reward = new ResourceBag();
                 if (report.Winner == "attacker" && !npc.defeated)
@@ -354,9 +367,58 @@ namespace CastleWars.Client
                     }
                 };
                 _save.lastReportJson = JsonUtility.ToJson(output);
+                var fallen = BattleTitle(npc.name, report.Winner);
+                ProgressionDesk.AfterBattle(prog, report, fallen, Level(ReadState(), BuildingId.Hospital), _save.lastReportJson, now);
                 _save.hasMarch = false;
                 _save.march = null;
             }
+        }
+
+        private static string BattleTitle(string camp, string winner) => (winner == "attacker" ? "Victory at " : "Defeat at ") + camp;
+
+        // ---------------- progression (shared ProgressionDesk) ----------------
+
+        private Progress Prog()
+        {
+            if (!_save.hasProgress || _save.progress == null) { _save.progress = Progress.CreateNew(); _save.hasProgress = true; }
+            _save.progress.Normalise();
+            return _save.progress;
+        }
+
+        private string ProgressGet()
+        {
+            var now = Clock();
+            ResolveDue(now);
+            var state = CityEngine.Settle(ReadState(), now).State;
+            WriteState(state);
+            return JsonUtility.ToJson(new DeskReply { progress = ProgressionDesk.View(Prog(), state, now) });
+        }
+
+        private string ProgressPost(string body)
+        {
+            var req = JsonUtility.FromJson<DeskRequest>(string.IsNullOrEmpty(body) ? "{}" : body);
+            var now = Clock();
+            ResolveDue(now);
+            var state = CityEngine.Settle(ReadState(), now).State;
+            var p = Prog();
+            int seed = unchecked((int)Rng.HashString(_save.accountId + ":" + now.UtcTicks));
+            var fx = ProgressionDesk.Apply(p, req, state, now, seed, out var result);
+            foreach (var t in fx.TroopsHome) AddTroops(t.unitId, t.tier, t.count);
+            if (!result.Ok)
+            {
+                WriteState(state);
+                return JsonUtility.ToJson(new DeskReply { error = result.Code ?? "rejected", message = result.Message ?? "Rejected.", progress = ProgressionDesk.View(p, state, now) });
+            }
+            if (fx.Spent.AnyNonZero()) state.Resources = state.Resources.Spend(fx.Spent);
+            if (fx.Granted.AnyNonZero()) state.Resources = state.Resources.Add(fx.Granted);
+            foreach (var t in result.Troops) AddTroops(t.unitId, t.tier, t.count);
+            if (req.action == "heal") foreach (var t in p.healJob.troops) Quests.Record(p, QuestEvent.Heal, t.count, now);
+            WriteState(state);
+            return JsonUtility.ToJson(new DeskReply
+            {
+                newHeroes = result.Heroes, granted = ProgressionDesk.Lines(fx.Granted), ticketsGranted = result.TicketsGranted,
+                progress = ProgressionDesk.View(p, state, now)
+            });
         }
 
         private static CasualtyDto Casualty(CasualtyLine l) => new CasualtyDto { unitId = l.UnitId, tier = l.Tier, lost = l.Lost, remaining = l.Remaining };
@@ -522,6 +584,12 @@ namespace CastleWars.Client
             if (_save.buildings != null) foreach (var b in _save.buildings) if (b.finishesAt > 0) b.finishesAt -= d;
             if (_save.training != null) foreach (var o in _save.training) o.finishesAt -= d;
             if (_save.hasMarch && _save.march != null) { _save.march.departsAt -= d; _save.march.arrivesAt -= d; }
+            if (_save.progress != null)
+            {
+                long sec = (long)span.TotalSeconds;
+                if (_save.progress.hasResearchJob) _save.progress.researchJob.finishesAt -= sec;
+                if (_save.progress.hasHealJob) _save.progress.healJob.finishesAt -= sec;
+            }
             Persist();
         }
     }

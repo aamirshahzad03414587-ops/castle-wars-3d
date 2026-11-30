@@ -82,6 +82,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         await db.Database.ExecuteSqlRawAsync(
             """
             TRUNCATE TABLE
+              account_progress,
               battle_reports,
               marches,
               npc_targets,

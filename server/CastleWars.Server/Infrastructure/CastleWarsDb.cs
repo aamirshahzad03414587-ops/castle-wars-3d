@@ -162,6 +162,14 @@ public sealed class BattleReportRow
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>One shared-rules Progress record per account (heroes, research, hospital, quests, campaign, reports, garrison).</summary>
+public sealed class ProgressRow
+{
+    public Guid AccountId { get; set; }
+    public string Json { get; set; } = "{}";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class RefreshToken
 {
     public Guid Id { get; set; }
@@ -191,6 +199,7 @@ public sealed class CastleWarsDb : DbContext
     public DbSet<NpcTargetRow> NpcTargets => Set<NpcTargetRow>();
     public DbSet<MarchRow> Marches => Set<MarchRow>();
     public DbSet<BattleReportRow> BattleReports => Set<BattleReportRow>();
+    public DbSet<ProgressRow> Progress => Set<ProgressRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -314,6 +323,14 @@ public sealed class CastleWarsDb : DbContext
             entity.HasKey(b => b.Id);
             entity.Property(b => b.Id).ValueGeneratedNever();
             entity.HasIndex(b => b.MarchId).IsUnique();
+        });
+
+        modelBuilder.Entity<ProgressRow>(entity =>
+        {
+            entity.ToTable("account_progress");
+            entity.HasKey(p => p.AccountId);
+            entity.Property(p => p.AccountId).ValueGeneratedNever();
+            entity.Property(p => p.Json).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>

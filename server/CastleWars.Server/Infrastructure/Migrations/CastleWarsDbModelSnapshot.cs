@@ -525,6 +525,27 @@ namespace CastleWars.Server.Infrastructure.Migrations
                     b.ToTable("profiles", (string)null);
                 });
 
+            modelBuilder.Entity("CastleWars.Server.Infrastructure.ProgressRow", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("AccountId")
+                        .HasName("pk_account_progress");
+
+                    b.ToTable("account_progress", (string)null);
+                });
+
             modelBuilder.Entity("CastleWars.Server.Infrastructure.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")

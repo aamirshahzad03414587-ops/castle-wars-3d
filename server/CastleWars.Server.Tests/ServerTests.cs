@@ -269,6 +269,59 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Heroes_campaign_quests_and_reports_are_server_side()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        var start = await Json(await client.GetAsync("/api/progress"));
+        var progress = start.RootElement.GetProperty("progress");
+        Assert.Equal(3, progress.GetProperty("tickets").GetInt32());
+        Assert.Equal(15, progress.GetProperty("research").GetArrayLength());
+        Assert.Equal("c1_oath", progress.GetProperty("campaign").GetProperty("stepId").GetString());
+
+        var summoned = await Send(client, "/api/progress", "summon-one", new { action = "summon", pulls = 1 });
+        Assert.Equal(HttpStatusCode.OK, summoned.StatusCode);
+        var summonBody = await Json(summoned);
+        var hero = summonBody.RootElement.GetProperty("newHeroes")[0];
+        var heroName = hero.GetProperty("name").GetString();
+        Assert.Contains(hero.GetProperty("rarity").GetString(), new[] { "Rare", "Epic", "Legendary" });
+        Assert.Equal(2, summonBody.RootElement.GetProperty("progress").GetProperty("tickets").GetInt32());
+        var replay = await Send(client, "/api/progress", "summon-one", new { action = "summon", pulls = 1 });
+        Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
+        var ten = await Send(client, "/api/progress", "summon-ten", new { action = "summon", pulls = 10 });
+        Assert.Equal(HttpStatusCode.BadRequest, ten.StatusCode);
+        Assert.Equal("no_tickets", (await Json(ten)).RootElement.GetProperty("error").GetString());
+
+        var oath = await Json(await Send(client, "/api/progress", "campaign-1", new { action = "claim_campaign" }));
+        Assert.Equal(3, oath.RootElement.GetProperty("progress").GetProperty("tickets").GetInt32());
+        Assert.Equal("c2_keep", oath.RootElement.GetProperty("progress").GetProperty("campaign").GetProperty("stepId").GetString());
+        var cheat = await Send(client, "/api/progress", "free-gold", new { action = "free_gold" });
+        Assert.Equal(HttpStatusCode.BadRequest, cheat.StatusCode);
+
+        var tollId = (await Json(await client.GetAsync("/api/field"))).RootElement.GetProperty("npcs").EnumerateArray()
+            .First(npc => npc.GetProperty("campId").GetString() == "broken-toll").GetProperty("id").GetString();
+        await Send(client, "/api/city/buildings", "place-barracks", new { buildingId = "Barracks", x = 0, y = 0 });
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        await client.GetAsync("/api/city");
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/field/train", "train-swords", new { unitId = "swordsman", count = 3, tier = 1 })).StatusCode);
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        var marched = await Json(await Send(client, "/api/field/march", "march-toll", new { npcId = tollId, stacks = new[] { new { unitId = "swordsman", tier = 1, count = 3 } } }));
+        Assert.True(marched.RootElement.TryGetProperty("hasMarch", out var hm) && hm.GetBoolean(), marched.RootElement.ToString());
+        _factory.Clock.UtcNow = DateTimeOffset.Parse(marched.RootElement.GetProperty("march").GetProperty("arrivesAt").GetString()!).AddSeconds(5);
+
+        var after = (await Json(await client.GetAsync("/api/progress"))).RootElement.GetProperty("progress");
+        Assert.Equal(1, after.GetProperty("unread").GetInt32());
+        var report = after.GetProperty("reports")[0];
+        Assert.Contains("Broken Toll", report.GetProperty("title").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(heroName!, report.GetProperty("payload").GetString(), StringComparison.Ordinal);
+        Assert.Equal(3, after.GetProperty("daily").EnumerateArray().First(q => q.GetProperty("id").GetString() == "d_train").GetProperty("progress").GetInt32());
+        Assert.Equal(1, after.GetProperty("daily").EnumerateArray().First(q => q.GetProperty("id").GetString() == "d_upgrade").GetProperty("progress").GetInt32());
+        var read = await Json(await Send(client, "/api/progress", "read-report-1", new { action = "read_report", reportId = report.GetProperty("id").GetString() }));
+        Assert.True(read.RootElement.TryGetProperty("progress", out var rp), read.RootElement.ToString());
+        Assert.Equal(0, rp.GetProperty("unread").GetInt32());
+    }
+
+    [Fact]
     public async Task A_second_lord_joins_the_open_state()
     {
         var client = _factory.CreateClient();
