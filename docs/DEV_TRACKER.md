@@ -15,7 +15,13 @@ Updated 30 Nov 2026 for the mobile-only, one-civilization build with four troop 
 - OFFLINE mode: the APK runs the shared simulation on the phone (`OfflineRealm`) and saves locally. No server is needed. The HUD says "(this phone)". There is no multiplayer in offline mode.
 - ASP.NET Core 8 server with PostgreSQL and Redis is kept for later online play. It is not hosted anywhere.
 - M1 art upgrade (30 Nov): the four troop types are realistic, textured Humanoid knights and rangers (vinish.dev Knights, CC BY 4.0; Quaternius outfits, CC0) animated by the CC0 Universal Animation Library. Swordsmen, riders and the commander hold a real longsword; archers hold a thicker 1.45 m bow. Marching columns open into 4 files with 2 m spacing and jitter. Streets are narrower (1 cell, dirt lanes). Fourteen city halls now use timber-frame houses assembled from the CC0 Medieval Village MegaKit.
-- M2 rules (shared library only so far): hero summons with 80/17/3 odds and a legendary guaranteed by the 30th pull, forge charters for a custom legendary through the balancer, a 15-node research tree (economy, military, defense) that feeds battle and production bonuses, hospital and wounded, 7 daily and 5 weekly quests, campaign Chapter I "Ashes of the Empire", a 50-entry report inbox, and garrisons for reinforcements. Not yet wired into OfflineRealm, the server or any UI.
+- M2 gameplay depth (30 Nov), wired into offline play (`OfflineRealm`) and the server (`GET/POST /api/progress`, `account_progress` jsonb) through one shared `ProgressionDesk`:
+  - hero summons (80/17/3 odds, legendary guaranteed by pull 30, tickets bought with gold), forge charters for a custom legendary, the chosen hero commands every march;
+  - a 15-node research tree (economy, military, defense) feeding production, battle, training and march speed;
+  - hospital and wounded (heal timers), 7 daily and 5 weekly quests, campaign Chapter I, a 50-entry battle report inbox, garrison view.
+  - In-game KINGDOM screen with tabs HEROES, RESEARCH, HOSPITAL, QUESTS, CAMPAIGN, REPORTS, GARRISON.
+- Realistic stone castle (M2): keep, great keep, round and square towers, curtain wall and gatehouse modelled in Blender (`tools/build_castle.py`) with Poly Haven CC0 stone photo textures; used by the Royal Castle, City Walls, the city rampart, Watchtower, Defensive Towers and the world-map keep.
+- Team colours: kingdom in blue brigandine and plumes; bandits in crimson cloth, crimson ranger, crimson shields and rust-dark mail.
 - Signed release APK: IL2CPP, ARM64, landscape, touch camera (drag, pinch, tap). The keystore is kept outside the repo.
 
 ## Verified
@@ -24,9 +30,9 @@ Ran on this machine (Linux, 15 GB RAM, Unity in xvfb on a software GPU), 30 Nov 
 
 | Suite | Result |
 | --- | --- |
-| `shared/CastleWars.Simulation.Tests` | 66 passed, 0 failed (14 progression tests added) |
-| `server/CastleWars.Server.Tests` (local PostgreSQL 17 + Redis) | 11 passed, 0 failed |
-| Unity EditMode (`-runTests -testPlatform EditMode`) | 7 passed, 0 failed (includes the human-model and upright-village checks) |
+| `shared/CastleWars.Simulation.Tests` | 72 passed, 0 failed |
+| `server/CastleWars.Server.Tests` (local PostgreSQL 17 + Redis) | 12 passed, 0 failed (includes heroes/campaign/quests/reports server-side) |
+| Unity EditMode (`-runTests -testPlatform EditMode`) | 8 passed, 0 failed (includes the offline desk test) |
 | Unity batchmode compile | 0 errors |
 | Android release build | APK written, signed (apksigner verify) |
 
@@ -57,7 +63,8 @@ A player installs the APK and plays offline on the phone: rebuild the ruined cit
 
 - Guid primary keys are `ValueGeneratedNever` in the model. The initial migration snapshot was generated before that annotation. The next migration will record it. It does not change the PostgreSQL column type.
 - Citizen paths are straight lines. A NavMesh bake needs the editor and a real terrain mesh.
-- The castle, towers and walls are still stylised KayKit models next to realistic troops. The horse is low-poly Quaternius. The bow draw borrows the pistol aim clip. Enemy archers wear the same green ranger outfit as ours.
+- The stone castle is simple modelled geometry with photo textures, not a sculpted asset. Other halls are still stylised KayKit. The horse is low-poly Quaternius. The bow draw borrows the pistol aim clip.
+- Garrison reinforcements can only be viewed and recalled; sending them to an ally needs alliances (M3). The older single-ticket Appoint route still exists beside summons. A forge charter only comes from a legendary pull.
 - Barracks level 1 costs 90 gold, 55 food, 60 wood, and 40 stone. Archery range level 1 costs 85 gold, 30 food, 55 wood, and 25 stone. That is a temporary change so a ruined purse can afford one drill hall. It cannot afford both.
 - Food upkeep is still calculated from `CityState.Troops`. The city mapper builds that state without the troop rows, so companies do not eat. Battle rewards land in the bag before the next city snapshot. Charging upkeep is a later change, and it needs a test that a company actually reduces food.
 - Market quotes are a pure function with no trade route.
@@ -67,7 +74,7 @@ A player installs the APK and plays offline on the phone: rebuild the ruined cit
 
 ## Next milestone
 
-Alliances and the weekend war as a real march between players, still resolved on the server. Do not draw a battle the server did not calculate. A second commander waits until that fight has a test. After alliances are actually playing: campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
+M3: alliances and the weekend war as a real march between players, still resolved on the server. Do not draw a battle the server did not calculate. A second commander waits until that fight has a test. After alliances are actually playing: campaign chapters for Thrones of the Eternal War, daily and weekly quests, then the commercial slice (cosmetic skins only, still no stat sales), then a release candidate.
 
 ## Phase map
 

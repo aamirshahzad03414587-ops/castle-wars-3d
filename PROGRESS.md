@@ -1,0 +1,37 @@
+# Castle Wars 3D — progress log (times Asia/Dubai)
+
+## Tooling
+- Unity 6000.3.29f1 at /home/box/Unity/Hub/Editor/6000.3.29f1/Editor/Unity (Personal license)
+- Wrapper: ./unity.sh <log> [args]  (logs in logs/<log>.log); ./shots.sh <outdir> (CW_SHOTS_QUICK=1 for lineup only); ./apk.sh [out.apk]
+- .NET 8: export PATH=/home/box/.dotnet:$PATH. Local Postgres 17 cluster in /workspace/castlewars3d/pgdata (start with /usr/lib/postgresql/17/bin/pg_ctl -D pgdata -o "-p 5432 -k /tmp -c listen_addresses=127.0.0.1" start), redis-server --daemonize yes
+- Keystore: keys/castlewars-release.keystore, secrets in keys/keystore.env (mode 600, never print)
+- Known: Unity sometimes hangs after a successful APK build ("Killing ADB server"); APK is already written, kill the process.
+
+## Done (commits)
+- 45e2625 CC0 art + URP setup; 61030ee OfflineRealm + 3D field; 816505e one human civ + 4 troop types + horse/bow/spear;
+  7f25307 weapon attach fix, MSAA fix, title backdrop, keep trickle; 5f8a368 app icon, icon lighting fix
+- Tests at 5f8a368: EditMode 6/6, Simulation 52/52, Server 11/11 (local PG+Redis)
+- APK 01:51: apk/CastleWars.apk 41.2 MB, signed (CN=Aamir Shahzad), arm64, offline mode
+- Shots 01:48–01:49 in shots/ (13 frames 2400x1080 + app_icon.png)
+
+## 05:51 resume — owner asks
+1 verify mobile-only / one civ / 4 troops; 2 polish visuals (bigger buildings, roads, city walls; region less saturated + variety; clear battle attacks);
+3 playable offline APK (recommend hosting later); 4 signed APK -> apk/castle-wars-3d.apk; 5 reshoot + iterate
+- 06:0x commit: 3m cells, streets, CityRampart, region tints/terraces, battle Exchange(); compiled OK
+
+- 30 Nov 06:06 Dubai: sea plane replaces striped water tiles, rocks cleared off south road, DEV_TRACKER rewritten. Tests: sim 52/52, server 11/11, EditMode 6/6. Signed APK rebuilt -> apk/castle-wars-3d.apk (41,163,875 bytes, sha256 7c3cb050...). Shots reshot in shots/.
+
+## 30 Nov 06:12 Dubai — "keep going" (full spec), milestones
+M1 art upgrade (realistic humans: vinish.dev knights CC BY 4.0 + Quaternius UBC/outfits/UAL CC0; bow visibility; march spread; narrower cobbles)
+M2 gameplay depth in shared sim (summons 80/17/3 pity 30 + forge, research tree, hospital/wounded, daily/weekly quests + campaign intro, reports inbox, reinforcements) offline + server
+M3 alliances + world map states (1,000 cap) + weekly war window, server-side
+M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud resources)
+- 06:15 downloaded free packs to assets-src/quat (itch "no thanks" free path, $0) and assets-src/vinish/knights
+- 02:46 UTC (06:46 Dubai): box was replaced (reboot); /workspace kept but apt packages (blender, redis, postgres binaries path) lost and ~20 min of edits rolled back. Reinstalling via apt. COMMIT OFTEN.
+- 30 Nov ~07:10 Dubai: 1db1701 shared Progression engine + 14 tests (sim 66/66). Village houses were lying on their side in game (Blender FBX root rotation overwritten by Spawn) -> fixed: export Y-up baked + bakeAxisConversion; VillageProbe renders logs/village_*.png. ASSETS.md updated (vinish CC BY 4.0 credits, Quaternius UAL/UBC/Outfits/Village CC0). Full shots running (logs/full.out).
+- 30 Nov ~07:25 Dubai — **M1 ART UPGRADE done**. Tests: sim 66/66, server 11/11 (PG 17 server package reinstalled; pgdata empty dirs recreated after box replacement), EditMode 7/7. Signed APK apk/castle-wars-3d.apk 55048515 bytes (sha256 cc2cf646bd68900d…, CN=Aamir Shahzad, apksigner verify OK). Shots in shots/ (14 frames 2400x1080, previews shots-preview/new/).
+- Next: M2 wiring — Progress persisted in OfflineRealm save + server jsonb column; routes; client panels (Heroes, Research, Hospital, Quests/Campaign, Reports).
+- 30 Nov ~07:50 Dubai — M2 wiring committed: shared ProgressionDesk; GET/POST /api/progress on server (account_progress jsonb, migration 20261130032837_Progression) and in OfflineRealm. Sim 71/71, server 12/12. Next: client screens.
+- 30 Nov ~08:10 Dubai — Kingdom screens + offline/server commander from hero; tests sim 71, server 12, EditMode 8 green. Next: enemy colour, realistic castle search, shots.
+- 30 Nov ~08:30 Dubai — **M2 done**. Stone castle pieces (tools/build_castle.py, Poly Haven CC0 castle_wall_slates + medieval_blocks_02, MegaKit roof tiles/doors) replace KayKit keep/towers/walls/rampart; enemy team colours (crimson cloth/ranger/shields, rust mail, black rider; kingdom blue brigandine/plumes); summoned heroes get role abilities (no stacked epithets). Tests: sim 72/72, server 12/12, EditMode 8/8. Signed APK apk/castle-wars-3d.apk 59,357,939 bytes (sha256 6225dfbf57d173e3…, CN=Aamir Shahzad, apksigner verify OK). Shots in shots/ (20 frames incl. 10–15 kingdom screens).
+- Next: M3 alliances + world map states + weekly war window (server-side).
