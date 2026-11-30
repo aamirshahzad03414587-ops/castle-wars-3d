@@ -268,6 +268,21 @@ namespace CastleWars.Simulation
             };
         }
 
+        // summoned heroes get a role ability with its own name, so the balancer's duplicate breaker rarely needs epithets
+        private static readonly string[] AbilityWords = { "Iron", "Ember", "Oak", "Storm", "Dawn", "Grey", "Wolf", "Lantern", "Thorn", "River", "High", "Winter" };
+        private static readonly string[] RoleNouns = { "Onslaught", "Bulwark", "Banner", "Ram", "Balm", "Volley", "Ward" };
+        private static int RoleIndex(HeroRole r) => r == HeroRole.Castellan ? 6 : Math.Max(0, Math.Min(5, (int)r));
+        private static readonly string[] RoleLines =
+        {
+            "Leads the charge and strikes the enemy line.",
+            "Holds the line; the column takes less harm.",
+            "Rallies the column; every troop hits harder for a time.",
+            "Breaks shields and armour in the enemy front rank.",
+            "Tends the wounded between rounds.",
+            "Picks out the enemy's weak flank for the archers.",
+            "Keeps the walls; defenders stand longer."
+        };
+
         private static HeroCard Generate(HeroRarity rarity, int seed, Progress p, DateTimeOffset now)
         {
             var roles = new[] { HeroRole.Striker, HeroRole.Warden, HeroRole.Marshal, HeroRole.Breaker, HeroRole.Mender, HeroRole.Tracker, HeroRole.Castellan };
@@ -280,7 +295,9 @@ namespace CastleWars.Simulation
                 // leave the numbers open so the balancer places the hero inside its rarity band
                 Attack = 40 + Rng.Unit(seed, 4) * 60,
                 Defense = 40 + Rng.Unit(seed, 5) * 60,
-                Health = 400 + Rng.Unit(seed, 6) * 400
+                Health = 400 + Rng.Unit(seed, 6) * 400,
+                AbilityName = AbilityWords[(int)(Rng.Unit(seed, 7) * AbilityWords.Length) % AbilityWords.Length] + " " + RoleNouns[RoleIndex(role)],
+                AbilityDescription = RoleLines[RoleIndex(role)]
             };
             var balanced = HeroBalancer.Balance(draft, Signatures(p), rarity);
             return ToCard(balanced, Guid.NewGuid().ToString(), now);

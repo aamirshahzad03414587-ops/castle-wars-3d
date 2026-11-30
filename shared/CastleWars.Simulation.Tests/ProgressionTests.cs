@@ -65,6 +65,20 @@ public class ProgressionTests
     }
 
     [Fact]
+    public void Summoned_heroes_carry_role_abilities_without_stacked_epithets()
+    {
+        var p = new Progress { tickets = 50 };
+        HeroSummons.Summon(p, 10, 99, T0);
+        HeroSummons.Summon(p, 10, 98, T0);
+        foreach (var h in p.heroes)
+        {
+            Assert.DoesNotContain("Charter Oath", h.abilityName);
+            Assert.DoesNotContain(" II", h.abilityName);
+            Assert.InRange(h.abilityName.Length, 3, 48);
+        }
+    }
+
+    [Fact]
     public void Forge_needs_a_charter_and_balances_a_custom_legendary()
     {
         var p = new Progress();

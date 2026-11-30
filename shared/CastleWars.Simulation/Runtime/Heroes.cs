@@ -286,6 +286,9 @@ namespace CastleWars.Simulation
         private static Working BreakDuplicates(Working draft, IReadOnlyList<AbilitySignature> existing, List<string> notes)
         {
             Working next = draft;
+            string root = draft.AbilityName ?? "";
+            foreach (var e in Epithets)
+                if (root.EndsWith(" " + e, StringComparison.Ordinal)) root = root.Substring(0, root.Length - e.Length - 1);
             for (int pass = 0; pass < 4; pass++)
             {
                 var sig = new AbilitySignature
@@ -307,9 +310,10 @@ namespace CastleWars.Simulation
                 if (clash == null) return next;
                 uint hash = Rng.HashString(next.AbilityName + ":" + pass);
                 string epithet = Epithets[hash % (uint)Epithets.Length];
+                // one epithet at most: a later pass swaps it rather than stacking "II II II"
                 string name = next.AbilityName.IndexOf(epithet, StringComparison.Ordinal) >= 0
-                    ? next.AbilityName + " II"
-                    : next.AbilityName + " " + epithet;
+                    ? root + " " + Epithets[(hash + 1) % (uint)Epithets.Length]
+                    : root + " " + epithet;
                 next = next.Copy();
                 next.AbilityName = name;
                 next.Damage = (int)Math.Round(next.Damage * 0.82d, MidpointRounding.AwayFromZero);

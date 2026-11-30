@@ -174,6 +174,15 @@ namespace CastleWars.Client
                 Prop(body, "Props/crate_A_big", new Vector3(r * 0.7f, 0f, r * 0.45f));
                 Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, r * 0.66f), 90f);
             }
+            if (stage == 3)
+            {
+                // square towers close the front corners of the new stone ring until the round towers come
+                foreach (var x in new[] { -r, r })
+                {
+                    var t = SpawnModel("Castle/Castle_WatchTower", body, new Vector3(x, 0f, r));
+                    t.transform.localScale = Vector3.one * k * 0.75f;
+                }
+            }
             if (stage >= 4)
             {
                 CastleTower(body, new Vector3(-r, 0f, r), k);

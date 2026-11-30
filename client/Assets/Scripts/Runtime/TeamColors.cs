@@ -60,6 +60,8 @@ namespace CastleWars.Client
             }
             if (name.StartsWith("MI_Ranger")) { texture = CrimsonRanger(); return texture != null; }
             if (name.StartsWith("Plume")) { tint = new Color(0.62f, 0.05f, 0.05f); return true; }
+            // bandit shields are painted over in crimson (the chain-mail swordsman has no cloth to dye)
+            if (name.StartsWith("Shield_") && name != "Shield_Back") { tint = new Color(0.95f, 0.28f, 0.24f); return true; }
             if (name.StartsWith("Cloth_") || name.StartsWith("Gambeson_") || name.StartsWith("Hose_") || name.StartsWith("Wool_") || name == "Brig_Red")
             {
                 tint = BanditCrimson;
