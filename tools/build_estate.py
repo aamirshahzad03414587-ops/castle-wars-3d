@@ -1063,6 +1063,160 @@ def jetty():
     beam((0.85, -3.6, 0.6), (bx, by + 1.6, -1.05), 0.03, Cloth(), 'mooring rope')
     barrel(0.2, -0.4, 0.25, 0.32, 0.7)
 
+# ---------------- t88u: state-map props for the four continents (metres; a map hex is about 8.5 m across) ----------------
+def SnowM(): return flat_mat('MI_Snow', (0.90, 0.93, 0.98), 0.6)
+def IceM(): return flat_mat('MI_Ice', (0.55, 0.78, 0.92), 0.15)
+def SandstoneM(): return flat_mat('MI_Sandstone', (0.78, 0.52, 0.32), 0.9)
+def SandstoneBandM(): return flat_mat('MI_SandstoneBand', (0.66, 0.40, 0.25), 0.9)
+def SandM(): return flat_mat('MI_Sand', (0.88, 0.74, 0.50), 0.95)
+def MudM(): return flat_mat('MI_Mud', (0.20, 0.15, 0.10), 0.5)
+def MurkM(): return flat_mat('MI_Murk', (0.16, 0.22, 0.16), 0.08)
+def DeadWoodM(): return flat_mat('MI_DeadWood', (0.34, 0.29, 0.24), 0.95)
+def JungleLeafM(): return flat_mat('MI_JungleLeaf', (0.08, 0.30, 0.07), 0.8)
+def FernM(): return flat_mat('MI_Fern', (0.14, 0.42, 0.10), 0.8)
+def MossM(): return flat_mat('MI_Moss', (0.20, 0.34, 0.10), 0.95)
+def BarkM(): return flat_mat('MI_Bark', (0.30, 0.20, 0.12), 0.9)
+def RockM(): return flat_mat('MI_GreyRock', (0.46, 0.46, 0.48), 0.9)
+
+def map_snow_rock(seed=1):
+    ico(1.6, 0, 0, 0.6, RockM(), 1.2, 1.0, 0.9, 2, 'rock', 0.2, seed)
+    ico(1.3, 0.1, 0, 1.55, SnowM(), 1.2, 1.0, 0.38, 2, 'snow cap', 0.15, seed + 1)
+    ico(0.9, 1.5, 0.6, 0.3, RockM(), 1, 1, 0.8, 1, 'rock', 0.2, seed + 2)
+    ico(0.7, 1.5, 0.6, 0.85, SnowM(), 1, 1, 0.35, 1, 'snow cap', 0.15, seed + 3)
+
+def map_ice_shards():
+    rnd = random.Random(4)
+    for k in range(7):
+        a = k * 0.9; r = 0.3 + (k % 3) * 0.5
+        h = 1.4 + rnd.random() * 2.6
+        o = cyl(0.35 + rnd.random() * 0.25, h, 0, 0, 0, IceM(), 6, 'ice shard', r2=0.02)
+        transform(o, Matrix.Translation((math.cos(a) * r, math.sin(a) * r, 0)) @ Matrix.Rotation(rnd.uniform(-0.35, 0.35), 4, 'X') @ Matrix.Rotation(rnd.uniform(-0.35, 0.35), 4, 'Y'))
+    ico(1.3, 0, 0, 0.0, SnowM(), 1.3, 1.1, 0.35, 2, 'drift', 0.1, 5)
+
+def map_snowdrift():
+    for k, (x, y, s) in enumerate([(0, 0, 1.8), (1.6, 0.8, 1.2), (-1.4, 0.6, 1.0), (0.4, -1.3, 0.9)]):
+        ico(s, x, y, 0, SnowM(), 1.3, 1.0, 0.45, 2, 'drift', 0.08, k)
+    for k in range(3): cyl(0.12, 0.9, -0.8 + k * 0.5, 1.6, 0.0, DeadWoodM(), 6, 'twig', r2=0.02)
+
+def map_frozen_pond():
+    cyl(3.2, 0.25, 0, 0, 0, SnowM(), 24, 'pond rim', r2=3.0)
+    cyl(2.7, 0.08, 0, 0, 0.22, IceM(), 24, 'pond ice')
+    for k in range(6):
+        a = k * 1.05
+        ico(0.5, math.cos(a) * 3.0, math.sin(a) * 3.0, 0.1, SnowM(), 1.2, 1, 0.5, 1, 'rim drift', 0.1, k)
+
+def map_mesa(seed=1):
+    rnd = random.Random(seed)
+    z = 0.0
+    r = 3.6
+    for k in range(4):
+        h = 0.7 + rnd.random() * 0.4
+        cyl(r, h, 0, 0, z, SandstoneM() if k % 2 == 0 else SandstoneBandM(), 9, 'mesa layer', r2=r * 0.96)
+        z += h; r *= 0.95
+    cyl(r * 1.05, 0.25, 0, 0, z, SandstoneBandM(), 9, 'mesa top')
+    for k in range(5):
+        a = k * 1.3
+        ico(0.6, math.cos(a) * 3.2, math.sin(a) * 3.2, 0, SandstoneM(), 1, 1, 0.7, 1, 'scree', 0.2, seed * 10 + k)
+
+def map_dune():
+    bm = bmesh.new()
+    nx, ny = 14, 8
+    vs = {}
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            x = -4.0 + 8.0 * i / nx; y = -2.5 + 5.0 * j / ny
+            ridge = 0.6 * math.sin(x * 0.8)
+            t = (y - ridge)
+            h = max(0.0, 1.6 * math.exp(-(t * t) / (1.2 if t > 0 else 3.0))) * (1 - (x / 4.0) ** 2)
+            vs[i, j] = bm.verts.new((x, y, h))
+    for i in range(nx):
+        for j in range(ny): bm.faces.new((vs[i, j], vs[i + 1, j], vs[i + 1, j + 1], vs[i, j + 1]))
+    obj_from_bm(bm, 'dune', SandM())
+
+def map_desert_arch():
+    for sx in (-1, 1): cyl(1.0, 3.6, sx * 2.0, 0, 0, SandstoneM(), 8, 'arch leg', r2=0.8)
+    bm = bmesh.new()
+    for i in range(10):
+        a0 = math.pi * i / 10; a1 = math.pi * (i + 1) / 10
+        for (a, b) in ((a0, a1),):
+            p = [(-math.cos(a) * 2.6, -0.8, 3.2 + math.sin(a) * 1.4), (-math.cos(b) * 2.6, -0.8, 3.2 + math.sin(b) * 1.4),
+                 (-math.cos(b) * 2.6, 0.8, 3.2 + math.sin(b) * 1.4), (-math.cos(a) * 2.6, 0.8, 3.2 + math.sin(a) * 1.4)]
+            bm.faces.new([bm.verts.new(q) for q in p])
+    obj_from_bm(bm, 'arch soffit', SandstoneBandM())
+    box(6.0, 1.6, 1.2, 0, 0, 3.8, SandstoneM(), 'arch top')
+    ico(1.2, 2.8, 1.0, 0, SandstoneM(), 1, 1, 0.6, 1, 'boulder', 0.2, 3)
+
+def map_oasis():
+    cyl(2.6, 0.2, 0, 0, 0, SandM(), 18, 'oasis bank', r2=2.4)
+    cyl(2.1, 0.06, 0, 0, 0.17, Water(), 18, 'oasis water')
+    for k in range(7):
+        a = k * 0.9
+        ico(0.3, math.cos(a) * 2.3, math.sin(a) * 2.3, 0.15, FernM(), 1, 1, 1.4, 1, 'oasis grass', 0.2, k)
+
+def map_dead_tree(seed=1):
+    rnd = random.Random(seed)
+    beam((0, 0, 0), (0.2, 0.1, 3.2), 0.4, DeadWoodM(), 'dead trunk')
+    for k in range(5):
+        z = 1.6 + k * 0.35; a = k * 1.7 + rnd.random()
+        beam((0.1, 0.05, z), (math.cos(a) * 1.4, math.sin(a) * 1.4, z + 0.8 + rnd.random() * 0.6), 0.14, DeadWoodM(), 'dead branch')
+    for k in range(4):
+        a = k * 1.57 + 0.4
+        beam((0, 0, 0.4), (math.cos(a) * 0.9, math.sin(a) * 0.9, 0), 0.22, DeadWoodM(), 'root')
+    cyl(1.4, 0.06, 0, 0, 0, MurkM(), 14, 'murk')
+
+def map_mud_pool():
+    cyl(3.0, 0.15, 0, 0, 0, MudM(), 16, 'mud rim', r2=2.8)
+    cyl(2.3, 0.05, 0.2, 0.1, 0.13, MurkM(), 16, 'murk water')
+    for k in range(5):
+        a = k * 1.25
+        for i in range(4): beam((math.cos(a) * 2.6 + i * 0.1, math.sin(a) * 2.6, 0.1), (math.cos(a) * 2.7 + i * 0.15, math.sin(a) * 2.6 + 0.1, 1.2 + i * 0.15), 0.05, flat_mat('MI_Reed', (0.50, 0.52, 0.28), 0.9), 'reed')
+        ico(0.1, math.cos(a) * 2.75, math.sin(a) * 2.6, 1.3, flat_mat('MI_Cattail', (0.32, 0.20, 0.10), 0.9), 0.8, 0.8, 2.2, 1, 'cattail')
+
+def map_stilt_hut():
+    for x in (-1.2, 1.2):
+        for y in (-1.0, 1.0): beam((x, y, -0.5), (x, y, 1.6), 0.18, DeadWoodM(), 'stilt')
+    box(3.0, 2.6, 0.2, 0, 0, 1.6, Wood(), 'hut floor')
+    box(2.4, 2.0, 1.6, 0, 0, 1.8, Wood(), 'hut walls')
+    roof_x(2.4, 2.0, 1.4, 0, 0, 3.4, Straw(), 0.35, ends=Wood())
+    box(0.7, 0.1, 1.2, 0, -1.02, 1.8, Dark(), 'hut door')
+    beam((-0.3, -1.3, 1.6), (-0.3, -3.0, 0.0), 0.08, Wood(), 'ladder'); beam((0.3, -1.3, 1.6), (0.3, -3.0, 0.0), 0.08, Wood(), 'ladder')
+    cyl(2.6, 0.05, 0, 0, 0, MurkM(), 16, 'murk')
+
+def map_jungle_tree(seed=1):
+    rnd = random.Random(seed)
+    h = 6.0 + rnd.random() * 1.5
+    cyl(0.45, h, 0, 0, 0, BarkM(), 8, 'jungle trunk', r2=0.3)
+    for k in range(4):
+        a = k * 1.57 + 0.3
+        beam((0, 0, 1.4), (math.cos(a) * 1.3, math.sin(a) * 1.3, 0), 0.3, BarkM(), 'buttress root')
+    for k, (x, y, z, s) in enumerate([(0, 0, h + 0.4, 2.4), (1.4, 0.6, h - 0.3, 1.8), (-1.3, -0.5, h - 0.2, 1.9), (0.3, -1.4, h, 1.7), (-0.4, 1.3, h + 0.1, 1.6)]):
+        ico(s, x, y, z, JungleLeafM(), 1.1, 1.1, 0.72, 2, 'canopy', 0.22, seed * 20 + k)
+    for k in range(3):
+        a = k * 2.1
+        beam((math.cos(a) * 1.4, math.sin(a) * 1.4, h - 0.6), (math.cos(a) * 1.5, math.sin(a) * 1.5, h - 3.0), 0.05, FernM(), 'vine')
+
+def map_ferns(seed=1):
+    rnd = random.Random(seed)
+    for c in range(3):
+        cx, cy = [(0, 0), (1.3, 0.7), (-1.1, 0.8)][c]
+        for k in range(7):
+            a = k * 0.9 + c
+            o = box(0.35, 1.5, 0.05, 0, 0.75, 0, FernM(), 'frond')
+            transform(o, Matrix.Translation((cx, cy, 0.1)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(math.radians(35 + rnd.random() * 20), 4, 'X'))
+    ico(0.6, 0.4, -0.9, 0.2, JungleLeafM(), 1.2, 1, 0.6, 1, 'undergrowth', 0.2, seed)
+
+def map_jungle_ruin():
+    box(5.0, 4.0, 0.6, 0, 0, 0, Blocks(), 'ruin base')
+    box(3.8, 3.0, 0.6, 0, 0, 0.6, Blocks(), 'ruin step')
+    box(2.6, 2.0, 1.8, 0, 0, 1.2, Blocks(), 'ruin shrine')
+    box(1.0, 0.2, 1.2, 0, -1.0, 1.2, Dark(), 'ruin door')
+    pyramid(2.6, 1.4, 0, 0, 3.0, Blocks(), 0.1)
+    for (x, y) in [(-2.2, -1.6), (2.2, -1.6)]:
+        box(0.6, 0.6, 2.4, x, y, 0.6, Blocks(), 'ruin pillar'); ico(0.5, x, y, 3.0, MossM(), 1, 1, 0.6, 1, 'moss', 0.2, int(x * 10))
+    for k in range(6): ico(0.6, -2.0 + k * 0.8, 1.9, 0.6, MossM(), 1, 0.7, 0.6, 1, 'overgrowth', 0.25, k)
+    ico(0.9, 0.0, 0.0, 3.6, JungleLeafM(), 1.4, 1.2, 0.5, 1, 'roof growth', 0.2, 9)
+    for k in range(4): beam((-1.3 + k * 0.8, -1.05, 3.0), (-1.2 + k * 0.8, -1.08, 1.3 + (k % 2) * 0.4), 0.05, FernM(), 'vine')
+
 BUILDS = {
     'Estate_Sheep': sheep, 'Estate_Gauntlet': gauntlet, 'Estate_Chest': chest, 'Estate_ChestOpen': lambda: chest(True), 'Estate_Farm': farm, 'Estate_Windmill': windmill, 'Estate_Sawmill': sawmill, 'Estate_Quarry': quarry,
     'Estate_Mine': lambda: mine(False), 'Estate_GoldMine': lambda: mine(True), 'Estate_Barracks': barracks, 'Estate_Smithy': smithy,
@@ -1073,6 +1227,10 @@ BUILDS = {
     'Estate_LampPost': lamp_post, 'Estate_FlowerBed': lambda: flower_bed(1), 'Estate_FlowerBed2': lambda: flower_bed(2), 'Estate_Bush': lambda: bush(1), 'Estate_Bush2': lambda: bush(2),
     'Estate_Fence': fence_run, 'Estate_Bench': bench, 'Estate_Goods': lambda: yard_goods(1), 'Estate_Goods2': lambda: yard_goods(2),
     'Estate_Bridge': stone_bridge, 'Estate_FootBridge': foot_bridge, 'Estate_WaterGate': water_gate, 'Estate_Jetty': jetty,
+    'Map_SnowRock': map_snow_rock, 'Map_IceShards': map_ice_shards, 'Map_Snowdrift': map_snowdrift, 'Map_FrozenPond': map_frozen_pond,
+    'Map_Mesa': map_mesa, 'Map_Dune': map_dune, 'Map_DesertArch': map_desert_arch, 'Map_Oasis': map_oasis,
+    'Map_DeadTree': map_dead_tree, 'Map_MudPool': map_mud_pool, 'Map_StiltHut': map_stilt_hut,
+    'Map_JungleTree': map_jungle_tree, 'Map_JungleTree2': lambda: map_jungle_tree(2), 'Map_Ferns': map_ferns, 'Map_JungleRuin': map_jungle_ruin,
 }
 
 def finish_estate(name):

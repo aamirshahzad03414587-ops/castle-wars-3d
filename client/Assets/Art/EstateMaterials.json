@@ -467,6 +467,201 @@
    ],
    "metallic": 0.0,
    "roughness": 0.9
+  },
+  {
+   "name": "MI_GreyRock",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.46,
+    0.46,
+    0.48,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Snow",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.9,
+    0.93,
+    0.98,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  {
+   "name": "MI_Ice",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.55,
+    0.78,
+    0.92,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.15
+  },
+  {
+   "name": "MI_DeadWood",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.34,
+    0.29,
+    0.24,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_Sandstone",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.78,
+    0.52,
+    0.32,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_SandstoneBand",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.66,
+    0.4,
+    0.25,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Sand",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.88,
+    0.74,
+    0.5,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  {
+   "name": "MI_Fern",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.14,
+    0.42,
+    0.1,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  {
+   "name": "MI_Murk",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.16,
+    0.22,
+    0.16,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.08
+  },
+  {
+   "name": "MI_Mud",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.2,
+    0.15,
+    0.1,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  {
+   "name": "MI_Reed",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.5,
+    0.52,
+    0.28,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Cattail",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.32,
+    0.2,
+    0.1,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_Bark",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.3,
+    0.2,
+    0.12,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  {
+   "name": "MI_JungleLeaf",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.08,
+    0.3,
+    0.07,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  {
+   "name": "MI_Moss",
+   "base": "",
+   "normal": "",
+   "tint": [
+    0.2,
+    0.34,
+    0.1,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.95
   }
  ]
 }

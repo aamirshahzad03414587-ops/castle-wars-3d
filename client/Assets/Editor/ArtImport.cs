@@ -48,7 +48,8 @@ namespace CastleWars.Client.EditorTools
             if (Quaternius) model.materialLocation = ModelImporterMaterialLocation.InPrefab;
             model.importCameras = false;
             model.importLights = false;
-            model.isReadable = false;
+            // t88u: the state map's biome props are static-batched at runtime, which needs readable meshes
+            model.isReadable = assetPath.Contains("/Art/Estate/Map_");
             model.meshCompression = ModelImporterMeshCompression.Medium;
             model.importBlendShapes = false;
             // Blender FBX meshes carry the Z-up -> Y-up turn on the root transform; Spawn() overwrites root rotation,
