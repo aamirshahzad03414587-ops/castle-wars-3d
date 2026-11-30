@@ -30,6 +30,7 @@ namespace CastleWars.Client
         public ChatPanel Chat { get; private set; }
         public QuestTracker Tracker { get; private set; }
         public KingGuide Guide { get; private set; }
+        public LoadingScreen Loading { get; private set; }
         public ChapterPanel Chapter { get; private set; }
         public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
@@ -111,6 +112,8 @@ namespace CastleWars.Client
             Hud.OnPreset += preset => GraphicsPresetApplier.Apply((GraphicsPreset)preset);
             Hud.OnToggleDay += ToggleDay;
             Hud.OnCloseDetail += Deselect;
+            Loading = LoadingScreen.Create(Hud.transform);
+            if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
             Kingdom.Status = message => Hud.ShowStatus(message);
             Kingdom.Changed = Refresh;
@@ -324,6 +327,7 @@ namespace CastleWars.Client
         /// <summary>Starts (or resumes) the single-player kingdom saved on this device.</summary>
         public void PlayOffline()
         {
+            Loading.Begin("Opening your kingdom", PlayOffline, Hud.ShowLogin);
             if (Api.Offline == null) Api.Offline = new OfflineRealm();
             Hud.ShowStatus("Opening your kingdom...");
             Api.Guest(_deviceId, Hud.NameField != null ? Hud.NameField.text : "", SignedIn, Fail);
@@ -333,6 +337,7 @@ namespace CastleWars.Client
         {
             ApplyServerField();
             Api.Offline = null;
+            Loading.Begin("Knocking on the server's gate", Guest, Hud.ShowLogin);
             Hud.ShowStatus("Asking the server for a guest castle...");
             Api.Guest(_deviceId, Hud.NameField.text, SignedIn, Fail);
         }
@@ -341,6 +346,7 @@ namespace CastleWars.Client
         {
             ApplyServerField();
             Api.Offline = null;
+            Loading.Begin("Signing in", Login, Hud.ShowLogin);
             Hud.ShowStatus("Signing in...");
             Api.Login(Hud.EmailField.text, Hud.PasswordField.text, SignedIn, Fail);
         }
@@ -349,6 +355,7 @@ namespace CastleWars.Client
         {
             ApplyServerField();
             Api.Offline = null;
+            Loading.Begin("Registering your house", Register, Hud.ShowLogin);
             Hud.ShowStatus("Registering...");
             Api.Register(Hud.EmailField.text, Hud.PasswordField.text, Hud.NameField.text, SignedIn, Fail);
         }
@@ -356,6 +363,7 @@ namespace CastleWars.Client
         private void SignedIn(AuthDto auth)
         {
             Api.AccessToken = auth.accessToken;
+            Loading.SignedIn();
             if (!Api.IsOffline)
             {
                 PlayerPrefs.SetString("castlewars.access", auth.accessToken);
@@ -396,6 +404,7 @@ namespace CastleWars.Client
 
         private void ApplyCity(CityPayloadDto city)
         {
+            Loading?.Arrived();
             var before = _city;
             _city = city;
             if (DateTime.TryParse(city.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var serverNow))
@@ -757,6 +766,7 @@ namespace CastleWars.Client
 
         private void Fail(string message)
         {
+            Loading?.Failed(message);
             if (_city == null) Hud.ShowLogin();
             Hud.ShowStatus(message, 5f);
         }

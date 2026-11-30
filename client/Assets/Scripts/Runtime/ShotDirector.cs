@@ -400,6 +400,26 @@ namespace CastleWars.Client
             while (!condition() && Time.realtimeSinceStartup < until) yield return null;
         }
 
+        /// <summary>A HUD-free render at its own resolution (splash art).</summary>
+        private void CaptureClean(string name, int w, int h)
+        {
+            var canvas = GameBootstrap.Instance.Hud.GetComponent<Canvas>();
+            canvas.enabled = false;
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            _cam.targetTexture = rt;
+            _cam.Render();
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(Path.Combine(_dir, name + ".png"), tex.EncodeToPNG());
+            Destroy(tex);
+            _cam.targetTexture = _rt;
+            rt.Release();
+            canvas.enabled = true;
+            Note("saved " + name);
+        }
+
         private IEnumerator Capture(string name, Action before = null)
         {
             before?.Invoke();
@@ -778,6 +798,14 @@ namespace CastleWars.Client
             yield return Capture("104_build_menu_military");
             game.Deselect();
             game.Hud.SetBuildChoices(null, null, null);
+            // the loading screen, mid-way and after a failed trip (RETRY / BACK)
+            game.Loading.Pose("Raising the banners", 0.64f);
+            yield return Real(0.3f);
+            yield return Capture("105_loading");
+            game.Loading.Pose("Knocking on the server's gate", 0.31f, "No answer from https://castlewars-api.onrender.com (a sleeping free server can take a minute).");
+            yield return Real(0.3f);
+            yield return Capture("106_loading_retry");
+            game.Loading.Hide(true);
         }
 
         /// <summary>t87u tutorial: the chapter card, the lord's line, Maerith's instruction under the golden gauntlet.</summary>
@@ -845,6 +873,10 @@ namespace CastleWars.Client
             View(game, IntroCinematic.RoadPoint(0.5f), 30f, 35f, 34f);
             yield return Real(1.5f);
             yield return Capture("94_life_road_cart");
+            // the loading screen's splash art is a clean, wide render of this living city (no HUD)
+            View(game, keep0 + new Vector3(-4f, 0f, -6f), ZoomBands.CityDefault + 6f, 25f, 30f);
+            yield return Real(1.5f);
+            CaptureClean("splash_art", 1920, 1080);
         }
 
         private IEnumerator EstateShots(GameBootstrap game)
