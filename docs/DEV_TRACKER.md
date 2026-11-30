@@ -14,6 +14,8 @@ Updated 30 Nov 2026 for the mobile-only, one-civilization build with four troop 
 - Battles: both melee lines advance and meet. Each soldier plays repeated attack clips (sword, spear thrust, bow aim and shoot, mounted strike). Foes flinch or block, and losses fall during the round. The round order and the winner come from the shared battle resolver. The playback only draws them.
 - OFFLINE mode: the APK runs the shared simulation on the phone (`OfflineRealm`) and saves locally. No server is needed. The HUD says "(this phone)". There is no multiplayer in offline mode.
 - ASP.NET Core 8 server with PostgreSQL and Redis is kept for later online play. It is not hosted anywhere.
+- M1 art upgrade (30 Nov): the four troop types are realistic, textured Humanoid knights and rangers (vinish.dev Knights, CC BY 4.0; Quaternius outfits, CC0) animated by the CC0 Universal Animation Library. Swordsmen, riders and the commander hold a real longsword; archers hold a thicker 1.45 m bow. Marching columns open into 4 files with 2 m spacing and jitter. Streets are narrower (1 cell, dirt lanes). Fourteen city halls now use timber-frame houses assembled from the CC0 Medieval Village MegaKit.
+- M2 rules (shared library only so far): hero summons with 80/17/3 odds and a legendary guaranteed by the 30th pull, forge charters for a custom legendary through the balancer, a 15-node research tree (economy, military, defense) that feeds battle and production bonuses, hospital and wounded, 7 daily and 5 weekly quests, campaign Chapter I "Ashes of the Empire", a 50-entry report inbox, and garrisons for reinforcements. Not yet wired into OfflineRealm, the server or any UI.
 - Signed release APK: IL2CPP, ARM64, landscape, touch camera (drag, pinch, tap). The keystore is kept outside the repo.
 
 ## Verified
@@ -22,9 +24,9 @@ Ran on this machine (Linux, 15 GB RAM, Unity in xvfb on a software GPU), 30 Nov 
 
 | Suite | Result |
 | --- | --- |
-| `shared/CastleWars.Simulation.Tests` | 52 passed, 0 failed |
+| `shared/CastleWars.Simulation.Tests` | 66 passed, 0 failed (14 progression tests added) |
 | `server/CastleWars.Server.Tests` (local PostgreSQL 17 + Redis) | 11 passed, 0 failed |
-| Unity EditMode (`-runTests -testPlatform EditMode`) | 6 passed, 0 failed |
+| Unity EditMode (`-runTests -testPlatform EditMode`) | 7 passed, 0 failed (includes the human-model and upright-village checks) |
 | Unity batchmode compile | 0 errors |
 | Android release build | APK written, signed (apksigner verify) |
 
@@ -55,7 +57,7 @@ A player installs the APK and plays offline on the phone: rebuild the ruined cit
 
 - Guid primary keys are `ValueGeneratedNever` in the model. The initial migration snapshot was generated before that annotation. The next migration will record it. It does not change the PostgreSQL column type.
 - Citizen paths are straight lines. A NavMesh bake needs the editor and a real terrain mesh.
-- Characters are KayKit chibi-style models. The bow is thin at phone distance.
+- The castle, towers and walls are still stylised KayKit models next to realistic troops. The horse is low-poly Quaternius. The bow draw borrows the pistol aim clip. Enemy archers wear the same green ranger outfit as ours.
 - Barracks level 1 costs 90 gold, 55 food, 60 wood, and 40 stone. Archery range level 1 costs 85 gold, 30 food, 55 wood, and 25 stone. That is a temporary change so a ruined purse can afford one drill hall. It cannot afford both.
 - Food upkeep is still calculated from `CityState.Troops`. The city mapper builds that state without the troop rows, so companies do not eat. Battle rewards land in the bag before the next city snapshot. Charging upkeep is a later change, and it needs a test that a company actually reduces food.
 - Market quotes are a pure function with no trade route.
