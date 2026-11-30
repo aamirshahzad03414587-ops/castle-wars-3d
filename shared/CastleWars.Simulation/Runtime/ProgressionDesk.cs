@@ -127,6 +127,7 @@ namespace CastleWars.Simulation
                 case "claim_quest": result = Quests.Claim(p, req.questId, now); break;
                 case "claim_campaign": result = Campaign.Claim(p, city); break;
                 case "use_item": result = SpeedUps.Use(p, req.itemId, req.target, req.count, timers, now, fx); break;
+                case "finish_now": result = SpeedUps.FinishNow(p, req.target, timers, now, fx, purse); break;
                 case "buy": result = Shop.Buy(p, req.offerId, req.count, purse); break;
                 case "claim_login": result = LoginRewards.Claim(p, now); break;
                 case "claim_event": result = DailyEvents.Claim(p, req.tier, now); break;

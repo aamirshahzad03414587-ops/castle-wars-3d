@@ -32,6 +32,7 @@ namespace CastleWars.Simulation
             I("speed_train_5m", "Training speed-up 5m", "train", 300),
             I("speed_train_15m", "Training speed-up 15m", "train", 900),
             I("speed_train_60m", "Training speed-up 1h", "train", 3600),
+            I("speed_any_1m", "Speed-up 1m", "any", 60),
             I("speed_any_5m", "Speed-up 5m", "any", 300),
             I("speed_any_15m", "Speed-up 15m", "any", 900),
             I("speed_any_60m", "Speed-up 1h", "any", 3600),
@@ -116,6 +117,7 @@ namespace CastleWars.Simulation
             Res("crate_lumber", "Lumber crate (1,000 lumber)", 20, ResourceId.Lumber, 1000),
             Res("crate_stone", "Stone crate (1,000 stone)", 20, ResourceId.Stone, 1000),
             Res("crate_ore", "Ore crate (500 ore)", 25, ResourceId.Ore, 500),
+            Item("buy_speed_any_1m", "speed_any_1m", 2),
             Item("buy_speed_any_5m", "speed_any_5m", 10),
             Item("buy_speed_any_15m", "speed_any_15m", 25),
             Item("buy_speed_any_60m", "speed_any_60m", 80),
@@ -263,6 +265,42 @@ namespace CastleWars.Simulation
 
     public static class SpeedUps
     {
+        /// <summary>Gold per started minute for FINISH NOW: the shop's price of a 1-minute speed-up (2 gold).</summary>
+        public const int GoldPerMinute = 2;
+
+        public static int FinishGold(int secondsLeft) => secondsLeft <= 0 ? 0 : Math.Max(1, (secondsLeft + 59) / 60) * GoldPerMinute;
+
+        private static int Left(Progress p, string target, DeskTimers timers, DateTimeOffset now)
+        {
+            timers = timers ?? new DeskTimers();
+            if (target == "build") return timers.BuildSecondsLeft;
+            if (target == "train") return timers.TrainSecondsLeft;
+            return p.hasResearchJob ? (int)Math.Max(0, p.researchJob.finishesAt - now.ToUnixTimeSeconds()) : 0;
+        }
+
+        /// <summary>
+        /// FINISH NOW (t87u): pays gold (FinishGold of the time left) to end one running timer at once. Like the items,
+        /// build and train seconds come back in the effects for the host; research completes here.
+        /// </summary>
+        public static ProgressResult FinishNow(Progress p, string target, DeskTimers timers, DateTimeOffset now, DeskEffects fx, ResourceBag purse)
+        {
+            target = target ?? "";
+            if (target != "build" && target != "train" && target != "research") return ProgressResult.Fail("bad_request", "Pick a build, training or research timer.");
+            int left = Left(p, target, timers, now);
+            if (left <= 0) return ProgressResult.Fail("nothing_running", target == "build" ? "Nothing is being built." : target == "train" ? "No soldiers are in training." : "Nothing is being studied.");
+            int gold = FinishGold(left);
+            var cost = ResourceBag.Of((ResourceId.Gold, (decimal)gold));
+            if (purse == null || !purse.CanAfford(cost)) return ProgressResult.Fail(RuleCodes.CannotAfford, "Finishing now costs " + gold + " gold. You have " + (purse == null ? 0 : (int)purse[ResourceId.Gold]) + ".");
+            if (target == "build") fx.BuildSecondsSaved += left;
+            else if (target == "train") fx.TrainSecondsSaved += left;
+            else { p.researchJob.finishesAt -= left; Research.Complete(p, now); }
+            p.Bump("finish_now", 1);
+            var r = ProgressResult.Done();
+            r.Spent = cost;
+            r.SecondsSaved = left;
+            return r;
+        }
+
         /// <summary>
         /// Spends speed-up items on one running timer. Build and train timers belong to the host (city rows and
         /// training orders), so the seconds come back in the effects for the host to apply; research is applied here.

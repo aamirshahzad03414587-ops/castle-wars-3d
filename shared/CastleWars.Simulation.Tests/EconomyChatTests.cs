@@ -118,6 +118,28 @@ public class EconomyChatTests
         Assert.Equal(1, p.ResearchLevel("agriculture"));
     }
 
+    [Fact]
+    public void Finish_now_spends_two_gold_per_started_minute_and_hands_the_seconds_to_the_host()
+    {
+        var p = Progress.CreateNew();
+        var timers = new DeskTimers { BuildSecondsLeft = 125, BuildLabel = "Farm 2" };
+        var poor = City(0);
+        poor.Resources = poor.Resources.Set(ResourceId.Gold, 5);
+        var fx = ProgressionDesk.Apply(p, new DeskRequest { action = "finish_now", target = "build" }, poor, T0, 1, out var r, timers);
+        Assert.Equal(RuleCodes.CannotAfford, r.Code);
+        Assert.Equal(0, fx.BuildSecondsSaved);
+        var rich = City(0);
+        rich.Resources = rich.Resources.Set(ResourceId.Gold, 100);
+        fx = ProgressionDesk.Apply(p, new DeskRequest { action = "finish_now", target = "build" }, rich, T0, 1, out r, timers);
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal(6m, fx.Spent[ResourceId.Gold]); // 3 started minutes × 2 gold
+        Assert.Equal(125, fx.BuildSecondsSaved);
+        ProgressionDesk.Apply(p, new DeskRequest { action = "finish_now", target = "train" }, rich, T0, 1, out r, timers);
+        Assert.Equal("nothing_running", r.Code);
+        Assert.Equal(2, Shop.Get("buy_speed_any_1m").Gold);
+        Assert.Equal(60, Items.Get("speed_any_1m").Seconds);
+    }
+
     // ---------------- chat ----------------
 
     private static WorldActor Lord(string id, string name, int keep) => new WorldActor { Id = id, Name = name, KeepLevel = keep, Power = 100 };
