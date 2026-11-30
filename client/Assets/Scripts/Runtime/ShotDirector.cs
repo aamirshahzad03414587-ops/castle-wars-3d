@@ -167,7 +167,7 @@ namespace CastleWars.Client
 
             // the kingdom ledger: swear the oath, buy tickets with gold, summon, start a study
             Note("campaign: " + Desk(realm, "{\"action\":\"claim_campaign\"}"));
-            for (int i = 0; i < 7; i++) Desk(realm, "{\"action\":\"buy_ticket\"}");
+            for (int i = 0; i < 9; i++) Desk(realm, "{\"action\":\"buy_ticket\"}"); // a new lord has one ticket; nine more are bought with gold
             Note("summon x10: " + Desk(realm, "{\"action\":\"summon\",\"pulls\":10}"));
             var ledger = JsonUtility.FromJson<DeskReply>(Call(realm, "GET", "/api/progress", null)).progress;
             if (ledger.forgeCharters > 0) Note("forge: " + Desk(realm, "{\"action\":\"forge\",\"description\":\"A grey-bearded castellan who holds the walls through any siege\"}"));

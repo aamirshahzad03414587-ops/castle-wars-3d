@@ -83,7 +83,11 @@ namespace CastleWars.Client
             body.localRotation = Quaternion.Euler(0f, FacingYaw, 0f);
             int seed = Hash(instanceId);
 
-            if (level <= 0)
+            if (level <= 0 && id == BuildingId.RoyalCastle && !busy)
+            {
+                Ruin(body, footprint, seed);
+            }
+            else if (level <= 0)
             {
                 string piece = "Neutral/building_stage_A";
                 Fit(ArtLibrary.Spawn(piece, body, Vector3.zero), footprint * 0.7f, ModelScale);
@@ -335,6 +339,31 @@ namespace CastleWars.Client
         {
             var b = ArtLibrary.LocalBounds(root);
             return b.max.y - root.transform.position.y;
+        }
+
+        /// <summary>A new lord's keep at level 0: broken wall stumps and a burned-down tower in a field of rubble,
+        /// from the same stone castle kit the repaired keep uses (t68u: everyone starts at level 0).</summary>
+        private static void Ruin(Transform body, float footprint, int seed)
+        {
+            var tower = SpawnModel("Castle/Castle_Tower", body, new Vector3(-footprint * 0.18f, 0f, footprint * 0.12f));
+            Fit(tower, footprint * 0.3f, 99f);
+            tower.transform.localScale = Vector3.Scale(tower.transform.localScale, new Vector3(1f, 0.42f, 1f));
+            for (int i = 0; i < 3; i++)
+            {
+                float a = 35f + i * 105f;
+                var wall = SpawnModel("Castle/Castle_Wall", body, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0f, footprint * 0.3f), a + 90f);
+                Fit(wall, footprint * (0.34f - i * 0.05f), 99f);
+                wall.transform.localScale = Vector3.Scale(wall.transform.localScale, new Vector3(1f, 0.3f + 0.12f * (i % 2), 1f));
+                wall.transform.localRotation *= Quaternion.Euler(0f, 0f, i == 1 ? 7f : -4f);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 61f + (seed % 40);
+                var rubble = ArtLibrary.Spawn("Props/resource_stone", body, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0f, footprint * (0.12f + 0.06f * (i % 3))), 1f, a);
+                Fit(rubble, footprint * (0.09f + 0.02f * (i % 2)), 99f);
+            }
+            var logs = ArtLibrary.Spawn("Props/resource_lumber", body, new Vector3(footprint * 0.28f, 0f, -footprint * 0.22f), 1f, 20f);
+            Fit(logs, footprint * 0.14f, 99f);
         }
 
         private static void Badge(Transform root, int level, float y, bool busy)

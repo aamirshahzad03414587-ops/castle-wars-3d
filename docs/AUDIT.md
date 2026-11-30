@@ -17,9 +17,9 @@ out at the start.
 |---|---|---|
 | Server + sim build | `dotnet build CastleWars.sln` | succeeds, 0 warnings in product code |
 | Strict build | `dotnet build CastleWars.sln -warnaserror` | **fails**: nullable warnings become errors (CS8618 in the shared simulation, which Unity compiles without nullable annotations, plus CS8625/CS8602 in tests) |
-| Simulation tests | `dotnet test` | 83/83 passed |
-| Server integration tests (local Postgres 17) | `dotnet test` | 15/15 passed |
-| Unity EditMode tests | `unity.sh editmode -runTests` | 9/9 passed |
+| Simulation tests | `dotnet test` | 83/83 passed (after Step 2: 90/90) |
+| Server integration tests (local Postgres 17) | `dotnet test` | 15/15 passed (after Step 2: 20/20) |
+| Unity EditMode tests | `unity.sh editmode -runTests` | 9/9 passed (after Step 2: 10/10) |
 | Package vulnerabilities | `dotnet list package --vulnerable` | none reported |
 | Secret scan of git history | grep for keystore passwords, private keys, tokens | none found; only local-dev DB defaults (`castlewars`) |
 | Android build | `apk.sh` | signed APK builds; apksigner verify OK |
@@ -109,9 +109,9 @@ the criterion are missing), **broken** (exists but behaves wrongly), **absent** 
 | F-01 | Performance budgets measured on devices (§19) | quality presets LOW–ULTRA | never profiled on a phone | P1 | — | needs a device | — | partial |
 | F-02 | QA matrix: concurrency, load, security, visual regression (§20) | 107 automated tests (83 sim, 15 server, 9 EditMode) + screenshot set | no load/concurrency/security suite; strict `-warnaserror` build fails on nullable warnings | P1 | — | add race tests for A-03/A-04/X-02; fix test warnings | — | partial (Step 2 work; still partial) |
 
-## Counts (matrix above)
+## Counts
 
-69 requirements traced.
+69 requirements traced. Baseline at `7781c0c` (before any fix):
 
 | Priority | implemented | partial | broken | absent | total |
 |---|---|---|---|---|---|
@@ -122,7 +122,41 @@ the criterion are missing), **broken** (exists but behaves wrongly), **absent** 
 | **all** | 15 | 34 | 3 | 17 | 69 |
 
 
+After Step 2 (branch `audit-m5`, statuses in the matrix above carry "(Step 2; was …)"):
+
+| Priority | implemented | partial | broken | absent | total |
+|---|---|---|---|---|---|
+| P0 | 8 | 0 | 0 | 1 | 9 |
+| P1 | 14 | 10 | 0 | 1 | 25 |
+| P2 | 4 | 14 | 0 | 10 | 28 |
+| P3 | 0 | 6 | 0 | 1 | 7 |
+| **all** | 26 | 30 | 0 | 13 | 69 |
+
+## Step 2: what changed and how it is proven
+
+All local; nothing deployed to Render. Each item has a test that fails without the change.
+
+| Item | Change | Proof |
+|---|---|---|
+| X-02 | `IdempotencyGuardMiddleware`: SHA-256 of method+path+body stored per (account, key); a reused key with another body → 422 `idempotency_mismatch` (migration `IdempotencyRequests`, reversible) | `SecurityTests` (fails with the middleware removed) |
+| A-03 | refresh revokes with a conditional `UPDATE … WHERE revoked_at IS NULL`; only the request that flips the row gets tokens | `SecurityTests`: 6 parallel refreshes → exactly 1 OK |
+| A-04 | guest unique-violation re-reads the device's account and signs it in | `SecurityTests`: 5 parallel guests → one account id |
+| H-01 | summon/world seeds from `RandomNumberGenerator` | code review |
+| E-01 | four materials: food, lumber, stone, ore (`wood`/`iron` keys renamed, legacy keys still parse); no building, unit or research costs gold; gold and tickets stay currencies. Migration `FourResources` renames DB rows, `Down` restores them | `ResourceMigrationTests`; server `MigrationTests` runs Down then Up on real rows |
+| B-05 / N-01 / N-04 | a new city is a level-0 ruined keep with 120 food / 150 lumber / 120 stone / 60 ore, no gold, tickets, troops or shards; nothing can be built until the keep is repaired (campaign step 1 "Repair the keep", reward 120 food / 160 lumber / 120 stone); 1 summon ticket | sim `A_new_city_is_a_level_0_ruin_with_a_starter_only_purse`, server/EditMode flows repair first |
+| T-01 | training costs only materials and takes 4× the old drill time (20 s a swordsman at hall 1) | sim (40 s for 2), server test (0 trained at 59 s, 3 at 61 s) |
+| N-03 | a keep that first appears on the state map has a 72 h shield; raiding ends it | `GatherTests` first test; server alliance test checks `you.shielded` |
+| W-06 / M-02 | a real state fills once with bot lords and bot alliances to cap − 40; past the cap a newcomer takes the outermost untied bot's slot (`FreeSpot` never reuses an occupied spot) | `GatherTests` (fill, no double-fill, 60-cap seating); server map shows 960 castles |
+| M-03 / M-04 | 260 seeded resource sites (food/lumber/stone/ore, L1–5); `gather` / `recall_gather`: out-march (20 s + 3 s/tile), carry = Σ count × load capped by stock, gathering at 30–90 a minute, return march, cargo paid once on return, one column per site, columns by keep level, depletion + 30 min respawn, recall pays only what was gathered | 6 sim `GatherTests`, server gather test (ledger row `gather_return` once), EditMode offline gather test |
+
+Still weak after Step 2: W-06 still draws only the nearest 72 castles/48 sites (no chunked streaming); bots
+do not gather; raids still have no return leg or recall; the progress desk reads the city as last settled
+(a claim right after a timer ends needs a city read first, which the client always does); the level-0 keep
+art is kit wall stumps and rubble, not a bespoke ruin; X-05 backups still need an owner decision.
+
 ## Top 10 defects (by priority, then reach)
+
+Baseline list (items 1–4 and 6–10 are fixed in Step 2; item 5 is open):
 
 1. **X-02 (P0, broken)**: an idempotency key reused with a different payload returns the earlier result instead of being rejected.
 2. **A-03 (P0, broken)**: two concurrent refreshes with the same refresh token both succeed (token replay window).
