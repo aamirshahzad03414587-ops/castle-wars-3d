@@ -128,7 +128,8 @@ public static class Endpoints
         api.MapGet("/progress", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
             await ProgressService.GetAsync(db, clock, RequireAccount(http), cancellationToken));
         api.MapGet("/world", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
-            await WorldService.GetAsync(db, clock, RequireAccount(http), cancellationToken));
+            await WorldService.GetAsync(db, clock, RequireAccount(http), cancellationToken,
+                int.TryParse(http.Request.Query["x"], out var fx) ? fx : -1, int.TryParse(http.Request.Query["y"], out var fy) ? fy : -1));
         api.MapPost("/world", async (HttpContext http, CastleWarsDb db, IClock clock, CancellationToken cancellationToken) =>
         {
             var key = IdempotencyKey(http);

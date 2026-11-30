@@ -371,7 +371,7 @@ public class ServerTests : IAsyncLifetime
         // the state map is full: both lords plus bot lords up to the cap less 40 newcomer slots (t68u)
         Assert.Equal(960, map.GetProperty("castleCount").GetInt32());
         // t75u: one state map with all four continents; Alice landed on one of them
-        Assert.Equal(400, map.GetProperty("mapSize").GetInt32());
+        Assert.Equal(1200, map.GetProperty("mapSize").GetInt32()); // M10c: 1200 x 1200 tiles of 20 m
         Assert.Equal(4, map.GetProperty("continents").GetArrayLength());
         Assert.Single(map.GetProperty("continents").EnumerateArray(), c => c.GetProperty("yours").GetBoolean());
         Assert.Contains(map.GetProperty("you").GetProperty("continent").GetString(), new[] { "snow", "desert", "marsh", "jungle" });
@@ -599,6 +599,43 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(1, Building(standing.RootElement, "RoyalCastle").GetProperty("level").GetInt32());
         var oath = await Send(client, "/api/progress", "oath-claim-" + tag, new { action = "claim_campaign" });
         Assert.Equal(HttpStatusCode.OK, oath.StatusCode);
+    }
+
+    [Fact]
+    public async Task Two_lords_racing_for_the_same_tiles_one_wins_the_other_is_refused()
+    {
+        var alice = _factory.CreateClient();
+        var bors = _factory.CreateClient();
+        await Guest(alice, "device-" + Guid.NewGuid().ToString("N"), "Alice");
+        await Guest(bors, "device-" + Guid.NewGuid().ToString("N"), "Bors");
+        await alice.GetAsync("/api/city");
+        await bors.GetAsync("/api/city");
+        // a coordinate jump streams the chunks round the tile with every object's logical footprint
+        var near = (await Json(await alice.GetAsync("/api/world?x=300&y=300"))).RootElement.GetProperty("world");
+        Assert.Equal(300, near.GetProperty("focusX").GetInt32());
+        Assert.Equal(9, near.GetProperty("chunks").GetArrayLength());
+        var taken = new List<TileRect>();
+        foreach (var o in near.GetProperty("objects").EnumerateArray())
+            taken.Add(new TileRect(o.GetProperty("x").GetInt32(), o.GetProperty("y").GetInt32(), o.GetProperty("w").GetInt32(), o.GetProperty("h").GetInt32()));
+        int tx = -1, ty = -1;
+        for (int y = 290; y < 330 && tx < 0; y++)
+            for (int x = 290; x < 330 && tx < 0; x++)
+            {
+                var r = WorldGrid.Rect(WorldObjectKind.PlayerCastle, x, y);
+                if (!WorldGrid.Buildable(r) || taken.Exists(t => t.Overlaps(r))) continue;
+                tx = x; ty = y;
+            }
+        Assert.True(tx >= 0, "a free 2x2 near 300,300");
+        var a = Send(alice, "/api/world", "teleport-alice", new { action = "teleport", x = tx, y = ty });
+        var b = Send(bors, "/api/world", "teleport-bors", new { action = "teleport", x = tx + 1, y = ty });
+        var replies = await Task.WhenAll(a, b);
+        var errors = new List<string>();
+        foreach (var r in replies) errors.Add((await Json(r)).RootElement.GetProperty("error").GetString() ?? "");
+        Assert.True(errors.Count(e => e == "") == 1, string.Join("/", errors));
+        Assert.True(errors.Count(e => e == "occupied") == 1, string.Join("/", errors));
+        var after = (await Json(await alice.GetAsync("/api/world?x=" + tx + "&y=" + ty))).RootElement.GetProperty("world");
+        var keeps = after.GetProperty("objects").EnumerateArray().Where(o => o.GetProperty("kind").GetString() == "PlayerCastle").Select(o => WorldGrid.Rect(WorldObjectKind.PlayerCastle, o.GetProperty("x").GetInt32(), o.GetProperty("y").GetInt32())).ToList();
+        for (int i = 0; i < keeps.Count; i++) for (int j = i + 1; j < keeps.Count; j++) Assert.False(keeps[i].Overlaps(keeps[j]));
     }
 
     private async Task<JsonElement> Guest(HttpClient client, string deviceId, string name)

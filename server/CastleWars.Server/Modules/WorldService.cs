@@ -14,13 +14,14 @@ namespace CastleWars.Server.Modules;
 /// </summary>
 public static class WorldService
 {
-    public static async Task<IResult> GetAsync(CastleWarsDb db, IClock clock, Guid accountId, CancellationToken cancellationToken)
-        => JsonResults.From(await RunAsync(db, clock, accountId, null, null, cancellationToken));
+    /// <summary>GET /world?x=&amp;y= : the state map streamed round a focus tile (M10c coordinate jump); the keep by default.</summary>
+    public static async Task<IResult> GetAsync(CastleWarsDb db, IClock clock, Guid accountId, CancellationToken cancellationToken, int focusX = -1, int focusY = -1)
+        => JsonResults.From(await RunAsync(db, clock, accountId, null, null, cancellationToken, focusX, focusY));
 
     public static async Task<IResult> PostAsync(CastleWarsDb db, IClock clock, Guid accountId, string key, WorldRequest request, CancellationToken cancellationToken)
         => JsonResults.From(await RunAsync(db, clock, accountId, key, request, cancellationToken));
 
-    private static async Task<ApiReply> RunAsync(CastleWarsDb db, IClock clock, Guid accountId, string? key, WorldRequest? request, CancellationToken cancellationToken)
+    private static async Task<ApiReply> RunAsync(CastleWarsDb db, IClock clock, Guid accountId, string? key, WorldRequest? request, CancellationToken cancellationToken, int focusX = -1, int focusY = -1)
     {
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         var cityId = await db.Cities.Where(c => c.AccountId == accountId).Select(c => c.Id).SingleAsync(cancellationToken);
@@ -115,7 +116,7 @@ public static class WorldService
         actor.Home = ApplyHome(actor.Home, fx);
         var reply = new WorldReply
         {
-            error = result.Ok ? "" : result.Code, message = result.Message ?? "", world = WorldDesk.View(world, enemy, actor, now),
+            error = result.Ok ? "" : result.Code, message = result.Message ?? "", world = WorldDesk.View(world, enemy, actor, now, focusX, focusY),
             battleTitle = fx.BattleTitle ?? "", battleWinner = fx.Battle?.Winner ?? "", battleSummary = fx.Battle?.Summary ?? ""
         };
         var json = JsonSerializer.Serialize(reply, ProgressService.Json);
