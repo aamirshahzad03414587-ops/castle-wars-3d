@@ -6,7 +6,7 @@ namespace CastleWars.Client
     /// The curtain wall around the whole building grid, built from the stone castle pieces (tools/build_castle.py).
     /// It grows with the City Walls hall: a broken low ring while the hall is missing, a full wall
     /// once it stands, corner towers from stage 2 and mid-wall towers with banners from stage 4.
-    /// The gate sits where the south road leaves the city.
+    /// The gate sits where the south road leaves the city, beyond the river grounds (t88u).
     /// </summary>
     public sealed class CityRampart : MonoBehaviour
     {
@@ -33,26 +33,30 @@ namespace CastleWars.Client
             int stage = wallLevel <= 0 ? 0 : CastleWars.Simulation.BuildingCatalog.VisualStage(wallLevel);
             float size = CastleWars.Simulation.CityGrid.Size * CityTerrain.Cell;
             float min = -Margin, max = size + Margin;
-            float span = max - min;
-            int count = Mathf.Max(4, Mathf.RoundToInt(span / SegmentLength));
-            float seg = span / count;
-            float scale = seg / WallLength;
+            // t88u: the south wall stands beyond the river grounds; the river passes the east and west walls under water gates
+            float south = CityTerrain.SouthWallZ;
             float height = (stage == 0 ? 0.5f : stage == 1 ? 0.75f : 1f) * HeightScale;
-            var corners = new[] { new Vector3(min, 0f, min), new Vector3(max, 0f, min), new Vector3(max, 0f, max), new Vector3(min, 0f, max) };
+            var corners = new[] { new Vector3(min, 0f, south), new Vector3(max, 0f, south), new Vector3(max, 0f, max), new Vector3(min, 0f, max) };
+            float scale = 1f;
             for (int side = 0; side < 4; side++)
             {
                 var a = corners[side];
                 var b = corners[(side + 1) % 4];
+                float span = Vector3.Distance(a, b);
+                int count = Mathf.Max(4, Mathf.RoundToInt(span / SegmentLength));
+                float seg = span / count;
+                scale = seg / WallLength;
                 var dir = (b - a).normalized;
                 // the stone pieces' outer face is their local -Z, so turn it to face away from the city
                 float yaw = Quaternion.LookRotation(-Vector3.Cross(Vector3.up, dir)).eulerAngles.y;
                 for (int i = 0; i < count; i++)
                 {
                     var p = a + dir * (seg * (i + 0.5f));
-                    p.y = Ground(p);
+                    bool water = side % 2 == 1 && CityTerrain.RiverDistance(p.x, p.z) < CityTerrain.RiverValley + seg * 0.5f;
+                    p.y = water ? 0f : Ground(p);
                     bool gate = side == 0 && Mathf.Abs(p.x - GateX) < seg * 0.5f;
                     // a ruined ring has gaps
-                    if (stage == 0 && !gate && Hash(side * 97 + i) % 3 == 0) continue;
+                    if (stage == 0 && !gate && !water && Hash(side * 97 + i) % 3 == 0) continue;
                     if (gate)
                     {
                         var g = ArtLibrary.Spawn("Castle/Castle_Gate", transform, p, 1f, yaw, null);
@@ -60,9 +64,9 @@ namespace CastleWars.Client
                         g.transform.localScale = new Vector3(gs, gs * (stage == 0 ? 0.6f : 0.85f), gs);
                         continue;
                     }
-                    var piece = ArtLibrary.Spawn("Castle/Castle_Wall", transform, p, 1f, yaw, null);
+                    var piece = ArtLibrary.Spawn(water ? "Estate/Estate_WaterGate" : "Castle/Castle_Wall", transform, p, 1f, yaw, null);
                     piece.transform.localScale = new Vector3(scale * 1.03f, scale * height, scale * 0.8f);
-                    if (stage >= 4 && i == count / 2 && side != 0) Tower(p, "Castle/Castle_Tower", scale * 0.75f, yaw, true);
+                    if (stage >= 4 && i == count / 2 && side != 0 && !water) Tower(p, "Castle/Castle_Tower", scale * 0.75f, yaw, true);
                 }
                 if (stage >= 2) Tower(a, "Castle/Castle_Tower", scale * 0.85f, yaw, stage >= 4);
                 else if (stage == 1) Tower(a, "Castle/Castle_WatchTower", scale * 0.9f, yaw, false);

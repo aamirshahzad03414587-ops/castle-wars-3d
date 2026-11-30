@@ -29,7 +29,16 @@ namespace CastleWars.Client
         public const float Cell = 3f;
         /// <summary>Half the width of the building grid in metres.</summary>
         public static float Half => CityGrid.Size * Cell * 0.5f;
-        public static float RiverZ => Center.z - (Half + 20f);
+        /// <summary>t88u: metres of castle grounds between the grid's south edge and the south wall, where the river winds.</summary>
+        public const float SouthBand = 24f;
+        /// <summary>The south wall's line (the gate and the road out sit on it).</summary>
+        public static float SouthWallZ => -(SouthBand - 2f);
+        /// <summary>The river's mean line inside the walls.</summary>
+        public static float RiverZ => -11f;
+        /// <summary>Half-width of the river's valley (banks included).</summary>
+        public const float RiverValley = 7.5f;
+        /// <summary>Where the high street crosses the river on the stone bridge.</summary>
+        public static float BridgeX => Center.x - 1.5f;
         public const float Size = 260f;
         public const float BaseDepth = 3f;
         public const float HeightRange = 34f;
@@ -118,6 +127,8 @@ namespace CastleWars.Client
         {
             float dx = x - Center.x;
             float dz = z - Center.z;
+            // t88u: the plateau runs on south of the grid to the south wall, so the river has flat grounds to wind through
+            if (dz < 0f) dz = -Mathf.Max(0f, -dz - SouthBand);
             // Square-ish plateau for the grid, then hills.
             float edge = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
             float radial = Mathf.Sqrt(dx * dx + dz * dz);
@@ -131,19 +142,42 @@ namespace CastleWars.Client
                 h = rise * noise * 1.5f + Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((plateau - 35f) / 60f)) * 20f;
             }
             float river = RiverDistance(x, z);
-            if (river < 9f)
+            if (river < RiverValley)
             {
-                float t = 1f - Mathf.Clamp01(river / 9f);
+                float t = 1f - Mathf.Clamp01(river / RiverValley);
                 h = Mathf.Lerp(h, -2.6f, Mathf.SmoothStep(0f, 1f, t));
             }
             return h;
         }
 
-        /// <summary>The river runs south of the walls from west to east, curving around the city.</summary>
+        /// <summary>
+        /// t88u: the river comes in through a water gate in the west wall, winds through the castle grounds between the
+        /// halls and the south wall (under the high street's stone bridge and a timber footbridge) and leaves through the
+        /// east wall; beyond the walls it bends south round the hills.
+        /// </summary>
+        public static float RiverCenterZ(float x)
+        {
+            float dx = x - Center.x;
+            float z = RiverZ + Mathf.Sin(dx * 0.085f + 0.6f) * 3f;
+            float outside = Mathf.Max(0f, Mathf.Abs(dx) - (Half + 10f));
+            return z - outside * 0.5f;
+        }
+
         public static float RiverDistance(float x, float z)
         {
-            float riverZ =  RiverZ + Mathf.Sin((x - Center.x) * 0.028f) * 7f + Mathf.Max(0f, Mathf.Abs(x - Center.x) - 60f) * 0.45f;
-            return Mathf.Abs(z - riverZ);
+            return Mathf.Abs(z - RiverCenterZ(x));
+        }
+
+        /// <summary>Ground height for walkers: the terrain, or the bridge deck where the high street crosses the river.</summary>
+        public float WalkHeight(Vector3 p)
+        {
+            float h = HeightAt(p);
+            if (Mathf.Abs(p.x - BridgeX) < 2.4f)
+            {
+                float t = Mathf.Clamp((p.z - RiverCenterZ(BridgeX)) / 9f, -1f, 1f);
+                h = Mathf.Max(h, 0.25f + 1.2f * (1f - t * t));
+            }
+            return h;
         }
 
         private void PaintBase(Vector3 origin)
@@ -160,7 +194,7 @@ namespace CastleWars.Client
                     if (river < 7.5f) dirt = Mathf.Clamp01((7.5f - river) / 3f);
                     // A road from the castle gate to the river ford and on to the region.
                     float roadX = Center.x + Mathf.Sin(wz * 0.05f) * 3f;
-                    if (wz < -CityRampart.Margin && Mathf.Abs(wx - roadX) < 2.6f) dirt = Mathf.Max(dirt, 1f - Mathf.Abs(wx - roadX) / 2.2f);
+                    if (wz < SouthWallZ && Mathf.Abs(wx - roadX) < 2.6f) dirt = Mathf.Max(dirt, 1f - Mathf.Abs(wx - roadX) / 2.2f);
                     float patch = Mathf.PerlinNoise(wx * 0.07f, wz * 0.07f);
                     dirt = Mathf.Max(dirt, Mathf.Clamp01((patch - 0.72f) * 2.5f) * 0.6f);
                     float h = Elevation(wx, wz);
@@ -197,7 +231,8 @@ namespace CastleWars.Client
             int midX = castle.x + castle.width / 2 - 1;
             int midY = castle.y + castle.height / 2 - 1;
             // streets are one cell (3 m) wide with soft edges; lanes to the halls are packed earth
-            Stamp(alpha, origin, new RectInt(midX, -1, 1, castle.y + 1), 2, 0.9f, 0.35f);
+            int south = Mathf.FloorToInt(SouthWallZ / Cell);
+            Stamp(alpha, origin, new RectInt(midX, south, 1, castle.y - south), 2, 0.9f, 0.35f);
             Stamp(alpha, origin, new RectInt(0, midY, CityGrid.Size, 1), 2, 0.85f, 0.35f);
             Stamp(alpha, origin, new RectInt(midX, castle.y + castle.height, 1, CityGrid.Size - castle.y - castle.height), 2, 0.8f, 0.35f);
             // a packed-earth ring lane just inside the walls
@@ -212,19 +247,20 @@ namespace CastleWars.Client
                 int doorY = f.y - 1; // halls face south
                 int targetY = doorY < midY ? midY : midY + 1;
                 int y0 = Mathf.Min(doorY, targetY), y1 = Mathf.Max(doorY, targetY);
-                Stamp(alpha, origin, new RectInt(doorX, y0, 1, y1 - y0 + 1), 1, 0.6f, 0.25f);
+                Stamp(alpha, origin, new RectInt(doorX, y0, 1, y1 - y0 + 1), 1, 0.6f, 0.25f, 0.7f);
             }
-            foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.75f, 0.4f);
+            // t88u: packed earth only under the hall itself, not the whole plot, so grass and props show round it
+            foreach (var f in footprints) Stamp(alpha, origin, f, 1, 0.7f, 0.4f, 1.1f);
             Stamp(alpha, origin, new RectInt(castle.x, castle.y - 1, castle.width, castle.height + 1), 2, 0.9f, 0.5f);
             _data.SetAlphamaps(0, 0, alpha);
             var sig = castle.ToString() + string.Join(";", System.Linq.Enumerable.Select(footprints, f => f.ToString()));
             if (sig != _paintSig) { _paintSig = sig; Overlays(alpha); }
         }
 
-        private void Stamp(float[,,] alpha, Vector3 origin, RectInt cells, int layer, float strength, float feather)
+        private void Stamp(float[,,] alpha, Vector3 origin, RectInt cells, int layer, float strength, float feather, float inset = 0f)
         {
-            float x0 = cells.x * Cell - feather, x1 = (cells.x + cells.width) * Cell + feather;
-            float z0 = cells.y * Cell - feather, z1 = (cells.y + cells.height) * Cell + feather;
+            float x0 = cells.x * Cell - feather + inset, x1 = (cells.x + cells.width) * Cell + feather - inset;
+            float z0 = cells.y * Cell - feather + inset, z1 = (cells.y + cells.height) * Cell + feather - inset;
             int i0 = Mathf.Clamp(Mathf.FloorToInt((x0 - origin.x) / Size * _alphaRes), 0, _alphaRes - 1);
             int i1 = Mathf.Clamp(Mathf.CeilToInt((x1 - origin.x) / Size * _alphaRes), 0, _alphaRes - 1);
             int j0 = Mathf.Clamp(Mathf.FloorToInt((z0 - origin.z) / Size * _alphaRes), 0, _alphaRes - 1);
@@ -239,6 +275,7 @@ namespace CastleWars.Client
                     float dz = Mathf.Max(0f, Mathf.Max(z0 + feather - wz, wz - (z1 - feather)));
                     float w = strength * (1f - Mathf.Clamp01(Mathf.Sqrt(dx * dx + dz * dz) / Mathf.Max(0.01f, feather)));
                     if (w <= 0f) continue;
+                    if (RiverDistance(wx, wz) < RiverValley - 1f) continue; // the street crosses on the bridge, not through the water
                     for (int l = 0; l < 3; l++) alpha[j, i, l] *= 1f - w;
                     alpha[j, i, layer] += w;
                 }
@@ -251,12 +288,13 @@ namespace CastleWars.Client
             water.name = "River";
             Destroy(water.GetComponent<Collider>());
             water.transform.SetParent(transform, false);
-            water.transform.position = new Vector3(Center.x, -1.55f,  RiverZ);
-            water.transform.localScale = new Vector3(Size / 10f, 1f, 3.6f);
+            // one wide sheet under the whole south of the valley; the ground hides it except in the river's bed
+            water.transform.position = new Vector3(Center.x, -1.55f, RiverZ - 24f);
+            water.transform.localScale = new Vector3(Size / 10f, 1f, 6.4f);
             var r = water.GetComponent<Renderer>();
             r.sharedMaterial = ArtLibrary.Material("Water");
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            water.AddComponent<WaterRipple>();
+            water.AddComponent<WaterRipple>().Flow = new Vector2(0.05f, 0.012f);
         }
 
         private void Scenery()
@@ -274,6 +312,7 @@ namespace CastleWars.Client
                 float z = Center.z + (float)(rng.NextDouble() - 0.5) * Size * 0.92f;
                 float dx = Mathf.Abs(x - Center.x), dz = Mathf.Abs(z - Center.z);
                 if (dx < Half + 9f && dz < Half + 9f) continue;
+                if (dx < Half + 9f && z > SouthWallZ - 5f && z < Center.z) continue; // the grounds inside the south wall (see CityDecor)
                 if (RiverDistance(x, z) < 10f) continue;
                 float roadX = Center.x + Mathf.Sin(z * 0.05f) * 3f;
                 if (z < Center.z && Mathf.Abs(x - roadX) < 5f) continue;
@@ -294,6 +333,7 @@ namespace CastleWars.Client
                 float x = Center.x + Mathf.Cos(a) * rad;
                 float z = Center.z + Mathf.Sin(a) * rad;
                 if (z < Center.z - Half + 4f && Mathf.Abs(x - Center.x) < 6f) continue;
+                if (z < Center.z - Half - 4f) continue; // the river grounds are dressed by CityDecor
                 ArtLibrary.Spawn("Nature/" + singles[i % 2], root, new Vector3(x, Elevation(x, z), z), 3.2f, i * 37f);
             }
             for (int i = 0; i < 90; i++)
@@ -308,18 +348,23 @@ namespace CastleWars.Client
             for (int i = 0; i < 40; i++)
             {
                 float x = Center.x - 90f + i * 4.6f + (float)rng.NextDouble() * 2f;
-                float riverZ =  RiverZ + Mathf.Sin((x - Center.x) * 0.028f) * 7f + Mathf.Max(0f, Mathf.Abs(x - Center.x) - 60f) * 0.45f;
+                float riverZ = RiverCenterZ(x);
+                if (Mathf.Abs(x - BridgeX) < 6f) continue;
                 float side = rng.NextDouble() < 0.5 ? -1f : 1f;
-                float z = riverZ + side * (5.5f + (float)rng.NextDouble() * 1.5f);
+                float z = riverZ + side * (4.6f + (float)rng.NextDouble() * 1.2f);
                 ArtLibrary.Spawn("Nature/" + (i % 3 == 0 ? "waterplant_B" : "waterplant_C"), root, new Vector3(x, Elevation(x, z) + 0.02f, z), 6f, i * 53f);
-                if (i % 4 == 0) ArtLibrary.Spawn("Nature/waterlily_B", root, new Vector3(x + 1.5f, -1.5f, riverZ + side * 2.8f), 7f, i * 11f);
+                if (i % 4 == 0) ArtLibrary.Spawn("Nature/waterlily_B", root, new Vector3(x + 1.5f, -1.5f, riverZ + side * 2.2f), 7f, i * 11f);
             }
             // t83u: the stacked-hex KayKit mountains that used to ring the valley are gone. Their grass tops sample the
             // kit atlas's lime swatch (#D3D945), which read as flat bright yellow on a phone; the valley is now framed
             // by the terrain itself rising into grass-and-rock ridges (Poly Haven CC0 terrain layers).
-            // A ford bridge where the road meets the river.
-            float bx = Center.x + Mathf.Sin(( RiverZ) * 0.05f) * 3f;
-            ArtLibrary.Spawn("Neutral/building_bridge_A", root, new Vector3(bx, -0.15f,  RiverZ + Mathf.Sin((bx - Center.x) * 0.028f) * 7f), 5.2f, 0f);
+            // t88u: the high street's stone arch bridge, a timber footbridge downstream and a jetty with a rowing boat
+            ArtLibrary.Spawn("Estate/Estate_Bridge", root, new Vector3(BridgeX, 0f, RiverCenterZ(BridgeX)), 1f, 0f, null);
+            float fx = Center.x + 23f;
+            ArtLibrary.Spawn("Estate/Estate_FootBridge", root, new Vector3(fx, 0f, RiverCenterZ(fx)), 1f, 8f, null);
+            float jx = Center.x - 19f;
+            var jetty = ArtLibrary.Spawn("Estate/Estate_Jetty", root, new Vector3(jx, 0f, RiverCenterZ(jx) + 4.8f), 1f, 0f, null);
+            Spinner.Attach(jetty);
 
 
             _clouds = new GameObject("Clouds").transform;
@@ -347,17 +392,29 @@ namespace CastleWars.Client
         }
     }
 
-    /// <summary>Slowly scrolls the water's smoothness and tint so the river reads as moving water.</summary>
+    /// <summary>
+    /// Slowly pulses the water's smoothness and tint; with a Flow set (the city river, t88u) it also lays a tileable ripple
+    /// texture, made here at start-up, over the water and scrolls it downstream so the river visibly runs.
+    /// </summary>
     public sealed class WaterRipple : MonoBehaviour
     {
+        public Vector2 Flow;
+        public Vector2 Tiling = new Vector2(30f, 8f);
         private Material _m;
         private Color _base;
+        private Vector2 _offset;
+        private static Texture2D _ripples;
 
         private void Start()
         {
             var r = GetComponent<Renderer>();
             _m = r.material;
             _base = _m.GetColor("_BaseColor");
+            if (Flow != Vector2.zero)
+            {
+                _m.SetTexture("_BaseMap", Ripples());
+                _m.SetTextureScale("_BaseMap", Tiling);
+            }
         }
 
         private void Update()
@@ -366,6 +423,40 @@ namespace CastleWars.Client
             float t = Mathf.Sin(Time.time * 0.8f) * 0.5f + 0.5f;
             _m.SetFloat("_Smoothness", Mathf.Lerp(0.86f, 0.95f, t));
             _m.SetColor("_BaseColor", Color.Lerp(_base, _base * 1.08f, t));
+            if (Flow != Vector2.zero)
+            {
+                _offset += Flow * Time.deltaTime;
+                _offset.x = Mathf.Repeat(_offset.x, 1f); _offset.y = Mathf.Repeat(_offset.y + Mathf.Sin(Time.time * 0.5f) * 0.0004f, 1f);
+                _m.SetTextureOffset("_BaseMap", _offset);
+            }
+        }
+
+        /// <summary>A 128x128 tileable ripple sheet: soft light streaks along the flow with a few bright glints.</summary>
+        public static Texture2D Ripples()
+        {
+            if (_ripples != null) return _ripples;
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, name = "RiverRipples" };
+            var px = new Color32[n * n];
+            float tau = Mathf.PI * 2f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = x / (float)n, v = y / (float)n;
+                    float w = Mathf.Sin(tau * (1f * u + 3f * v)) * 0.5f + Mathf.Sin(tau * (2f * u - 5f * v) + 1.3f) * 0.35f
+                              + Mathf.Sin(tau * (3f * u + 7f * v) + 2.1f) * 0.22f + Mathf.Sin(tau * (5f * u - 2f * v) + 0.4f) * 0.18f;
+                    float k = 0.84f + w * 0.1f;
+                    float glint = Mathf.Sin(tau * (4f * u + 11f * v) + 0.7f) * Mathf.Sin(tau * (6f * u - 9f * v) + 2.3f);
+                    if (glint > 0.8f) k += (glint - 0.8f) * 1.2f;
+                    byte c = (byte)Mathf.Clamp(Mathf.RoundToInt(k * 255f), 0, 255);
+                    px[y * n + x] = new Color32(c, c, (byte)Mathf.Clamp(c + 6, 0, 255), 255);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            _ripples = tex;
+            return tex;
         }
     }
 

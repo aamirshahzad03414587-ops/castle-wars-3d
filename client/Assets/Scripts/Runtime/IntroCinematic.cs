@@ -48,14 +48,15 @@ namespace CastleWars.Client
             return intro;
         }
 
-        /// <summary>The road the cart takes: from the river ford north to the keep's south gate.</summary>
+        /// <summary>The road the cart takes: in through the south gate, over the river bridge and north to the keep (t88u).</summary>
         public static Vector3 RoadPoint(float t)
         {
             var gate = CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 3, 3) + new Vector3(0f, 0f, -9f);
-            float z = Mathf.Lerp(CityTerrain.RiverZ + 14f, gate.z, t);
-            float x = Mathf.Lerp(CityTerrain.Center.x + Mathf.Sin(z * 0.05f) * 3f, gate.x, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.6f) / 0.4f)));
+            float z = Mathf.Lerp(CityTerrain.SouthWallZ - 6f, gate.z, t);
+            float road = z < CityTerrain.SouthWallZ ? CityTerrain.Center.x + Mathf.Sin(z * 0.05f) * 3f * Mathf.Clamp01((CityTerrain.SouthWallZ - z) / 6f) : CityTerrain.BridgeX;
+            float x = Mathf.Lerp(road, gate.x, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.7f) / 0.3f)));
             var p = new Vector3(x, 0f, z);
-            p.y = CityTerrain.Instance != null ? CityTerrain.Instance.HeightAt(p) : 0f;
+            p.y = CityTerrain.Instance != null ? CityTerrain.Instance.WalkHeight(p) : 0f;
             return p;
         }
 
