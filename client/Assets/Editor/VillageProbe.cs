@@ -20,7 +20,7 @@ namespace CastleWars.Client.EditorTools
             var cam = new GameObject("cam").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.5f, 0.55f, 0.6f);
             var rt = new RenderTexture(900, 700, 24); cam.targetTexture = rt;
-            foreach (var path in AssetDatabase.FindAssets("t:Model", new[] { "Assets/Resources/Art/Village" }).Select(AssetDatabase.GUIDToAssetPath))
+            foreach (var path in AssetDatabase.FindAssets("t:Model", new[] { System.Environment.GetEnvironmentVariable("CW_PROBE") ?? "Assets/Resources/Art/Village" }).Select(AssetDatabase.GUIDToAssetPath))
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var go = Object.Instantiate(prefab);

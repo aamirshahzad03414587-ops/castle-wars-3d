@@ -279,6 +279,8 @@ namespace CastleWars.Client
             {
                 if (r is SkinnedMeshRenderer skinned) skinned.updateWhenOffscreen = false;
             }
+            bool soldier = role != CharacterRole.Citizen && role != CharacterRole.CitizenWorker;
+            if (soldier) TeamColors.Apply(go, enemy);
             var animator = go.GetComponent<Animator>();
             if (animator != null && animator.isHuman)
             {

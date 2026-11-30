@@ -376,7 +376,7 @@ namespace CastleWars.Client
             var home = new GameObject("Home keep").transform;
             home.SetParent(_sites, false);
             home.position = HomeWorld();
-            ArtLibrary.Spawn("Buildings/building_castle_blue", home, Vector3.zero, TileScale, 215f);
+            ArtLibrary.Spawn("Castle/Castle_Keep", home, Vector3.zero, TileScale * 0.07f, 35f, null);
             var neighbours = new[] { new Vector3(HexW, 0f, 0f), new Vector3(-HexW * 0.5f, 0f, HexDz), new Vector3(-HexW * 0.5f, 0f, -HexDz), new Vector3(HexW * 0.5f, 0f, -HexDz) };
             ArtLibrary.Spawn("Buildings/building_home_A_blue", home, neighbours[1], TileScale, 200f);
             ArtLibrary.Spawn("Buildings/building_windmill_blue", home, neighbours[2], TileScale, 240f);

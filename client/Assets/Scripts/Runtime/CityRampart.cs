@@ -3,7 +3,7 @@ using UnityEngine;
 namespace CastleWars.Client
 {
     /// <summary>
-    /// The curtain wall around the whole building grid, built from the kit's stone wall pieces.
+    /// The curtain wall around the whole building grid, built from the stone castle pieces (tools/build_castle.py).
     /// It grows with the City Walls hall: a broken low ring while the hall is missing, a full wall
     /// once it stands, corner towers from stage 2 and mid-wall towers with banners from stage 4.
     /// The gate sits where the south road leaves the city.
@@ -24,6 +24,10 @@ namespace CastleWars.Client
 
         public static float GateX => CityTerrain.Center.x;
 
+        // Stone pieces from Resources/Art/Castle (tools/build_castle.py) are modelled in metres:
+        // the wall is 6 m long and 7.8 m tall, the round tower 6 m across, the gatehouse 14 m wide.
+        private const float WallLength = 6f, HeightScale = 0.42f;
+
         private void Raise(int wallLevel)
         {
             int stage = wallLevel <= 0 ? 0 : CastleWars.Simulation.BuildingCatalog.VisualStage(wallLevel);
@@ -32,15 +36,16 @@ namespace CastleWars.Client
             float span = max - min;
             int count = Mathf.Max(4, Mathf.RoundToInt(span / SegmentLength));
             float seg = span / count;
-            float scale = seg / 2f; // the kit wall piece is 2 units long
-            float height = stage == 0 ? 0.55f : 1f;
+            float scale = seg / WallLength;
+            float height = (stage == 0 ? 0.5f : stage == 1 ? 0.75f : 1f) * HeightScale;
             var corners = new[] { new Vector3(min, 0f, min), new Vector3(max, 0f, min), new Vector3(max, 0f, max), new Vector3(min, 0f, max) };
             for (int side = 0; side < 4; side++)
             {
                 var a = corners[side];
                 var b = corners[(side + 1) % 4];
                 var dir = (b - a).normalized;
-                float yaw = Quaternion.LookRotation(Vector3.Cross(Vector3.up, dir)).eulerAngles.y;
+                // the stone pieces' outer face is their local -Z, so turn it to face away from the city
+                float yaw = Quaternion.LookRotation(-Vector3.Cross(Vector3.up, dir)).eulerAngles.y;
                 for (int i = 0; i < count; i++)
                 {
                     var p = a + dir * (seg * (i + 0.5f));
@@ -48,26 +53,30 @@ namespace CastleWars.Client
                     bool gate = side == 0 && Mathf.Abs(p.x - GateX) < seg * 0.5f;
                     // a ruined ring has gaps
                     if (stage == 0 && !gate && Hash(side * 97 + i) % 3 == 0) continue;
-                    var piece = ArtLibrary.Spawn(gate ? "Neutral/wall_straight_gate" : "Neutral/wall_straight", transform, p, 1f, yaw);
-                    piece.transform.localScale = new Vector3(scale, scale * height, scale);
-                    if (stage >= 4 && !gate && i == count / 2 && side != 0) Tower(p, "Buildings/building_tower_B_blue", scale * 0.95f, yaw, true);
+                    if (gate)
+                    {
+                        var g = ArtLibrary.Spawn("Castle/Castle_Gate", transform, p, 1f, yaw, null);
+                        float gs = seg * 1.5f / 14.1f;
+                        g.transform.localScale = new Vector3(gs, gs * (stage == 0 ? 0.6f : 0.85f), gs);
+                        continue;
+                    }
+                    var piece = ArtLibrary.Spawn("Castle/Castle_Wall", transform, p, 1f, yaw, null);
+                    piece.transform.localScale = new Vector3(scale * 1.03f, scale * height, scale * 0.8f);
+                    if (stage >= 4 && i == count / 2 && side != 0) Tower(p, "Castle/Castle_Tower", scale * 0.75f, yaw, true);
                 }
-                if (stage >= 2) Tower(a, stage >= 5 ? "Buildings/building_tower_B_blue" : "Buildings/building_tower_A_blue", scale * 1.05f, yaw, stage >= 4);
-                else if (stage == 1) Tower(a, "Buildings/building_tower_base_blue", scale * 1.1f, yaw, false);
-            }
-            if (stage >= 3)
-            {
-                // gate towers either side of the south gate
-                Tower(new Vector3(GateX - seg * 0.75f, 0f, min), "Buildings/building_tower_A_blue", scale * 0.8f, 0f, stage >= 5);
-                Tower(new Vector3(GateX + seg * 0.75f, 0f, min), "Buildings/building_tower_A_blue", scale * 0.8f, 0f, stage >= 5);
+                if (stage >= 2) Tower(a, "Castle/Castle_Tower", scale * 0.85f, yaw, stage >= 4);
+                else if (stage == 1) Tower(a, "Castle/Castle_WatchTower", scale * 0.9f, yaw, false);
             }
         }
 
         private void Tower(Vector3 p, string model, float scale, float yaw, bool flag)
         {
             p.y = Ground(p);
-            ArtLibrary.Spawn(model, transform, p, scale, yaw);
-            if (flag) ArtLibrary.Spawn("Props/flag_blue", transform, p + Vector3.up * scale * 2.3f, scale * 0.9f, yaw);
+            var t = ArtLibrary.Spawn(model, transform, p, 1f, yaw, null);
+            float squat = HeightScale * 1.25f;
+            t.transform.localScale = new Vector3(scale, scale * squat, scale);
+            float top = (model.EndsWith("WatchTower") ? 12.4f : 20.3f) * scale * squat;
+            if (flag) ArtLibrary.Spawn("Props/flag_blue", transform, p + Vector3.up * top, scale * 3f, yaw);
         }
 
         private static float Ground(Vector3 p)

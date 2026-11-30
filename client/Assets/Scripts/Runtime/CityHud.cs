@@ -174,7 +174,7 @@ namespace CastleWars.Client
             var crestIcon = UiSkin.Rect(crest, "Keep", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, -24f));
             var crestImg = UiSkin.Image(crestIcon, null);
             crestImg.preserveAspect = true;
-            StartCoroutine(Later(() => crestImg.sprite = IconFactory.Model("Buildings/building_castle_blue")));
+            StartCoroutine(Later(() => crestImg.sprite = IconFactory.Model("Castle/Castle_Keep", null, 35f)));
             var lvRt = UiSkin.Rect(crest, "Level", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(110f, 48f));
             UiSkin.Image(lvRt, UiSkin.Panel);
             _castleLevel = UiSkin.Text(lvRt, "1", 30f, UiSkin.Gold, TextAlignmentOptions.Center, true);
@@ -211,7 +211,7 @@ namespace CastleWars.Client
 
             // Right-hand thumb buttons
             Round(CityRoot.transform, "FIELD", "Props/flag_red", new Vector2(-120f, 400f), 190f, () => OnField?.Invoke());
-            Round(CityRoot.transform, "KINGDOM", "Buildings/building_castle_blue", new Vector2(-120f, 640f), 170f, () => OnKingdom?.Invoke());
+            Round(CityRoot.transform, "KINGDOM", "Castle/Castle_Keep", new Vector2(-120f, 640f), 170f, () => OnKingdom?.Invoke());
             Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
             Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
             Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
@@ -284,7 +284,7 @@ namespace CastleWars.Client
             var icon = UiSkin.Image(iconRt, null);
             icon.preserveAspect = true;
             icon.raycastTarget = false;
-            StartCoroutine(Later(() => icon.sprite = IconFactory.Model(model, "KayKitAtlas", 200f, 20f, 160)));
+            StartCoroutine(Later(() => icon.sprite = (model.StartsWith("Castle/") ? IconFactory.Model(model, null, 20f, 20f, 160) : IconFactory.Model(model, "KayKitAtlas", 200f, 20f, 160))));
             var tag = UiSkin.Rect(rt, "Label", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(size * 1.1f, 46f));
             UiSkin.Image(tag, UiSkin.Panel);
             UiSkin.Text(tag, label, size > 150f ? 28f : 22f, UiSkin.Gold, TextAlignmentOptions.Center, true);
@@ -416,7 +416,7 @@ namespace CastleWars.Client
         {
             switch (kind)
             {
-                case "RoyalCastle": return IconFactory.Model("Buildings/building_castle_blue");
+                case "RoyalCastle": return IconFactory.Model("Castle/Castle_Keep", null, 35f);
                 case "Barracks": return IconFactory.Model("Buildings/building_barracks_blue");
                 case "ArcheryRange": return IconFactory.Model("Buildings/building_archeryrange_blue");
                 case "Farm": return IconFactory.Model("Buildings/building_windmill_blue");
@@ -430,10 +430,10 @@ namespace CastleWars.Client
                 case "Tavern": return IconFactory.Model("Buildings/building_tavern_blue");
                 case "Academy":
                 case "HeroHall": return IconFactory.Model("Buildings/building_church_blue");
-                case "Watchtower": return IconFactory.Model("Buildings/building_tower_A_blue");
-                case "DefensiveTowers": return IconFactory.Model("Buildings/building_tower_catapult_blue");
+                case "Watchtower": return IconFactory.Model("Castle/Castle_WatchTower", null, 35f);
+                case "DefensiveTowers": return IconFactory.Model("Castle/Castle_Tower", null, 35f);
                 case "Embassy":
-                case "AllianceCenter": return IconFactory.Model("Buildings/building_tower_B_blue");
+                case "AllianceCenter": return IconFactory.Model("Castle/Castle_Tower", null, 35f);
                 case "CityWalls": return IconFactory.Model("Neutral/wall_straight_gate");
                 case "Prison":
                 case "Treasury":

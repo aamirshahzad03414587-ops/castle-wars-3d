@@ -32,16 +32,16 @@ namespace CastleWars.Client
 
         private static readonly Dictionary<BuildingId, Recipe> Recipes = new Dictionary<BuildingId, Recipe>
         {
-            { BuildingId.RoyalCastle, new Recipe("building_castle_blue", "building_tower_B_blue", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
+            { BuildingId.RoyalCastle, new Recipe("Castle/Castle_Keep", "Castle/Castle_Tower", new[] { "barrel", "crate_A_big", "flag_blue" }, true, true) },
             { BuildingId.Barracks, new Recipe("building_barracks_blue", "building_tower_base_blue", new[] { "weaponrack", "target", "barrel" }) },
             { BuildingId.ArcheryRange, new Recipe("building_archeryrange_blue", "Village/Cottage", new[] { "target", "bucket_arrows", "target" }) },
             { BuildingId.CavalryStables, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "sack", "wheelbarrow", "bucket_water" }) },
             { BuildingId.Academy, new Recipe("Village/Manor", "Village/Cottage", new[] { "crate_open", "barrel", "sack" }) },
             { BuildingId.Hospital, new Recipe("Village/Townhouse", "Village/Cottage", new[] { "tent", "bucket_water", "crate_B_small" }) },
             { BuildingId.Marketplace, new Recipe("building_market_blue", "Village/House", new[] { "crate_open", "sack", "barrel" }) },
-            { BuildingId.Embassy, new Recipe("Village/Hall", "building_tower_B_blue", new[] { "flag_blue", "barrel", "crate_A_small" }) },
+            { BuildingId.Embassy, new Recipe("Village/Hall", "Castle/Castle_Tower", new[] { "flag_blue", "barrel", "crate_A_small" }) },
             { BuildingId.Blacksmith, new Recipe("building_blacksmith_blue", "Village/Cottage", new[] { "weaponrack", "barrel", "crate_long_C" }) },
-            { BuildingId.Watchtower, new Recipe("building_tower_A_blue", null, new[] { "flag_blue", "ladder" }) },
+            { BuildingId.Watchtower, new Recipe("Castle/Castle_WatchTower", null, new[] { "flag_blue", "ladder" }) },
             { BuildingId.Warehouse, new Recipe("Village/LongHouse", "Village/Cottage", new[] { "crate_A_big", "crate_long_B", "pallet" }) },
             { BuildingId.Farm, new Recipe("building_grain", "building_windmill_blue", new[] { "sack", "wheelbarrow", "fence_wood_straight" }) },
             { BuildingId.LumberMill, new Recipe("building_lumbermill_blue", "Village/Cottage", new[] { "resource_lumber", "trees_A_cut", "wheelbarrow" }) },
@@ -49,13 +49,13 @@ namespace CastleWars.Client
             { BuildingId.IronMine, new Recipe("building_mine_blue", "building_blacksmith_blue", new[] { "crate_long_C", "barrel", "wheelbarrow" }) },
             { BuildingId.GoldMine, new Recipe("building_mine_blue", "building_well_blue", new[] { "crate_open", "crate_A_small", "wheelbarrow" }) },
             { BuildingId.TrainingGrounds, new Recipe("building_tower_base_blue", "building_barracks_blue", new[] { "target", "weaponrack", "tent" }) },
-            { BuildingId.HeroHall, new Recipe("Village/Hall", "building_tower_A_blue", new[] { "flag_blue", "barrel", "crate_open" }) },
-            { BuildingId.AllianceCenter, new Recipe("building_tower_B_blue", "building_church_blue", new[] { "flag_blue", "flag_blue", "tent" }) },
+            { BuildingId.HeroHall, new Recipe("Village/Hall", "Castle/Castle_WatchTower", new[] { "flag_blue", "barrel", "crate_open" }) },
+            { BuildingId.AllianceCenter, new Recipe("Castle/Castle_Tower", "building_church_blue", new[] { "flag_blue", "flag_blue", "tent" }) },
             { BuildingId.Tavern, new Recipe("Village/House", "building_well_blue", new[] { "barrel", "barrel", "crate_long_A" }) },
             { BuildingId.TradeCenter, new Recipe("building_market_blue", "Village/Townhouse", new[] { "crate_long_B", "sack", "wheelbarrow" }) },
-            { BuildingId.Prison, new Recipe("building_tower_base_blue", "building_tower_A_blue", new[] { "barrel", "crate_B_big" }) },
-            { BuildingId.CityWalls, new Recipe("wall_straight_gate", "building_tower_A_blue", new[] { "flag_blue" }, true, true) },
-            { BuildingId.DefensiveTowers, new Recipe("building_tower_catapult_blue", null, new[] { "projectile_catapult" }) },
+            { BuildingId.Prison, new Recipe("Castle/Castle_WatchTower", "Castle/Castle_Tower", new[] { "barrel", "crate_B_big" }) },
+            { BuildingId.CityWalls, new Recipe("Castle/Castle_Gate", "Castle/Castle_Tower", new[] { "flag_blue" }, true, true) },
+            { BuildingId.DefensiveTowers, new Recipe("Castle/Castle_Tower", null, new[] { "projectile_catapult" }) },
             { BuildingId.Treasury, new Recipe("Village/Manor", "building_well_blue", new[] { "crate_open", "crate_A_big", "barrel" }) }
         };
 
@@ -100,7 +100,7 @@ namespace CastleWars.Client
             {
                 float grand = stage >= 6 ? 1.12f : 1f;
                 var main = SpawnModel(recipe.Main, body, Vector3.zero);
-                float s = FitModel(recipe.Main, main, footprint * (recipe.Annex != null && stage >= 4 ? 0.72f : 0.86f) * (recipe.Main.StartsWith("Village/") ? grand : 1f), ModelScale * grand);
+                float s = FitModel(recipe.Main, main, footprint * (recipe.Annex != null && stage >= 4 ? 0.72f : 0.86f) * (recipe.Main.StartsWith("Village/") || recipe.Main.StartsWith("Castle/") ? grand : 1f), ModelScale * grand);
                 if (recipe.Annex != null && stage >= 4)
                 {
                     main.transform.localPosition = new Vector3(footprint * 0.12f, 0f, footprint * 0.1f);
@@ -122,8 +122,8 @@ namespace CastleWars.Client
                 if (stage >= 3) Fences(body, footprint, stage >= 5);
                 if (stage >= 5 && recipe.Towers == false && id != BuildingId.Watchtower && id != BuildingId.DefensiveTowers)
                 {
-                    var tower = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(footprint * 0.4f, 0f, -footprint * 0.4f));
-                    Fit(tower, footprint * 0.22f, ModelScale * 0.45f);
+                    var tower = SpawnModel("Castle/Castle_WatchTower", body, new Vector3(footprint * 0.4f, 0f, -footprint * 0.4f));
+                    Fit(tower, footprint * 0.2f, 99f);
                 }
                 if (stage >= 6) Standards(body, footprint);
             }
@@ -150,48 +150,66 @@ namespace CastleWars.Client
             return view;
         }
 
+        /// <summary>
+        /// The Royal Castle, built from the stone pieces in Resources/Art/Castle (tools/build_castle.py, CC0 textures):
+        /// stage 1 a keep inside a timber palisade, 2 corner towers, 3 a stone curtain wall, 4 four towers and banners,
+        /// 5 a gatehouse, 6 the great keep with its donjon.
+        /// </summary>
         private static void Castle(Transform body, int stage, float footprint)
         {
-            float grand = 1f + (stage - 1) * 0.04f;
-            var keep = ArtLibrary.Spawn("Buildings/building_castle_blue", body, Vector3.zero);
-            Fit(keep, footprint * 0.66f, ModelScale * grand);
+            var keep = SpawnModel(stage >= 6 ? "Castle/Castle_GreatKeep" : "Castle/Castle_Keep", body, Vector3.zero);
+            float k = Fit(keep, footprint * (stage >= 6 ? 0.6f : 0.5f), 99f);
+            if (stage >= 6) k *= 13.1f / 16.9f; // pieces round the great keep keep the stage-5 scale
             float r = footprint * 0.43f;
-            // Stage 1: a timber palisade around the keep.
-            if (stage <= 2)
-            {
-                Ring(body, "Neutral/fence_wood_straight", r, 0.6f, stage >= 2 ? 1 : 2);
-            }
-            else
-            {
-                Ring(body, "Neutral/fence_stone_straight", r, 0.62f, 1);
-            }
+            if (stage <= 2) Ring(body, "Neutral/fence_wood_straight", r, 0.6f, 2);
+            else StoneRing(body, r, k, stage >= 5);
             if (stage >= 2)
             {
-                Corner(body, "Buildings/building_tower_A_blue", r, new[] { 0 }, 0.42f);
-                Corner(body, "Buildings/building_tower_A_blue", r, new[] { 1 }, 0.42f);
+                CastleTower(body, new Vector3(-r, 0f, -r), k);
+                CastleTower(body, new Vector3(r, 0f, -r), k);
             }
             if (stage >= 3)
             {
-                Prop(body, "Props/barrel", new Vector3(r * 0.55f, 0f, -r * 0.7f));
-                Prop(body, "Props/crate_A_big", new Vector3(r * 0.7f, 0f, -r * 0.5f));
-                Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, -r * 0.75f), 90f);
+                Prop(body, "Props/barrel", new Vector3(r * 0.55f, 0f, r * 0.62f));
+                Prop(body, "Props/crate_A_big", new Vector3(r * 0.7f, 0f, r * 0.45f));
+                Prop(body, "Props/weaponrack", new Vector3(-r * 0.6f, 0f, r * 0.66f), 90f);
             }
             if (stage >= 4)
             {
-                Corner(body, "Buildings/building_tower_B_blue", r, new[] { 2, 3 }, 0.5f);
+                CastleTower(body, new Vector3(-r, 0f, r), k);
+                CastleTower(body, new Vector3(r, 0f, r), k);
                 Standards(body, footprint * 0.8f);
             }
             if (stage >= 5)
             {
-                var gate = ArtLibrary.Spawn("Neutral/wall_straight_gate", body, new Vector3(0f, 0f, r + 0.1f), 1f, 0f);
-                Fit(gate, footprint * 0.34f, ModelScale * 0.5f);
-                var cat = ArtLibrary.Spawn("Buildings/building_tower_catapult_blue", body, new Vector3(-r * 0.62f, 0f, r * 0.3f), 1f, 180f);
-                Fit(cat, footprint * 0.18f, ModelScale * 0.5f);
+                var gate = SpawnModel("Castle/Castle_Gate", body, new Vector3(0f, 0f, r));
+                gate.transform.localScale = Vector3.one * k;
             }
-            if (stage >= 6)
+        }
+
+        private static void CastleTower(Transform body, Vector3 at, float k)
+        {
+            var t = SpawnModel("Castle/Castle_Tower", body, at);
+            t.transform.localScale = Vector3.one * k;
+        }
+
+        /// <summary>Stone curtain wall round the keep: three pieces a side, the front middle left open for the gate.</summary>
+        private static void StoneRing(Transform body, float r, float k, bool gate)
+        {
+            const int perSide = 3;
+            float seg = 2f * r / perSide;
+            for (int side = 0; side < 4; side++)
             {
-                var church = ArtLibrary.Spawn("Buildings/building_church_blue", body, new Vector3(r * 0.55f, 0f, r * 0.45f), 1f, 180f);
-                Fit(church, footprint * 0.22f, ModelScale * 0.5f);
+                float yaw = side * 90f;
+                var dir = Quaternion.Euler(0f, yaw, 0f);
+                for (int i = 0; i < perSide; i++)
+                {
+                    if (side == 0 && i == perSide / 2) continue; // gateway (gatehouse from stage 5)
+                    var pos = dir * new Vector3(-r + seg * (i + 0.5f), 0f, r);
+                    var w = SpawnModel("Castle/Castle_Wall", body, pos, yaw);
+                    // the wall piece is 6 m long; stretch its length to the segment, keep the castle's stone scale for height
+                    w.transform.localScale = new Vector3(seg / 6f * 1.04f, k, k);
+                }
             }
         }
 
@@ -199,19 +217,18 @@ namespace CastleWars.Client
         {
             int segments = 2 + Mathf.Min(2, stage / 2);
             float seg = wide / segments;
+            float k = Mathf.Min(deep * 0.5f / 5.8f, seg / 6f);
             for (int i = 0; i < segments; i++)
             {
                 float x = -wide * 0.5f + seg * (i + 0.5f);
-                string piece = i == segments / 2 ? "Neutral/wall_straight_gate" : "Neutral/wall_straight";
-                var w = ArtLibrary.Spawn(piece, body, new Vector3(x, 0f, 0f));
-                Fit(w, seg * 1.02f, ModelScale * 0.8f);
+                bool gate = i == segments / 2;
+                var w = SpawnModel(gate ? "Castle/Castle_Gate" : "Castle/Castle_Wall", body, new Vector3(x, 0f, 0f));
+                w.transform.localScale = gate ? Vector3.one * Mathf.Min(k, seg / 14.1f * 1.1f) : new Vector3(seg / 6f * 1.02f, k, k);
             }
             if (stage >= 3)
             {
-                var a = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(-wide * 0.5f, 0f, 0f));
-                Fit(a, deep * 0.4f, ModelScale * 0.5f);
-                var b = ArtLibrary.Spawn("Buildings/building_tower_A_blue", body, new Vector3(wide * 0.5f, 0f, 0f));
-                Fit(b, deep * 0.4f, ModelScale * 0.5f);
+                CastleTower(body, new Vector3(-wide * 0.5f, 0f, 0f), k * 0.8f);
+                CastleTower(body, new Vector3(wide * 0.5f, 0f, 0f), k * 0.8f);
             }
             if (stage >= 5) Standards(body, deep);
         }
@@ -334,19 +351,19 @@ namespace CastleWars.Client
 
         private static GameObject SpawnModel(string model, Transform parent, Vector3 pos, float yaw = 0f)
         {
-            bool village = model.StartsWith("Village/");
+            bool village = model.StartsWith("Village/") || model.StartsWith("Castle/");
             return ArtLibrary.Spawn(Path(model), parent, pos, 1f, yaw + (village ? VillageYaw : 0f), village ? null : "KayKitAtlas");
         }
 
         private static float FitModel(string model, GameObject go, float maxExtent, float scale)
         {
             // village houses are built in real metres, so only the plot size limits them
-            return Fit(go, maxExtent, model.StartsWith("Village/") ? 99f : scale);
+            return Fit(go, maxExtent, model.StartsWith("Village/") || model.StartsWith("Castle/") ? 99f : scale);
         }
 
         private static string Path(string model)
         {
-            if (model.StartsWith("Village/")) return model;
+            if (model.StartsWith("Village/") || model.StartsWith("Castle/")) return model;
             if (model.StartsWith("building_grain") || model.StartsWith("wall_") || model.StartsWith("fence_") || model.StartsWith("building_scaffolding")) return "Neutral/" + model;
             return "Buildings/" + model;
         }
