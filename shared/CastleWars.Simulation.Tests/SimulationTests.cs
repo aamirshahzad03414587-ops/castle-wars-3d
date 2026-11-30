@@ -247,6 +247,7 @@ public class CityEngineTests
     public void Offline_progress_splits_production_at_the_moment_an_upgrade_finishes()
     {
         var city = TestStarts.Repaired(T0);
+        city.Buildings.Single(b => b.Kind == BuildingId.RoyalCastle).Level = 2; // a farm may not rise above the castle
         city.Resources = city.Resources
             .Set(ResourceId.Gold, 2000m)
             .Set(ResourceId.Lumber, 2000m)

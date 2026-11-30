@@ -105,6 +105,15 @@ public class ServerTests : IAsyncLifetime
         var done = await Json(await client.GetAsync("/api/city"));
         Assert.Equal(1, Building(done.RootElement, "Farm").GetProperty("level").GetInt32());
         Assert.False(Building(done.RootElement, "Farm").GetProperty("busy").GetBoolean());
+        // t75u rank rules on the server: the farm may not pass the level-1 castle; the castle lists what it needs
+        var farmRow = Building(done.RootElement, "Farm");
+        Assert.Equal("above_castle", farmRow.GetProperty("blockCode").GetString());
+        var aboveCastle = await Send(client, "/api/city/buildings/" + farmRow.GetProperty("id").GetString() + "/upgrade", "farm-above-keep", new { });
+        Assert.Equal("above_castle", (await Json(aboveCastle)).RootElement.GetProperty("error").GetString());
+        var keepRow = Building(done.RootElement, "RoyalCastle");
+        Assert.Equal("castle_needs", keepRow.GetProperty("blockCode").GetString());
+        Assert.Equal("LumberMill", keepRow.GetProperty("needs").EnumerateArray().Single().GetProperty("id").GetString());
+        Assert.True(farmRow.GetProperty("perHour").EnumerateArray().Single().GetProperty("amount").GetInt32() > 0);
 
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(1);
         var later = await Json(await client.GetAsync("/api/city"));
@@ -510,7 +519,7 @@ public class ServerTests : IAsyncLifetime
         var placed = await Send(client, "/api/city/buildings", "q-farm-1", new { buildingId = "Farm", x = 0, y = 0 });
         Assert.True(placed.IsSuccessStatusCode, await placed.Content.ReadAsStringAsync());
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
-        await Lift("Quester", 1, 0, 2000);
+        await Lift("Quester", 2, 0, 2000); // farm level 2 needs a level-2 castle (t75u)
         var farmId = Building((await Json(await client.GetAsync("/api/city"))).RootElement, "Farm").GetProperty("id").GetString();
         var up = await Send(client, "/api/city/buildings/" + farmId + "/upgrade", "q-farm-02", new { });
         Assert.Equal(HttpStatusCode.OK, up.StatusCode); // 88 s

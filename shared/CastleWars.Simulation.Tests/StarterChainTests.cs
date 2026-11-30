@@ -115,7 +115,7 @@ public class StarterChainTests
             case "c1_oath": case "s_keep2": case "s_keep3": case "s_keep4": case "s_keep5": case "s_keep6":
                 Build(L, BuildingId.RoyalCastle, step.Target); return;
             case "s_farm": Build(L, BuildingId.Farm, 1); return;
-            case "s_farm3": Build(L, BuildingId.Farm, 3); return;
+            case "s_farm3": Build(L, BuildingId.Farm, 2); return;
             case "s_mill": Build(L, BuildingId.LumberMill, 1); return;
             case "s_quarry": Build(L, BuildingId.StoneQuarry, 1); return;
             case "s_mine": Build(L, BuildingId.IronMine, 1); return;
@@ -125,7 +125,7 @@ public class StarterChainTests
             case "s_warehouse": Build(L, BuildingId.Warehouse, 1); return;
             case "s_hospital": Build(L, BuildingId.Hospital, 1); return;
             case "s_speed":
-                if (t.BuildSecondsLeft <= 0) { Build(L, BuildingId.Farm, 2); return; }
+                if (t.BuildSecondsLeft <= 0) { Build(L, BuildingId.LumberMill, 1); return; }
                 var fx = ProgressionDesk.Apply(L.P, new DeskRequest { action = "use_item", itemId = "speed_build_5m", target = "build", count = 1 }, L.City, L.Now, 1, out var r, t);
                 Assert.True(r.Ok, r.Message);
                 var job = L.City.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > L.Now).OrderBy(b => b.FinishesAt).First();
@@ -152,7 +152,12 @@ public class StarterChainTests
                 if (L.P.eventProgress >= e.Tiers[0]) { Desk(L, new DeskRequest { action = "claim_event", tier = 1 }); return; }
                 if (e.Event == QuestEvent.Train) Train(L, Math.Max(1, e.Tiers[0] - L.P.eventProgress));
                 else if (e.Event == QuestEvent.Gather) Gather(L);
-                else Build(L, BuildingId.LumberMill, BuildingLevel(L, BuildingId.LumberMill) + 1);
+                else
+                {
+                    int keep = BuildingLevel(L, BuildingId.RoyalCastle);
+                    var low = new[] { BuildingId.LumberMill, BuildingId.Farm, BuildingId.StoneQuarry, BuildingId.Barracks }.First(k => BuildingLevel(L, k) < keep);
+                    Build(L, low, BuildingLevel(L, low) + 1);
+                }
                 return;
             }
             default: throw new InvalidOperationException("no script for " + step.Id);
@@ -176,6 +181,14 @@ public class StarterChainTests
         ActionResult a = have == null
             ? CityEngine.Place(L.City, Guid.NewGuid(), kind, Spots[L.Spot].x, Spots[L.Spot].y, L.Now)
             : CityEngine.Upgrade(L.City, have.Id, L.Now);
+        if (!a.Ok && a.Code == RuleCodes.CastleNeeds)
+        {
+            // the castle lists the halls it needs; a lord builds the first missing one
+            var need = CityEngine.MissingForCastle(L.City, have!.Level + 1)[0];
+            L.Log.Add($"  castle needs {need.kind} {need.level}");
+            Build(L, need.kind, need.level);
+            return;
+        }
         if (!a.Ok)
         {
             Assert.Equal(RuleCodes.CannotAfford, a.Code);

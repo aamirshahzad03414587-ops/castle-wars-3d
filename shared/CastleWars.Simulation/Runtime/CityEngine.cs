@@ -22,6 +22,8 @@ namespace CastleWars.Simulation
         public const string Busy = "busy";
         public const string MaxLevel = "max_level";
         public const string NotFound = "not_found";
+        public const string AboveCastle = "above_castle";
+        public const string CastleNeeds = "castle_needs";
     }
 
     public sealed class PlacedBuilding
@@ -303,6 +305,11 @@ namespace CastleWars.Simulation
                 return Fail(settled, RuleCodes.MaxLevel, "This building has reached level 30.");
             }
             int castleLevel = CastleLevel(settled.State);
+            string rule = RankBlock(settled.State, building, out var rankMessage);
+            if (rule.Length > 0)
+            {
+                return Fail(settled, rule, rankMessage);
+            }
             if (QueueUsed(settled.State, now) >= BuildingCatalog.QueueSlotsForCastleLevel(castleLevel))
             {
                 return Fail(settled, RuleCodes.QueueFull, "Every mason is already at work.");
@@ -324,6 +331,46 @@ namespace CastleWars.Simulation
                 Accrued = settled.Accrued,
                 Spent = spentFrom.Subtract(settled.State.Resources)
             };
+        }
+
+        /// <summary>
+        /// The rank rules for raising <paramref name="building"/> one level (t75u): a hall never rises above the Royal
+        /// Castle, and the castle needs its listed halls first. Returns "" when allowed, else a RuleCodes value.
+        /// </summary>
+        public static string RankBlock(CityState city, PlacedBuilding building, out string message)
+        {
+            message = "";
+            int next = building.Level + 1;
+            int castle = CastleLevel(city);
+            if (building.Kind != BuildingId.RoyalCastle)
+            {
+                if (next > castle)
+                {
+                    message = "No hall may stand above the Royal Castle: raise the castle to level " + next + " first.";
+                    return RuleCodes.AboveCastle;
+                }
+                return "";
+            }
+            var missing = MissingForCastle(city, next);
+            if (missing.Count > 0)
+            {
+                message = "The Royal Castle needs " + UpgradeRules.Describe(missing) + " before level " + next + ".";
+                return RuleCodes.CastleNeeds;
+            }
+            return "";
+        }
+
+        /// <summary>Castle needs for <paramref name="target"/> that the city does not meet yet.</summary>
+        public static List<(BuildingId kind, int level)> MissingForCastle(CityState city, int target)
+        {
+            var missing = new List<(BuildingId, int)>();
+            foreach (var need in UpgradeRules.CastleNeeds(target))
+            {
+                int have = 0;
+                foreach (var b in city.Buildings) if (b.Kind == need.kind && b.Level > have) have = b.Level;
+                if (have < need.level) missing.Add(need);
+            }
+            return missing;
         }
 
         public static IReadOnlyList<BuildOption> BuildOptions(CityState settledCity, DateTimeOffset now)

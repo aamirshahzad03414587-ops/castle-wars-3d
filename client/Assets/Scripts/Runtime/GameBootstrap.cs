@@ -456,6 +456,14 @@ namespace CastleWars.Client
             if (building.busy) body = "Masons at work on level " + building.nextLevel + ".";
             else if (building.level >= BuildingCatalog.MaxLevel) body = "This hall stands at its full height.";
             else body = "Next: level " + building.nextLevel + " · " + FormatSpan(TimeSpan.FromSeconds(building.nextSeconds)) + (string.IsNullOrEmpty(building.blockMessage) ? "" : "\n<color=#F26B59>" + building.blockMessage + "</color>");
+            // production by level and time (t75u): what the hall makes per hour now and after the upgrade
+            if (building.perHour != null && building.perHour.Length > 0)
+            {
+                var now = string.Join(", ", System.Array.ConvertAll(building.perHour, p => p.amount.ToString("N0") + " " + p.id + "/h"));
+                var next = building.nextPerHour != null && building.nextPerHour.Length > 0 && building.level < BuildingCatalog.MaxLevel
+                    ? "  →  " + string.Join(", ", System.Array.ConvertAll(building.nextPerHour, p => p.amount.ToString("N0") + "/h")) : "";
+                body = "<color=#8CDB73>Makes " + now + next + "</color>\n" + body;
+            }
             string button = building.busy || building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
                 building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.canUpgrade);

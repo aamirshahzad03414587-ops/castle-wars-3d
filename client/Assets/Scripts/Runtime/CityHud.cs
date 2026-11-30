@@ -238,6 +238,11 @@ namespace CastleWars.Client
                 var amount = UiSkin.Text(amountRt, "0", 38f, UiSkin.Parchment, TextAlignmentOptions.BottomLeft, false);
                 amount.fontStyle = FontStyles.Bold;
                 amount.textWrappingMode = TextWrappingModes.NoWrap;
+                // long purses shrink to fit the chip instead of being cut off (was "1,216/2,84")
+                amount.enableAutoSizing = true;
+                amount.fontSizeMin = 22f;
+                amount.fontSizeMax = 38f;
+                amount.overflowMode = TextOverflowModes.Overflow;
                 var rateRt = UiSkin.Rect(chip, "Rate", new Vector2(0f, 0f), new Vector2(1f, 0.45f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(-92f, 0f));
                 var rate = UiSkin.Text(rateRt, "", 24f, UiSkin.Good, TextAlignmentOptions.TopLeft);
                 rate.textWrappingMode = TextWrappingModes.NoWrap;
@@ -380,7 +385,7 @@ namespace CastleWars.Client
                 float amount = 0f, cap = 0f, rate = 0f;
                 if (city.resources != null) foreach (var r in city.resources) if (r.id == pair.Key) amount = r.amount;
                 if (city.storage != null) foreach (var s in city.storage) if (s.id == pair.Key) { cap = s.cap; rate = s.perHour; }
-                pair.Value.text = Format(Mathf.FloorToInt(amount)) + (cap > 0f && pair.Key != "tickets" && pair.Key != "gold" ? "<size=62%><color=#A89F8C>/" + Format(Mathf.FloorToInt(cap)) + "</color></size>" : "");
+                pair.Value.text = Format(Mathf.FloorToInt(amount)) + (cap > 0f && pair.Key != "tickets" && pair.Key != "gold" ? "<size=62%><color=#A89F8C>/" + Short(Mathf.FloorToInt(cap)) + "</color></size>" : "");
                 var rt = _rates[pair.Key];
                 if (Mathf.Abs(rate) < 0.01f) rt.text = "";
                 else
@@ -518,11 +523,18 @@ namespace CastleWars.Client
 
         public static string Cap(string id) => string.IsNullOrEmpty(id) ? id : char.ToUpperInvariant(id[0]) + id.Substring(1);
 
+        /// <summary>Caps always in short form (2.8K, 41K, 1.2M) so a purse and its cap fit one chip.</summary>
+        public static string Short(int n)
+        {
+            if (n >= 1000 && n < 10000) return (n / 1000f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K";
+            return Format(n);
+        }
+
         public static string Format(int n)
         {
-            if (n >= 1000000) return (n / 1000000f).ToString("0.0") + "M";
-            if (n >= 10000) return (n / 1000f).ToString("0.0") + "K";
-            return n.ToString("#,0");
+            if (n >= 1000000) return (n / 1000000f).ToString(n >= 10000000 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + "M";
+            if (n >= 10000) return (n / 1000f).ToString(n >= 100000 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + "K";
+            return n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 }

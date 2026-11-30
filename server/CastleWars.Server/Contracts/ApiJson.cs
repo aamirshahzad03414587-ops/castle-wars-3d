@@ -47,6 +47,11 @@ public sealed class BuildingRow
     public string BlockMessage { get; set; } = "";
     public bool BespokeMesh { get; set; }
     public CostRow[] Costs { get; set; } = Array.Empty<CostRow>();
+    /// <summary>Royal Castle only: halls still needed for the next level (id = building kind, amount = level).</summary>
+    public CostRow[] Needs { get; set; } = Array.Empty<CostRow>();
+    /// <summary>Per-hour output now and at the next level (resource buildings).</summary>
+    public CostRow[] PerHour { get; set; } = Array.Empty<CostRow>();
+    public CostRow[] NextPerHour { get; set; } = Array.Empty<CostRow>();
 }
 
 public sealed class BuildOptionRow

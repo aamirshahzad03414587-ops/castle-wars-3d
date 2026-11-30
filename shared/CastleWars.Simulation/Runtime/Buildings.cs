@@ -251,7 +251,9 @@ namespace CastleWars.Simulation
             if (resource == ResourceId.HeroXp) return 800m + heroHallLevel * 600m;
             if (resource == ResourceId.Shards) return 40m + heroHallLevel * 35m;
             decimal castle = 1800m + castleLevel * 900m + castleLevel * castleLevel * 140m;
-            return castle + warehouseLevel * 2500m;
+            // t75u: storage keeps pace with the steep costs past the starter band, so every level stays reachable
+            double grow = castleLevel <= UpgradeRules.StarterBand ? 1.0 : Math.Pow(1.20, castleLevel - UpgradeRules.StarterBand);
+            return decimal.Round(castle * (decimal)grow, 0) + warehouseLevel * 2500m;
         }
 
         public static decimal ProtectedAmount(ResourceId resource, int warehouseLevel)
@@ -339,12 +341,14 @@ namespace CastleWars.Simulation
                 ironCost += RoundInt(12 * Math.Pow(n, 1.45));
             }
             // four materials only (t68u): the old gold price is folded half into lumber and half into stone
+            // t75u: past the starter band every level costs a growing premium on top of the power curve
+            double steep = UpgradeRules.CostFactor(def.Id, level);
             var cost = ResourceBag.Of(
-                (ResourceId.Food, RoundInt(food * Math.Pow(n, 1.50))),
-                (ResourceId.Lumber, RoundInt((wood + gold * 0.5) * Math.Pow(n, 1.62))),
-                (ResourceId.Stone, RoundInt((stone + gold * 0.5) * Math.Pow(n, 1.66))),
-                (ResourceId.Ore, ironCost));
-            int time = Math.Max(20, RoundInt(seconds * Math.Pow(n, 2.65)));
+                (ResourceId.Food, RoundInt(food * Math.Pow(n, 1.50) * steep)),
+                (ResourceId.Lumber, RoundInt((wood + gold * 0.5) * Math.Pow(n, 1.62) * steep)),
+                (ResourceId.Stone, RoundInt((stone + gold * 0.5) * Math.Pow(n, 1.66) * steep)),
+                (ResourceId.Ore, RoundInt(ironCost * steep)));
+            int time = Math.Max(20, RoundInt(seconds * Math.Pow(n, 2.65) * UpgradeRules.TimeFactor(level)));
             var production = new ResourceBag();
             for (int i = 0; i < def.Production.Length; i++)
             {
@@ -369,6 +373,62 @@ namespace CastleWars.Simulation
         private static int RoundInt(double value)
         {
             return (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        }
+    }
+
+    /// <summary>
+    /// Upgrade rules (t75u): no hall may rise above the Royal Castle, the castle needs named halls at set levels before it
+    /// can rise, and costs climb steeply once a lord leaves the starter band (levels 1-6 keep their old prices so the
+    /// starter chain stays tuned).
+    /// </summary>
+    public static class UpgradeRules
+    {
+        public const int StarterBand = 6;
+
+        /// <summary>Cost multiplier for reaching <paramref name="level"/>: 1 up to level 6, then 16 % compounding per level
+        /// (22 % for the castle itself). Level 10 costs about 1.8×, level 20 about 8×, level 30 about 35× the old curve.</summary>
+        public static double CostFactor(BuildingId id, int level)
+        {
+            if (level <= StarterBand) return 1.0;
+            return Math.Pow(id == BuildingId.RoyalCastle ? 1.22 : 1.16, level - StarterBand);
+        }
+
+        /// <summary>Build-time multiplier: 8 % compounding past level 6.</summary>
+        public static double TimeFactor(int level) => level <= StarterBand ? 1.0 : Math.Pow(1.08, level - StarterBand);
+
+        private static readonly (BuildingId kind, int level)[][] Early =
+        {
+            new (BuildingId, int)[0],                                                                   // 0 (unused)
+            new (BuildingId, int)[0],                                                                   // 1: repair the ruin
+            new[] { (BuildingId.Farm, 1), (BuildingId.LumberMill, 1) },                                 // 2
+            new[] { (BuildingId.Farm, 2), (BuildingId.StoneQuarry, 1), (BuildingId.Barracks, 1) },      // 3
+            new[] { (BuildingId.IronMine, 1), (BuildingId.Academy, 1), (BuildingId.Warehouse, 1) },     // 4
+            new[] { (BuildingId.LumberMill, 3), (BuildingId.Hospital, 1), (BuildingId.Barracks, 2) },   // 5
+            new[] { (BuildingId.Farm, 4), (BuildingId.Warehouse, 3), (BuildingId.Barracks, 3) },        // 6
+        };
+
+        /// <summary>The halls (and their levels) the Royal Castle needs before it can be raised to <paramref name="target"/>.</summary>
+        public static IReadOnlyList<(BuildingId kind, int level)> CastleNeeds(int target)
+        {
+            if (target < Early.Length) return target < 0 ? Early[0] : Early[target];
+            var list = new List<(BuildingId, int)>
+            {
+                (BuildingId.Warehouse, target - 2), (BuildingId.CityWalls, target - 2), (BuildingId.Farm, target - 2),
+                (BuildingId.LumberMill, target - 2), (BuildingId.StoneQuarry, target - 2),
+                (BuildingId.Barracks, target - 3), (BuildingId.IronMine, target - 3)
+            };
+            if (target >= 10) { list.Add((BuildingId.Academy, target - 4)); list.Add((BuildingId.Hospital, target - 4)); }
+            if (target >= 15) { list.Add((BuildingId.Watchtower, target - 6)); list.Add((BuildingId.Blacksmith, target - 6)); }
+            if (target >= 20) { list.Add((BuildingId.DefensiveTowers, target - 8)); list.Add((BuildingId.TrainingGrounds, target - 8)); }
+            return list;
+        }
+
+        /// <summary>Human line for missing castle needs, e.g. "Farm level 4, Warehouse level 3".</summary>
+        public static string Describe(IEnumerable<(BuildingId kind, int level)> needs)
+        {
+            var parts = new List<string>();
+            foreach (var n in needs) parts.Add(BuildingCatalog.Get(n.kind).Name + " level " + n.level);
+            return string.Join(", ", parts);
         }
     }
 }

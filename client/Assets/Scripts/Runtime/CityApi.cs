@@ -51,6 +51,9 @@ namespace CastleWars.Client
         public string blockMessage;
         public bool bespokeMesh;
         public CostDto[] costs;
+        public CostDto[] needs;
+        public CostDto[] perHour;
+        public CostDto[] nextPerHour;
     }
 
     [Serializable]

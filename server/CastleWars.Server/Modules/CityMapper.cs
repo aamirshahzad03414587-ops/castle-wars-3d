@@ -1,3 +1,4 @@
+using System.Linq;
 using CastleWars.Server.Contracts;
 using CastleWars.Server.Infrastructure;
 using CastleWars.Simulation;
@@ -127,6 +128,12 @@ public static class CityMapper
                 code = RuleCodes.Busy;
                 message = "Masons are already working here.";
             }
+            else if (CityEngine.RankBlock(state, building, out var rankMessage) is { Length: > 0 } rank)
+            {
+                can = false;
+                code = rank;
+                message = rankMessage;
+            }
             else if (queueFull)
             {
                 can = false;
@@ -158,7 +165,12 @@ public static class CityMapper
                 BlockCode = code,
                 BlockMessage = message,
                 BespokeMesh = def.BespokeMesh,
-                Costs = spec == null ? Array.Empty<CostRow>() : Costs(spec.Cost)
+                Costs = spec == null ? Array.Empty<CostRow>() : Costs(spec.Cost),
+                Needs = building.Kind == BuildingId.RoyalCastle && building.Level < BuildingCatalog.MaxLevel
+                    ? CityEngine.MissingForCastle(state, building.Level + 1).Select(n => new CostRow { Id = n.kind.ToString(), Amount = n.level }).ToArray()
+                    : Array.Empty<CostRow>(),
+                PerHour = building.Level > 0 ? Costs(BuildingCatalog.Level(building.Kind, building.Level).ProductionPerHour) : Array.Empty<CostRow>(),
+                NextPerHour = spec == null ? Array.Empty<CostRow>() : Costs(spec.ProductionPerHour)
             });
         }
 

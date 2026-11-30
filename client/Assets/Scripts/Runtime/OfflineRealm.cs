@@ -613,6 +613,7 @@ namespace CastleWars.Client
                 bool can = true;
                 if (b.Level >= BuildingCatalog.MaxLevel) { can = false; code = RuleCodes.MaxLevel; message = "This building has reached level 30."; }
                 else if (busy) { can = false; code = RuleCodes.Busy; message = "Masons are already working here."; }
+                else if (CityEngine.RankBlock(state, b, out var rankMessage) is string rank && rank.Length > 0) { can = false; code = rank; message = rankMessage; }
                 else if (queueFull) { can = false; code = RuleCodes.QueueFull; message = "Every mason is already at work."; }
                 else if (spec != null && !state.Resources.CanAfford(spec.Cost)) { can = false; code = RuleCodes.CannotAfford; message = "The stores cannot cover that."; }
                 buildings.Add(new BuildingDto
@@ -620,7 +621,10 @@ namespace CastleWars.Client
                     id = b.Id.ToString(), kind = b.Kind.ToString(), name = def.Name, level = b.Level, x = b.X, y = b.Y, width = def.Width, height = def.Height,
                     stage = BuildingCatalog.VisualStage(b.Level), busy = busy, finishesAt = busy ? b.FinishesAt.Value.ToUniversalTime().ToString("o") : "",
                     nextLevel = b.Level >= BuildingCatalog.MaxLevel ? b.Level : next, nextSeconds = spec != null ? spec.Seconds : 0, canUpgrade = can,
-                    blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost)
+                    blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost),
+                    needs = b.Kind == BuildingId.RoyalCastle && b.Level < BuildingCatalog.MaxLevel ? CityEngine.MissingForCastle(state, b.Level + 1).Select(n => new CostDto { id = n.kind.ToString(), amount = n.level }).ToArray() : new CostDto[0],
+                    perHour = b.Level > 0 ? Costs(BuildingCatalog.Level(b.Kind, b.Level).ProductionPerHour) : new CostDto[0],
+                    nextPerHour = spec == null ? new CostDto[0] : Costs(spec.ProductionPerHour)
                 });
             }
             var options = CityEngine.BuildOptions(state, now).Select(o => new BuildOptionDto

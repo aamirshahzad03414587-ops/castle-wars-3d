@@ -59,6 +59,14 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Test/capture hook OfflineRealm.Lift(keep, gold, materials) (mirrors the server tests' Lift helper; never used by the game).
 - Weak: DMs stored in the state world jsonb (cap 600 / 60 per pair); small profanity list; old saves map campaign progress by index; Coinage research now pointless; chain fast with speed-ups; HUD status toast hidden behind open panels; HUD resource numbers clip at 4+ digits with cap ("1,216/2,84"); chat is poll-only.
 
+## 2026-11-30 ~21:10 Dubai (UTC+4) — t75u step 1: upgrade rules (branch continents-m7 off quests-m6, local only)
+- No hall may rise above the Royal Castle (rule `above_castle`); the castle needs named halls per level (`castle_needs`): 2 Farm 1 + Lumber Mill 1; 3 Farm 2, Quarry 1, Barracks 1; 4 Iron Mine 1, Academy 1, Warehouse 1; 5 Mill 3, Hospital 1, Barracks 2; 6 Farm 4, Warehouse 3, Barracks 3; 7+ Warehouse/Walls/Farm/Mill/Quarry at L-2, Barracks/Mine at L-3, +Academy/Hospital L-4 from 10, Watchtower/Blacksmith L-6 from 15, Towers/Training Grounds L-8 from 20 (`UpgradeRules.CastleNeeds`).
+- Costs: levels 1-6 unchanged (starter chain still tuned); past 6 every level costs +16 % compounding (castle +22 %), build time +8 % compounding. Storage caps grow 20 % per castle level past 6 so every level stays affordable (test proves every level of every hall fits the storage a lord can have when it unlocks).
+- Production by level and time: resource halls' hourly output grows every level (tested 1-30) and accrues by the hour; the building card shows "Makes N/h → next N/h". Server and offline city payloads carry needs / perHour / nextPerHour.
+- Starter quest "Full granaries" is now Farm level 2 (a keep-2 farm can't reach 3). Playthrough: keep 6 in ~1.1 h, 0 min waiting.
+- HUD resource chips auto-size and caps use short form (2.8K, 41K) — the "1,216/2,84" clipping is fixed.
+- Tests: sim 109/109 (new UpgradeRulesTests ×6), server 21/21 (rank rules over the API), EditMode 11/11.
+
 ## Backlog t75u (noted 30 Nov 19:20 Dubai, after the t74u quests/gold/chat slice)
 - 4 continents with their own terrain: desert, jungle, snowy winter, rainy/watery marsh. Clarified (t76u): one state = one world/server = all 4 continents together on ONE map; 900-1,000 players TOTAL per state (e.g. state 001), not per continent. Much larger map; new players land on a random continent of their state.
 - Castle exterior changes shape per level: small house at level 1 growing into a big castle.

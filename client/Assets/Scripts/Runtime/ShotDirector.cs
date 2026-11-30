@@ -400,6 +400,18 @@ namespace CastleWars.Client
                 city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
                 var castle = Find(city, "RoyalCastle");
                 if (castle != null && castle.canUpgrade) city = Mut(realm, "/api/city/buildings/" + castle.id + "/upgrade", "{}", city);
+                // t75u: the castle lists the halls it needs; raise (or place) those first
+                castle = Find(city, "RoyalCastle");
+                if (castle != null && castle.needs != null)
+                    foreach (var need in castle.needs)
+                    {
+                        var hall = Find(city, need.id);
+                        if (hall == null)
+                        {
+                            foreach (var p in Plan) if (p.kind == need.id) city = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + p.kind + "\",\"x\":" + p.x + ",\"y\":" + p.y + "}", city);
+                        }
+                        else if (hall.canUpgrade) city = Mut(realm, "/api/city/buildings/" + hall.id + "/upgrade", "{}", city);
+                    }
                 foreach (var p in Plan)
                 {
                     if (Find(city, p.kind) != null) continue;
