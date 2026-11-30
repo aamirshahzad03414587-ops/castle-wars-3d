@@ -3,7 +3,7 @@
 #
 #   castlewars-api    free web service (Docker), spins down after 15 min idle, ~1 min cold start
 #   castlewars-db     free Postgres 1 GB — EXPIRES 30 DAYS AFTER CREATION (14-day grace, then deleted; no backups)
-#   castlewars-kv     free Key Value 25 MB, in-memory only (optional: the API falls back to its in-process
+#   castlewars-kv     (not deployed) free Key Value 25 MB, in-memory only (optional: the API falls back to its in-process
 #                     rate limiter when Redis is missing or restarting; delete this block if the workspace
 #                     already uses its one free Key Value instance)
 
@@ -34,26 +34,17 @@ services:
         fromDatabase:
           name: castlewars-db
           property: connectionString # postgresql:// URL; the API converts it for Npgsql
-      - key: ConnectionStrings__Redis
-        fromService:
-          type: keyvalue
-          name: castlewars-kv
-          property: connectionString # redis:// URL; optional, see above
+      # ConnectionStrings__Redis is left unset on the live free service: the API uses its in-process rate
+      # limiter. To add the optional free Key Value later, restore the keyvalue block and a fromService
+      # entry (type keyvalue, name castlewars-kv, property connectionString).
       - key: Kingdom__CastleCap
         value: "1000"
-
-  - type: keyvalue
-    name: castlewars-kv
-    plan: free
-    region: frankfurt
-    maxmemoryPolicy: allkeys-lru # rate-limit counters only; safe to evict
-    ipAllowList: [] # internal connections only
 
 databases:
   - name: castlewars-db
     plan: free
     region: frankfurt
-    databaseName: castlewars
-    user: castlewars
+    databaseName: castlewars_db # matches the live instance dpg-dc6mpc7lk1mc73f9kggg-a (created 30 Nov 2026)
+    user: castlewars_db_user
     postgresMajorVersion: "16"
     ipAllowList: [] # internal connections only (the API connects over Render's private network)
