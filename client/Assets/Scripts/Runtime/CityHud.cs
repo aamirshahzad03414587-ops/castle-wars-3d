@@ -50,6 +50,9 @@ namespace CastleWars.Client
         public Action OnCollect;
         public Action OnField;
         public Action OnUpgrade;
+        public Action OnTrain;
+        public Button TrainButton;
+        private RectTransform _detailBody;
         public Action<string> OnBuild;
         public Action<int> OnPreset;
         public Action OnToggleDay;
@@ -302,6 +305,10 @@ namespace CastleWars.Client
             DetailCost.richText = true;
             UpgradeButton = UiSkin.Button(card, "UPGRADE", new Vector2(1f, 0f), new Vector2(-170f, 72f), new Vector2(300f, 104f), () => OnUpgrade?.Invoke(), true, 38f);
             UpgradeLabel = UpgradeButton.GetComponentInChildren<TextMeshProUGUI>();
+            TrainButton = UiSkin.Button(card, "TRAIN", new Vector2(1f, 0f), new Vector2(-170f, 186f), new Vector2(300f, 96f), () => OnTrain?.Invoke(), false, 36f);
+            TrainButton.name = "HallTrain";
+            TrainButton.gameObject.SetActive(false);
+            _detailBody = bodyRt;
             UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
             DetailRoot.SetActive(false);
 
@@ -445,6 +452,14 @@ namespace CastleWars.Client
             UpgradeButton.gameObject.SetActive(!string.IsNullOrEmpty(button));
             UpgradeButton.interactable = canPress;
             UpgradeButton.GetComponent<Image>().sprite = canPress ? UiSkin.ButtonGold : UiSkin.ButtonDisabled;
+            ShowTrain(false);
+        }
+
+        /// <summary>The TRAIN button on a drill hall's card (barracks, archery range, stables).</summary>
+        public void ShowTrain(bool on)
+        {
+            TrainButton.gameObject.SetActive(on);
+            _detailBody.offsetMax = new Vector2(on ? -330f : -26f, -92f);
         }
 
         public void HideHall()

@@ -895,6 +895,26 @@ namespace CastleWars.Client
             View(game, keep0 + new Vector3(-4f, 0f, -6f), ZoomBands.CityDefault + 6f, 25f, 30f);
             yield return Real(1.5f);
             CaptureClean("splash_art", 1920, 1080);
+            // t87u part 2 (b): the training screen (live soldier on the spotlit pedestal)
+            game.Select("Barracks");
+            yield return Real(1f);
+            yield return Capture("110_hall_train_button");
+            game.Training.Open("Barracks");
+            yield return Real(2.5f);
+            yield return Capture("111_training_swordsman");
+            game.Training.Pick("spearman");
+            yield return Real(2f);
+            yield return Capture("112_training_spearman");
+            game.Training.Close();
+            game.Select("ArcheryRange");
+            if (game.SelectedKind == "ArcheryRange")
+            {
+                game.Training.Open("ArcheryRange");
+                yield return Real(2.5f);
+                yield return Capture("113_training_archer");
+                game.Training.Close();
+            }
+            game.Deselect();
         }
 
         private IEnumerator EstateShots(GameBootstrap game)

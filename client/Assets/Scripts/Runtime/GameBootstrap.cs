@@ -32,6 +32,7 @@ namespace CastleWars.Client
         public KingGuide Guide { get; private set; }
         public LoadingScreen Loading { get; private set; }
         public CastleUpgradePanel Castle { get; private set; }
+        public TrainingPanel Training { get; private set; }
         public ChapterPanel Chapter { get; private set; }
         public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
@@ -115,6 +116,8 @@ namespace CastleWars.Client
             Hud.OnCloseDetail += Deselect;
             Loading = LoadingScreen.Create(Hud.transform);
             Castle = CastleUpgradePanel.Create(this);
+            Training = TrainingPanel.Create(this);
+            Hud.OnTrain += () => { if (TrainingPanel.IsDrillHall(SelectedKind)) Training.Open(SelectedKind); };
             if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
             Kingdom.Status = message => Hud.ShowStatus(message);
@@ -664,7 +667,8 @@ namespace CastleWars.Client
             }
             string button = building.busy || building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
-                building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.canUpgrade);
+                building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.canUpgrade || building.kind == "RoyalCastle");
+            Hud.ShowTrain(TrainingPanel.IsDrillHall(building.kind) && building.level >= 1);
         }
 
         private void ShowCell(int x, int y)
