@@ -25,6 +25,7 @@ namespace CastleWars.Client
         private TextMeshProUGUI _head, _title, _goal, _reward, _next, _count;
         private RectTransform _fill;
         private Button _claim;
+        public Button ClaimButton => _claim;
         private TextMeshProUGUI _claimLabel;
         private float _lastRead = -99f;
         private int _keySeq;

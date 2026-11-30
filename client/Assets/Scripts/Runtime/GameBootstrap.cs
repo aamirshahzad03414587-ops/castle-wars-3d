@@ -28,6 +28,8 @@ namespace CastleWars.Client
         public ShopPanel Shop { get; private set; }
         public ChatPanel Chat { get; private set; }
         public QuestTracker Tracker { get; private set; }
+        public KingGuide Guide { get; private set; }
+        public IntroCinematic Intro { get; set; }
         public WorldMapPresenter WorldMap { get; private set; }
         public CityPayloadDto City => _city;
         public bool Busy => _refreshing || _pending > 0;
@@ -37,6 +39,17 @@ namespace CastleWars.Client
         private DateTime _serverNow;
         private DateTime _receivedAt;
         private string _selectedId;
+
+        /// <summary>The kind of the hall whose card is open (empty when none).</summary>
+        public string SelectedKind
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(_selectedId) || _city == null || _city.buildings == null || Hud == null || !Hud.DetailRoot.activeSelf) return "";
+                foreach (var b in _city.buildings) if (b.id == _selectedId) return b.kind;
+                return "";
+            }
+        }
         private int _cellX = -1;
         private int _cellY = -1;
         private string _pickedKind;
@@ -115,6 +128,7 @@ namespace CastleWars.Client
             Tracker.Status = message => Hud.ShowStatus(message);
             Tracker.Changed = Refresh;
             Tracker.OpenDetails = () => Kingdom.Open(Tracker.Current != null && Tracker.Current.finished ? "QUESTS" : "CAMPAIGN");
+            Guide = KingGuide.Create(this);
             WorldMap = gameObject.AddComponent<WorldMapPresenter>();
             WorldMap.Bind(Api, Cam, Hud, Alliance);
             Alliance.OpenMap = view => WorldMap.Open(view);
@@ -343,7 +357,8 @@ namespace CastleWars.Client
             {
                 Api.Progress(reply =>
                 {
-                    if (reply.progress != null && reply.progress.campaign != null && reply.progress.campaign.index == 0) Kingdom.Open("CAMPAIGN");
+                    // t84u: a new lord sees the cart arrive at the ruin, then the King's advisor guides the first builds
+                    if (reply.progress != null && reply.progress.campaign != null && reply.progress.campaign.index == 0 && !IntroCinematic.Seen) Intro = IntroCinematic.Play(this, null);
                 }, _ => { });
             }
         }
