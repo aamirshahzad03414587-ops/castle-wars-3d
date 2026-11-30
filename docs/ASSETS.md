@@ -13,6 +13,11 @@ tile is a 3D mesh rendered with lights and shadows.
 | Spear (spearmen) | `Assets/Resources/Art/Weapons/Spear.fbx` | Quaternius "Spear", https://poly.pizza/m/fH1zmvjPNx | CC0 1.0 |
 | Ground textures: grass/rock, dirt trail, cobblestone (diffuse + normal) | `Assets/Resources/Art/Terrain` | Poly Haven: `aerial_grass_rock`, `rocky_trail`, `cobblestone_floor_08`, https://polyhaven.com/textures | CC0 1.0 |
 | Sky (HDR panorama) | `Assets/Art/Sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr` | Poly Haven "Kloofendal 48d Partly Cloudy (Pure Sky)", https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 |
+| Realistic troops: Swordsman (Great Helm Knight), Spearman (Man-at-Arms, Great Helm shield grafted on), Cavalry rider (Plate Armour Knight), Commander (Knight Commander), bandits (Chain Mail Knight, Knight Errant, Black Knight), Townsman (Squire) | `Assets/Resources/Art/Humans/*.fbx` + `Humans/Textures` | **Knights** pack by vinish.dev, https://vinish.dev/free-3d-models/knights/ | **CC BY 4.0** — credit: "Knights" by vinish.dev (https://vinish.dev/free-3d-models/knights/), CC BY 4.0 (`Art/LICENSE-vinish-knights-CC-BY-4.0.txt`, `CREDITS-vinish-knights.txt`) |
+| Longsword (swordsmen, commander, riders); anvil, hay cart, market stall, stone well, wall torch, weapon rack (imported, not placed yet) | `Assets/Resources/Art/Weapons/Longsword.fbx`, `Art/Props2` | **Medieval** pack by vinish.dev, https://vinish.dev/free-3d-models/ | **CC BY 4.0** — credit lines in `Art/CREDITS-vinish-medieval.txt` |
+| Archer (Male Ranger outfit) and Peasant outfit, with the Superhero Male head and hair | `Assets/Resources/Art/Humans/Archer.fbx`, `Peasant.fbx` | Quaternius **Modular Character Outfits – Fantasy** (free Standard) and **Universal Base Characters** (Standard), https://quaternius.com | CC0 1.0 (`Art/LICENSE-Quaternius-ModularOutfits.txt`, `LICENSE-Quaternius-UniversalBaseCharacters.txt`) |
+| Humanoid animations (idle, walk, jog, sword combos, block, hit, death, aim/shoot, sit, cheer) retargeted onto every human | `Assets/Resources/Art/Anim/UAL1.fbx`, `UAL2.fbx` | Quaternius **Universal Animation Library** 1 and 2 (Standard), https://quaternius.com | CC0 1.0 (`Art/LICENSE-Quaternius-UAL.txt`) |
+| Timber-frame houses (Cottage, House, Townhouse, Hall, LongHouse, Manor) used for 14 city halls | `Assets/Resources/Art/Village/*.fbx` + `Village/Textures` | Built in Blender by `tools/build_village.py` from the Quaternius **Medieval Village MegaKit** (Standard), https://quaternius.com | CC0 1.0 (`Art/LICENSE-Quaternius-MedievalVillage.txt`) |
 | Title and heading font | `Assets/Art/Fonts/Cinzel.ttf` → `Resources/Fonts/Cinzel SDF.asset` | Google Fonts, Cinzel by Natanael Gama | SIL Open Font License 1.1 (`OFL-Cinzel.txt`) |
 | Body font | `Assets/Art/Fonts/FiraSans-SemiBold.ttf` → `Resources/Fonts/Fira SDF.asset` | Google Fonts, Fira Sans by Carrois / Mozilla | SIL Open Font License 1.1 (`OFL-FiraSans.txt`) |
 | TextMesh Pro essentials (LiberationSans fallback) | `Assets/TextMesh Pro` | Unity TextMesh Pro package | Unity Companion License / OFL for LiberationSans |
@@ -30,16 +35,18 @@ medieval kingdom, so only human characters remain. Bandit camps use the human Ba
 - **Buildings**: `BuildingVisuals` assembles each hall from kit pieces. Each building has six visual stages
   (levels 1–5, 6–10, …, 26–30): the main model grows, then annexes, towers, walls, banners and props are added.
   A hall under construction shows a scaffold and a `BUILDING` badge.
-- **Troops**: exactly four types, each trained at tiers T1–T6.
-  - Swordsman: Knight with sword and badge shield (bandit: Barbarian with axe and round shield).
-  - Spearman: Knight with rectangle shield and spear (bandit: Barbarian with round shield and spear).
-  - Archer: Rogue with bow (bandit: Barbarian with bow).
-  - Cavalry: Knight (or Barbarian) seated on the animated horse. The rider keeps a saddle pose and swings through an upper-body animation mask.
+- **Troops** (realistic since M1): exactly four types, each trained at tiers T1–T6. All are Unity Humanoid rigs driven by the CC0 Universal Animation Library through Playables.
+  - Swordsman: Great Helm Knight with longsword and heater shield (bandit: Chain Mail Knight).
+  - Spearman: Man-at-Arms with his pole weapon and a grafted shield (bandit: Knight Errant with a 2.5 m spear).
+  - Archer: Quaternius Ranger with a thickened 1.45 m bow in the left hand.
+  - Cavalry: Plate Armour Knight (bandit: Black Knight) with longsword on the animated horse; the rider swings through a humanoid upper-body mask.
+  Materials are rebuilt at import as URP Lit from a Blender-written manifest (`Art/HumanMaterials.json`, `Art/VillageMaterials.json`), because FBX drops the glTF texture links.
   `WeaponHold` keeps the bow upright and the spear upright on the march, levelling it for a stab.
 - **Lighting**: URP with a sun that casts soft shadows, a moon, a day/night cycle, SSAO, fog, ACES tonemapping and mild bloom in one global volume.
 
 ## Known art limits
 
-- KayKit characters are stylised, big-headed "chibi" figures. They are real rigged and animated humans but they are not realistic.
+- The KayKit chibi figures are no longer used for troops. The castle, towers and walls are still the stylised KayKit set, so realistic knights stand beside cartoon-proportioned keeps.
+- The bow pose uses the UAL pistol aim/shoot clips (there is no free CC0 bow-draw clip), so the draw is approximate.
 - The horse is from a different artist (Quaternius) and is lower-poly than the riders.
 - There is no audio yet.
