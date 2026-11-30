@@ -920,6 +920,10 @@ namespace CastleWars.Client
         }
 
         public void ConfirmPlacementForShots() => ConfirmPlacement();
+        public void MovePlacementForShots(int x, int y) => MovePlacement(x, y);
+        public void RotatePlacementForShots() => RotatePlacement();
+        public bool PlacementOk => _placeOk;
+        public bool Placing => _placing != null;
 
         private void BuildSelected(string kind, Action done)
         {

@@ -123,6 +123,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "halls") { yield return HallShots(game); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grounds") { yield return GroundsShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "water") { yield return WaterShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "grid") { yield return GridShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "dumpkit")
             {
                 foreach (var folder in new[] { "Nature", "Props", "Props2", "Neutral", "Buildings", "Village", "Tiles" })
@@ -485,7 +486,7 @@ namespace CastleWars.Client
                         var hall = Find(city, need.id);
                         if (hall == null)
                         {
-                            foreach (var p in Plan) if (p.kind == need.id) city = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + p.kind + "\",\"x\":" + p.x + ",\"y\":" + p.y + "}", city);
+                            foreach (var p in Plan) if (p.kind == need.id) city = PlacePlan(realm, p.kind, p.x, p.y, city);
                         }
                         else if (hall.canUpgrade) city = Mut(realm, "/api/city/buildings/" + hall.id + "/upgrade", "{}", city);
                     }
@@ -494,7 +495,7 @@ namespace CastleWars.Client
                     if (Find(city, p.kind) != null) continue;
                     var opt = Option(city, p.kind);
                     if (opt == null || !opt.available) continue;
-                    city = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + p.kind + "\",\"x\":" + p.x + ",\"y\":" + p.y + "}", city);
+                    city = PlacePlan(realm, p.kind, p.x, p.y, city);
                 }
                 // keep producers and the military halls a little behind the keep
                 var list = new List<BuildingDto>(city.buildings);
@@ -978,16 +979,16 @@ namespace CastleWars.Client
                 {
                     var (kind, level) = rows[r][i];
                     var def = BuildingCatalog.Get((BuildingId)Enum.Parse(typeof(BuildingId), kind));
-                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, level, i * 6, 1, def.Width, def.Height, true);
+                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, level, L(i * 6), L(1), def.Width, def.Height, true);
                 }
-                var mid = CityTerrain.CellCenter(9, 1, 4, 4);
+                var mid = CityTerrain.CellCenter(L(9), L(1), 4, 4);
                 View(game, mid + new Vector3(0f, 0f, 2f), 46f, 0f, 34f);
                 yield return Settle(40);
                 int spinners = lineup.GetComponentsInChildren<Spinner>().Length;
                 Note("estate row " + r + ": " + spinners + " moving part(s)");
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("70_estate_row_" + r);
-                View(game, CityTerrain.CellCenter(3, 1, 4, 4) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
+                View(game, CityTerrain.CellCenter(L(1), L(1), 3, 3) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
                 yield return Settle(30);
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("71_estate_close_" + r);
@@ -1056,6 +1057,129 @@ namespace CastleWars.Client
 
         /// <summary>t88u: the dressed city (lamps, fences, gardens, goods) and the river through the grounds with its bridges.</summary>
         /// <summary>M10b (t101u): wells, the water tower, the water chip on the HUD, population on the keep card, and thirsty villagers.</summary>
+        /// <summary>M10c: the 4 m interior grid (placement overlay green / red, a turned hall, roads and planters, more land) and the 1200-tile state map (tile search, chunk streaming).</summary>
+        private IEnumerator GridShots(GameBootstrap game, OfflineRealm realm)
+        {
+            Progress(realm, 6);
+            realm.FastForward(TimeSpan.FromHours(2));
+            Call(realm, "POST", "/api/city/collect", "{}");
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            yield return Real(3f);
+            CloseSplashes();
+            var city = game.City;
+            Note("grid: land " + (city.grid != null ? city.grid.size : 0) + " next " + (city.grid != null ? city.grid.nextSize + " at keep " + city.grid.nextKeepLevel : "-") + ", " + city.buildings.Length + " buildings");
+            string kind = null;
+            foreach (var k in new[] { "Marketplace", "TrainingGrounds", "Tavern", "Academy", "Hospital", "Embassy", "Treasury", "Blacksmith" })
+            {
+                var o = Option(city, k);
+                if (o != null && o.available && Find(city, k) == null) { kind = k; break; }
+            }
+            Note("placement kind " + (kind ?? "none"));
+            if (kind != null && KingGuide.FreeCell(city, kind, out int fx, out int fy))
+            {
+                var o = Option(city, kind);
+                game.PlaceWithOverlay(kind, fx + (o.width - 1) / 2, fy + (o.height - 1) / 2);
+                yield return Settle(10);
+                var at = CityTerrain.CellCenter(fx, fy, o.width, o.height);
+                View(game, at + new Vector3(0f, 0f, 2f), 34f, 20f, 48f);
+                yield return Real(1.2f);
+                Note("placement green ok=" + game.PlacementOk);
+                yield return Capture("180_placement_green");
+                game.MovePlacementForShots(CityGrid.CastleX + 2, CityGrid.CastleY + 1);
+                View(game, CityTerrain.CellCenter(CityGrid.CastleX, CityGrid.CastleY, 6, 6) + new Vector3(0f, 0f, -2f), 38f, 20f, 48f);
+                yield return Real(1.2f);
+                Note("placement red ok=" + game.PlacementOk);
+                yield return Capture("181_placement_red");
+                game.MovePlacementForShots(fx + (o.width - 1) / 2, fy + (o.height - 1) / 2);
+                game.RotatePlacementForShots();
+                yield return Real(0.5f);
+                game.ConfirmPlacementForShots();
+                yield return Settle(30);
+                var placed = Find(game.City, kind);
+                Note("placed " + kind + (placed != null ? " @" + placed.x + "," + placed.y + " rot " + placed.rotation + " " + placed.width + "x" + placed.height : " FAILED"));
+                if (placed != null)
+                {
+                    View(game, CityTerrain.CellCenter(placed.x, placed.y, placed.width, placed.height), 30f, 30f, 40f);
+                    yield return Real(1.5f);
+                    game.Hud.CityRoot.SetActive(false);
+                    yield return Capture("182_hall_rotated_" + placed.rotation);
+                    game.Hud.CityRoot.SetActive(true);
+                }
+            }
+            // a paved lane from the street with planters beside it (instant 1x1 tiles, the overlay keeps laying)
+            game.Deselect();
+            int roadX = CityGrid.CastleX + 2, roadY = CityGrid.CastleY - 1;
+            int laid = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                var r = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"Road\",\"x\":" + (roadX + i) + ",\"y\":" + (roadY - 1) + "}", null);
+                if (r != null) laid++;
+            }
+            for (int i = 0; i < 3; i++) Mut(realm, "/api/city/buildings", "{\"buildingId\":\"Decoration\",\"x\":" + (roadX + i * 2) + ",\"y\":" + (roadY - 2) + "}", null);
+            reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(30);
+            Note("roads laid " + laid);
+            View(game, CityTerrain.CellCenter(roadX, roadY - 2, 6, 2), 26f, 15f, 46f);
+            yield return Real(1.5f);
+            game.Hud.CityRoot.SetActive(false);
+            yield return Capture("183_roads_planters");
+            game.Hud.CityRoot.SetActive(true);
+            // more land: the realm clock runs until the purse covers the next ring
+            string unlock = "";
+            for (int d = 0; d < 12; d++)
+            {
+                var res = Call(realm, "POST", "/api/city/land/unlock", "{}");
+                var m = JsonUtility.FromJson<MutationDto>(res);
+                unlock = m != null && string.IsNullOrEmpty(m.error) ? "ok" : (m != null ? m.error + " " + m.message : res);
+                if (unlock == "ok") break;
+                realm.FastForward(TimeSpan.FromHours(12));
+                Call(realm, "POST", "/api/city/collect", "{}");
+            }
+            reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(60);
+            Note("land unlock: " + unlock + " -> " + (game.City.grid != null ? game.City.grid.size : 0));
+            View(game, CityTerrain.KeepCenter + new Vector3(0f, 0f, -10f), ZoomBands.CityDefault + 40f, 25f, 55f);
+            yield return Real(2f);
+            yield return Capture("184_land_" + (game.City.grid != null ? game.City.grid.size : 0));
+            game.Select("RoyalCastle");
+            yield return Settle(20);
+            yield return Capture("185_keep_card_land");
+            game.Deselect();
+            // the state map: tile coordinates, 3x3 streamed chunks, jump to the capital
+            bool ready = false; game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(30);
+            var v = game.WorldMap.View;
+            Note("map home: focus " + v.focusX + ":" + v.focusY + " chunks " + v.chunks.Count + " objects " + v.objects.Count + " keeps " + v.nearby.Count + " markers built " + game.WorldMap.MarkersBuilt);
+            View(game, WorldMapPresenter.Origin + new Vector3(0f, 0f, 4f), 60f, 30f, 40f);
+            yield return Settle(30);
+            game.WorldMap.Select(v.you.id);
+            yield return Capture("186_map_tiles_home");
+            game.WorldMap.TypeCoords((WorldGrid.StateTiles / 2) + ":" + (WorldGrid.StateTiles / 2 + 8));
+            yield return Settle(60);
+            v = game.WorldMap.View;
+            Note("map jump: focus " + v.focusX + ":" + v.focusY + " chunks " + string.Join(" ", v.chunks) + " objects " + v.objects.Count + " markers built " + game.WorldMap.MarkersBuilt + " pooled " + game.WorldMap.PooledMarkers);
+            View(game, WorldMapPresenter.Origin, 90f, 30f, 44f);
+            yield return Settle(30);
+            yield return Capture("187_map_jump_coords");
+            game.WorldMap.JumpHome();
+            yield return Settle(60);
+            Note("map back home: markers built " + game.WorldMap.MarkersBuilt + " pooled " + game.WorldMap.PooledMarkers);
+            game.WorldMap.Close();
+        }
+
         private IEnumerator WaterShots(GameBootstrap game, OfflineRealm realm)
         {
             Progress(realm, 6);
@@ -1072,11 +1196,13 @@ namespace CastleWars.Client
             CloseSplashes();
             yield return Real(4f);
             CloseSplashes();
-            var well = CityTerrain.CellCenter(8, 9, 1, 1);
+            var wellB = Find(game.City, "Well");
+            var well = wellB != null ? CityTerrain.CellCenter(wellB.x, wellB.y, wellB.width, wellB.height) : CityTerrain.KeepCenter;
             View(game, well + new Vector3(0f, 0f, 1f), 16f, 30f, 32f);
             yield return Real(1.5f);
             yield return Capture("170_well_hud_water");
-            var tower = CityTerrain.CellCenter(20, 5, 2, 2);
+            var towerB = Find(game.City, "WaterTower");
+            var tower = towerB != null ? CityTerrain.CellCenter(towerB.x, towerB.y, towerB.width, towerB.height) : CityTerrain.KeepCenter;
             View(game, tower, 22f, 210f, 26f);
             yield return Real(1.5f);
             game.Hud.CityRoot.SetActive(false);
@@ -1190,8 +1316,8 @@ namespace CastleWars.Client
                 {
                     // the city wall with its gatehouse
                     var wd = BuildingCatalog.Get(BuildingId.CityWalls);
-                    BuildingVisuals.Create(lineup, "lineupwall", "CityWalls", 12, 6, 1, wd.Width, wd.Height, true);
-                    View(game, CityTerrain.CellCenter(6, 1, wd.Width, wd.Height) + new Vector3(0f, 0f, 1f), 30f, 0f, 26f);
+                    BuildingVisuals.Create(lineup, "lineupwall", "CityWalls", 12, L(6), L(1), wd.Width, wd.Height, true);
+                    View(game, CityTerrain.CellCenter(L(6), L(1), wd.Width, wd.Height) + new Vector3(0f, 0f, 1f), 30f, 0f, 26f);
                     yield return Settle(40);
                     Note("walls: " + lineup.GetComponentsInChildren<Spinner>().Length + " moving part(s)");
                     game.Hud.CityRoot.SetActive(false);
@@ -1203,14 +1329,14 @@ namespace CastleWars.Client
                 {
                     var kind = rows[r][i];
                     var def = BuildingCatalog.Get((BuildingId)Enum.Parse(typeof(BuildingId), kind));
-                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, 3, i * 6, 1, def.Width, def.Height, true);
+                    BuildingVisuals.Create(lineup, "lineup" + r + i, kind, 3, L(i * 6), L(1), def.Width, def.Height, true);
                 }
-                View(game, CityTerrain.CellCenter(9, 1, 4, 4) + new Vector3(0f, 0f, 2f), 46f, 0f, 34f);
+                View(game, CityTerrain.CellCenter(L(9), L(1), 4, 4) + new Vector3(0f, 0f, 2f), 46f, 0f, 34f);
                 yield return Settle(40);
                 Note("hall row " + r + ": " + lineup.GetComponentsInChildren<Spinner>().Length + " moving part(s)");
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("14" + r + "_halls_row_" + r);
-                View(game, CityTerrain.CellCenter(3, 1, 4, 4) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
+                View(game, CityTerrain.CellCenter(L(1), L(1), 3, 3) + new Vector3(0f, 0f, 1f), 26f, 0f, 30f);
                 yield return Settle(30);
                 game.Hud.CityRoot.SetActive(false);
                 yield return Capture("14" + r + "b_halls_close_" + r);
@@ -1552,6 +1678,22 @@ namespace CastleWars.Client
         }
 
         private static bool Producer(string kind) => kind == "Farm" || kind == "GoldMine" || kind == "LumberMill" || kind == "StoneQuarry" || kind == "Warehouse" || kind == "IronMine";
+
+        /// <summary>
+        /// M10c: the plan was drawn on the old 24-tile grid; its spot is moved into the 128 frame (CityGrid.FromLegacy),
+        /// and when the bigger spec footprint does not fit there the nearest free plot is used.
+        /// </summary>
+        private CityPayloadDto PlacePlan(OfflineRealm realm, string kind, int legacyX, int legacyY, CityPayloadDto city)
+        {
+            int before = city.buildings != null ? city.buildings.Length : 0;
+            var next = Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + kind + "\",\"x\":" + CityGrid.FromLegacy(legacyX) + ",\"y\":" + CityGrid.FromLegacy(legacyY) + "}", city);
+            if (next.buildings != null && next.buildings.Length > before) return next;
+            if (!KingGuide.FreeCell(city, kind, out int fx, out int fy)) return city;
+            return Mut(realm, "/api/city/buildings", "{\"buildingId\":\"" + kind + "\",\"x\":" + fx + ",\"y\":" + fy + "}", city);
+        }
+
+        /// <summary>A lineup / showcase tile: old row-1 cells moved inside the 128 frame's land.</summary>
+        private static int L(int v) => CityGrid.Offset(CityGrid.StartSize) + v;
 
         private CityPayloadDto Mut(OfflineRealm realm, string path, string body, CityPayloadDto fallback)
         {
