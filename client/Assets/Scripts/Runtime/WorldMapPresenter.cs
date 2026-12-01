@@ -19,7 +19,7 @@ namespace CastleWars.Client
     /// Resource sites (farmland, forest, quarry, ore vein; real kit models) stand between the keeps; tapping one offers
     /// GATHER, and every gather column is drawn on the road out, at the site, and on the road home with its cargo.
     /// </summary>
-    public sealed class WorldMapPresenter : MonoBehaviour
+    public sealed partial class WorldMapPresenter : MonoBehaviour
     {
         public static readonly Vector3 Origin = new Vector3(1300f, 0f, 60f);
         public const float Spacing = 3.4f;
@@ -171,6 +171,9 @@ namespace CastleWars.Client
         private void SelectTile(int x, int y)
         {
             if (View == null) return;
+            Second(null, false, null);
+            var st = View.structures.FirstOrDefault(o => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+            if (st != null && _structures.ContainsKey(st.id)) { Select(st.id); return; }
             var hit = View.objects.FirstOrDefault(o => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
             if (hit != null && (_castles.ContainsKey(hit.id) || _nodes.ContainsKey(hit.id))) { Select(hit.id); return; }
             if (hit != null && hit.kind != WorldObjectKind.PlayerCastle.ToString() && hit.kind != WorldObjectKind.ResourceTile.ToString())
@@ -191,6 +194,7 @@ namespace CastleWars.Client
             _actLabel.text = "TELEPORT";
             _act.interactable = land != Continents.Water;
             _action = () => Panel.Act(new WorldRequest { action = "teleport", x = x, y = y }, "Your keep stands on its new ground.", () => { _jumpX = _jumpY = -1; JumpTo(x, y); });
+            TileWar(x, y);
         }
 
         /// <summary>The 3D spot of a tile footprint's centre (anchor x,y; w x h tiles), relative to the focus tile.</summary>
@@ -207,7 +211,7 @@ namespace CastleWars.Client
                 + "   <size=80%>across the river: <color=#FF8A7A>" + view.war.enemyStateName + "</color> " + (view.war.open ? "<color=#FF6B57>WAR " + view.war.ourScore + " : " + view.war.theirScore + "</color>" : "war Fri 18:00 UTC") + "</size>";
             var here = view.continents.FirstOrDefault(c => c.yours);
             if (here != null) _head.text += "   <size=80%>· you hold land in <color=#9EE07A>" + here.name + "</color></size>";
-            Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId) && !_camps.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
+            Select(string.IsNullOrEmpty(SelectedId) || (!_castles.ContainsKey(SelectedId) && !_structures.ContainsKey(SelectedId) && !_nodes.ContainsKey(SelectedId) && !_camps.ContainsKey(SelectedId)) ? view.you.id : SelectedId);
             Marches();
         }
 
@@ -227,7 +231,7 @@ namespace CastleWars.Client
             _clockOffset = DateTimeOffset.TryParse(v.serverNow, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var sn) ? sn.ToUnixTimeSeconds() - DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
             long nowS = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
             var fm = Field?.Data != null && Field.Data.hasMarch ? Field.Data.march : null;
-            var sig = string.Join(";", v.war.marching.Select(m => m.id)) + "|" + string.Join(";", v.gathers.Select(g => g.id + g.phase)) + "|" + (fm != null ? fm.id : "") + "|" + _campSpots.Count;
+            var sig = string.Join(";", v.war.marching.Select(m => m.id)) + "|" + string.Join(";", v.gathers.Select(g => g.id + g.phase)) + "|" + (fm != null ? fm.id : "") + "|" + _campSpots.Count + "|" + WarColumnSignature(v);
             if (sig == _columnSig && _columnRoot != null) return;
             _columnSig = sig;
             if (_columnRoot != null) Destroy(_columnRoot.gameObject);
@@ -312,6 +316,7 @@ namespace CastleWars.Client
                 MapDecor.Dashes(_columnRoot, col.From, col.To, new Color(1f, 0.42f, 0.32f));
                 _columns.Add(col);
             }
+            WarColumns(v);
             PlaceColumns();
         }
 
@@ -352,7 +357,7 @@ namespace CastleWars.Client
             var v = View;
             var you = v.you;
             var sig = v.stateId + ":" + you.id + ":" + you.x + "," + you.y + ":" + FocusX + "," + FocusY + ":" + string.Join(";", v.nearby.Select(c => c.id + c.keepLevel + (c.ally ? "a" : "") + c.allianceTag)) + "|" + string.Join(";", v.war.targets.Select(t => t.id + (t.shielded ? "s" : "")))
-                + "|" + string.Join(";", v.nodes.Select(n => n.id + (n.amount * 4 / Math.Max(1, n.max)) + (n.occupied ? "o" : "") + (n.respawnIn > 0 ? "r" : "")));
+                + "|" + string.Join(";", v.nodes.Select(n => n.id + (n.amount * 4 / Math.Max(1, n.max)) + (n.occupied ? "o" : "") + (n.respawnIn > 0 ? "r" : ""))) + "|" + WarSignature(v);
             _campSig = CampSignature();
             sig += "|" + _campSig;
             if (sig == _signature) return;
@@ -361,7 +366,7 @@ namespace CastleWars.Client
             _biome = null;
             ReturnMarkers();
             if (_ring != null) { Destroy(_ring); _ring = null; }
-            _spots.Clear(); _castles.Clear(); _nodes.Clear(); _nodeSpots.Clear(); _camps.Clear(); _campSpots.Clear();
+            _spots.Clear(); _castles.Clear(); _structures.Clear(); _nodes.Clear(); _nodeSpots.Clear(); _camps.Clear(); _campSpots.Clear();
             _board = new GameObject("State map board").transform;
             if (_sites == null) _sites = new GameObject("State map castles").transform;
 
@@ -413,6 +418,9 @@ namespace CastleWars.Client
                 var p = Origin + _outward * (_riverAt + 30f + row * 20f) + side * lateral;
                 _spots[t.id] = p; _castles[t.id] = t;
             }
+
+            // M12: alliance towers and fortresses at their logical footprints (kept clear of decoration)
+            WarSpots(reach);
 
             // t86u: textured hex prisms (Poly Haven grass / trail photos, plain snow) instead of KayKit hex_grass, whose
             // lime atlas tops read as flat yellow on phones
@@ -481,8 +489,9 @@ namespace CastleWars.Client
             foreach (var pair in _castles) Castle(pair.Value, _spots[pair.Key]);
             // M10c: the state capital (10x10 tiles) and other large world objects streamed in, at their logical footprints
             foreach (var o in v.objects)
-                if (o.kind == WorldObjectKind.StateCapital.ToString() || o.kind == WorldObjectKind.RegionalCity.ToString() || o.kind == WorldObjectKind.AllianceFortress.ToString())
+                if (o.kind == WorldObjectKind.StateCapital.ToString() || o.kind == WorldObjectKind.RegionalCity.ToString())
                     Landmark(o);
+            WarBoard();
             foreach (var pair in _nodes) Site(pair.Value, _nodeSpots[pair.Key]);
             foreach (var pair in _camps) Camp(pair.Key, pair.Value, _campSpots[pair.Key]);
             _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -912,6 +921,8 @@ namespace CastleWars.Client
 
         public void Select(string id)
         {
+            Second(null, false, null);
+            if (View != null && _structures.TryGetValue(id ?? "", out var structure)) { SelectStructure(structure); return; }
             if (View != null && _nodes.TryGetValue(id ?? "", out var site)) { SelectSite(site); return; }
             if (View != null && _camps.TryGetValue(id ?? "", out var camp)) { SelectCamp(id, camp); return; }
             if (View == null || !_castles.TryGetValue(id ?? "", out var c)) return;
@@ -944,6 +955,7 @@ namespace CastleWars.Client
                 _act.interactable = true;
                 _action = () => { Close(); Panel.Open("ALLIANCE"); };
             }
+            CastleWar(c);
         }
 
         /// <summary>The bandit camp card: level and garrison, then ATTACK with everyone at home (the field's own march).</summary>
@@ -1002,17 +1014,7 @@ namespace CastleWars.Client
         private void Marches()
         {
             if (_marches == null || View == null) return;
-            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)_clockOffset;
-            var lines = new List<string> { "<color=#EEC261>GATHER COLUMNS " + View.gathers.Count + "/" + View.gatherSlots + "</color>" };
-            foreach (var g in View.gathers)
-            {
-                long next = g.phase == "outbound" ? g.arrivesAt : g.phase == "gathering" ? g.gatherEndsAt : g.returnsAt;
-                long left = Math.Max(0, next - now);
-                string verb = g.phase == "outbound" ? "to " + WorldDesk.NodeLabel(g.kind, g.level) : g.phase == "gathering" ? "gathering " + g.cargo + " " + g.kind : "home with " + g.cargo + " " + g.kind;
-                lines.Add(g.count + " " + verb + "  <color=#9EE07A>" + (left / 60) + ":" + (left % 60).ToString("00") + "</color>");
-            }
-            if (View.gathers.Count == 0) lines.Add("<size=85%>Tap a farmland, forest, quarry or ore vein.</size>");
-            _marches.text = string.Join("\n", lines);
+            WarRows();
         }
 
         private void LateUpdate()
@@ -1037,6 +1039,7 @@ namespace CastleWars.Client
                     // a column reached its site, finished, or came home: ask the realm for the new state
                     if (View.gathers.Any(g => (g.phase == "outbound" && g.arrivesAt <= now) || (g.phase == "gathering" && g.gatherEndsAt <= now) || (g.phase == "returning" && g.returnsAt <= now)))
                     { _nextPoll = Time.unscaledTime + 4f; Refresh(); }
+                    else if (WarDue(now)) { _nextPoll = Time.unscaledTime + 4f; Refresh(); }
                 }
             }
             var pointer = Pointer.current;
@@ -1072,18 +1075,22 @@ namespace CastleWars.Client
             it.offsetMin = new Vector2(36f, 16f); it.offsetMax = new Vector2(-460f, -16f);
             _info = UiSkin.Text(it, "", 32f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
             _info.richText = true;
+            _info.enableAutoSizing = true; _info.fontSizeMin = 20f; _info.fontSizeMax = 32f;
+            _infoRect = it;
             _act = UiSkin.Button(card, "ALLIANCE", new Vector2(1f, 0.5f), new Vector2(-220f, 0f), new Vector2(380f, 110f), () => _action?.Invoke(), true, 34f);
             _actLabel = _act.GetComponentInChildren<TextMeshProUGUI>();
-            var legend = UiSkin.Rect(_ui, "Legend", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 220f), new Vector2(430f, 190f));
+            var legend = UiSkin.Rect(_ui, "Legend", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 220f), new Vector2(470f, 224f));
             UiSkin.Image(legend, UiSkin.Panel, new Color(1f, 1f, 1f, 0.85f));
             var lt = UiSkin.Rect(legend, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -20f));
-            var l = UiSkin.Text(lt, "<color=#8DB8FF>Blue flag</color>  you & allies\n<color=#7CC46A>Green flag</color>  other alliances\n<color=#E8D36A>Yellow flag</color>  unaligned\n<color=#FF6B57>Red flag</color>  enemy state", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
+            var l = UiSkin.Text(lt, "<color=#8DB8FF>Blue flag</color>  you & allies\n<color=#7CC46A>Green flag</color>  other alliances\n<color=#E8D36A>Yellow flag</color>  unaligned\n<color=#FF6B57>Red flag</color>  enemy state\n<color=#8DB8FF>Blue</color>/<color=#FF8A6A>red</color> ground  alliance territory", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             l.richText = true;
-            var mp = UiSkin.Rect(_ui, "Gather columns", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -140f), new Vector2(620f, 230f));
+            var mp = UiSkin.Rect(_ui, "Gather columns", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -140f), new Vector2(700f, 120f));
+            _marchPanel = mp;
             UiSkin.Image(mp, UiSkin.Panel, new Color(1f, 1f, 1f, 0.85f));
-            var mt = UiSkin.Rect(mp, "Text", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -24f));
+            var mt = UiSkin.Rect(mp, "Text", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-40f, 90f));
             _marches = UiSkin.Text(mt, "", 26f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             _marches.richText = true;
+            BuildWarUi(card, mp);
             // t75u: the whole state (four continents) as a small map, your keep marked
             var mm = UiSkin.Rect(_ui, "State minimap", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -136f), new Vector2(360f, 520f));
             UiSkin.Image(mm, UiSkin.Panel, new Color(1f, 1f, 1f, 0.9f));
@@ -1100,7 +1107,8 @@ namespace CastleWars.Client
             _miniText = UiSkin.Text(mtxt, "", 24f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             _miniText.richText = true;
             // M10c: find a tile by its coordinates (X:Y), jump there (3x3 chunks stream in) or back home
-            var find = UiSkin.Rect(_ui, "Tile search", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -390f), new Vector2(620f, 100f));
+            var find = UiSkin.Rect(_ui, "Tile search", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -270f), new Vector2(620f, 100f));
+            _findPanel = find;
             UiSkin.Image(find, UiSkin.Panel, new Color(1f, 1f, 1f, 0.9f));
             var boxRt = UiSkin.Rect(find, "Coords", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
             boxRt.offsetMin = new Vector2(16f, 14f); boxRt.offsetMax = new Vector2(-300f, -14f);

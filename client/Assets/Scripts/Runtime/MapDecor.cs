@@ -114,6 +114,25 @@ namespace CastleWars.Client
             head.transform.rotation = rot * Quaternion.Euler(0f, 45f, 0f);
         }
 
+        /// <summary>M12: an alliance's territory on the state map, a translucent wash over the claimed tiles with a
+        /// brighter border and corner posts so neighbouring claims read apart.</summary>
+        public static Transform Territory(Transform parent, Vector3 centre, float sizeX, float sizeZ, Color color)
+        {
+            var root = new GameObject("Territory").transform;
+            root.SetParent(parent, false);
+            root.position = centre;
+            Prim(PrimitiveType.Cube, root, Vector3.zero, new Vector3(sizeX, 0.05f, sizeZ), Clear(new Color(color.r, color.g, color.b, 0.24f)));
+            var edge = Clear(new Color(color.r, color.g, color.b, 0.85f));
+            float t = 0.6f;
+            Prim(PrimitiveType.Cube, root, new Vector3(0f, 0.1f, sizeZ * 0.5f), new Vector3(sizeX, 0.12f, t), edge);
+            Prim(PrimitiveType.Cube, root, new Vector3(0f, 0.1f, -sizeZ * 0.5f), new Vector3(sizeX, 0.12f, t), edge);
+            Prim(PrimitiveType.Cube, root, new Vector3(sizeX * 0.5f, 0.1f, 0f), new Vector3(t, 0.12f, sizeZ), edge);
+            Prim(PrimitiveType.Cube, root, new Vector3(-sizeX * 0.5f, 0.1f, 0f), new Vector3(t, 0.12f, sizeZ), edge);
+            for (int i = 0; i < 4; i++)
+                Prim(PrimitiveType.Cube, root, new Vector3((i % 2 == 0 ? 0.5f : -0.5f) * sizeX, 0.9f, (i < 2 ? 0.5f : -0.5f) * sizeZ), new Vector3(0.7f, 1.8f, 0.7f), edge);
+            return root;
+        }
+
         /// <summary>A slow breathing of a shield dome.</summary>
         public sealed class Pulse : MonoBehaviour
         {
