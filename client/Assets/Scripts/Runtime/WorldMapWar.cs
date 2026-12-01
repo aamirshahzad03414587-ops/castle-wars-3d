@@ -150,15 +150,24 @@ namespace CastleWars.Client
                 Face(col);
                 if (!back || m.count == 0)
                 {
-                    // one rider on a horse
-                    var rig = CharacterRig.Create(CharacterRole.Cavalry, col.Root, Vector3.zero, 1.55f * 1.4f, 3);
+                    // one rider on a horse, larger than a column's soldiers, under a yellow pennant on a gold ring so he
+                    // reads at the normal map zoom
+                    var rig = CharacterRig.Create(CharacterRole.Cavalry, col.Root, Vector3.zero, 1.55f * 2.4f, 3);
                     rig.transform.localRotation = Quaternion.Euler(0f, rig.Character == "Horse" ? CharacterRig.HorseYaw : 0f, 0f);
-                    rig.Play("Walking_A", 0f, 1.4f, 0.3f);
+                    rig.Play("Running_A", 0f, 1.2f, 0.3f);
+                    ArtLibrary.Spawn("Props/flag_yellow", col.Root, new Vector3(0.9f, 0f, -1.2f), TileScale * 0.75f, 0f);
+                    var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    ring.name = "Scout ring";
+                    Destroy(ring.GetComponent<Collider>());
+                    ring.transform.SetParent(col.Root, false);
+                    ring.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                    ring.transform.localScale = new Vector3(5.2f, 0.05f, 5.2f);
+                    ring.GetComponent<Renderer>().sharedMaterial = ArtLibrary.Material("PlotGold");
                 }
                 else Rigs(col.Root, m.troops, m.count, 2, 6);
                 if (back && !string.IsNullOrEmpty(m.loot)) ArtLibrary.Spawn("Props/sack", col.Root, new Vector3(0f, 0f, 1.8f), TileScale * 0.7f, 0f);
                 string label = back ? "↩ " + (m.count > 0 ? m.count + " " : "") + (m.origin == "scout" ? "scout" : "home") + (string.IsNullOrEmpty(m.loot) ? "" : " · " + m.loot) : "scout → " + m.targetName;
-                Label(col.Root, label, back ? new Color(0.95f, 0.85f, 0.45f) : new Color(0.75f, 0.9f, 1f), 5.5f);
+                Label(col.Root, label, back ? new Color(0.95f, 0.85f, 0.45f) : new Color(1f, 0.9f, 0.45f), back ? 5.5f : 8f);
                 MapDecor.Dashes(_columnRoot, col.From, col.To, back ? new Color(0.95f, 0.85f, 0.45f) : new Color(0.7f, 0.85f, 1f));
                 _columns.Add(col);
             }
