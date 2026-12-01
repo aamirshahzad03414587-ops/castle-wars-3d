@@ -167,10 +167,27 @@ namespace CastleWars.Simulation
                         X = CityGrid.CastleX,
                         Y = CityGrid.CastleY,
                         FinishesAt = null
-                    }
+                    },
+                    // M11 (Last Banner T01/T05, §3): a burned farm and two roofless cottages stand by the ruin; the first two
+                    // lessons repair them (5 s each) before the keep itself
+                    Damaged(BuildingId.Farm, StarterFarmX, StarterFarmY),
+                    Damaged(BuildingId.House, StarterHouseX, StarterHouseY),
+                    Damaged(BuildingId.House, StarterHouseX, StarterHouseY - 2)
                 }
             };
         }
+
+        /// <summary>M11: where a new city's damaged farm (2x2) and two cottages (1x1) stand, west and east of the keep.</summary>
+        public const int StarterFarmX = 57, StarterFarmY = 61, StarterHouseX = 68, StarterHouseY = 63;
+        /// <summary>M11: repairing a damaged starter hall takes this long (Last Banner T02: "a 5 s repair").</summary>
+        public const int RepairSeconds = 5;
+
+        private static PlacedBuilding Damaged(BuildingId kind, int x, int y) =>
+            new PlacedBuilding { Id = Guid.NewGuid(), Kind = kind, Level = 0, X = x, Y = y, FinishesAt = null };
+
+        /// <summary>M11: a hall standing damaged (level 0, no masons at work). Only a new city's starter farm and cottage
+        /// are ever like this; the ruined keep is the Royal Castle's own level 0 and is not counted here.</summary>
+        public static bool IsDamaged(PlacedBuilding b) => b.Kind != BuildingId.RoyalCastle && b.Level == 0 && !b.FinishesAt.HasValue;
 
         public static CityState CreateNew(DateTimeOffset now, Guid castleId)
         {
@@ -357,7 +374,8 @@ namespace CastleWars.Simulation
             }
             var spentFrom = settled.State.Resources;
             settled.State.Resources = settled.State.Resources.Spend(spec.Cost);
-            building.FinishesAt = now.AddSeconds(spec.Seconds);
+            // M11: a damaged starter hall is patched up in moments, not built from scratch
+            building.FinishesAt = now.AddSeconds(IsDamaged(building) ? RepairSeconds : spec.Seconds);
             return new ActionResult
             {
                 Ok = true,
@@ -380,6 +398,8 @@ namespace CastleWars.Simulation
             int castle = CastleLevel(city);
             if (building.Kind != BuildingId.RoyalCastle)
             {
+                // M11: repairing a damaged starter hall (back to level 1) is allowed beside the ruined keep
+                if (IsDamaged(building)) return "";
                 if (next > castle)
                 {
                     message = "No hall may stand above the Royal Castle: raise the castle to level " + next + " first.";

@@ -13,6 +13,7 @@ public class InteriorGridTests
     {
         var city = CityEngine.CreateNew(T0);
         city.Buildings[0].Level = keep;
+        city.Buildings.RemoveAll(CityEngine.IsDamaged); // a bare keep: these tests lay out their own halls
         var bag = new ResourceBag();
         foreach (var r in new[] { ResourceId.Food, ResourceId.Water, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore }) bag = bag.Set(r, 50_000_000m);
         city.Resources = bag;

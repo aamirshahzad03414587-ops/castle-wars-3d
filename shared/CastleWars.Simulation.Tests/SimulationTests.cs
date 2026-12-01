@@ -174,24 +174,31 @@ public class CityEngineTests
     public void A_new_city_is_a_level_0_ruin_with_a_starter_only_purse()
     {
         var city = CityEngine.CreateNew(T0);
-        Assert.Single(city.Buildings);
+        // M11: the ruin, a burned farm and two roofless cottages (real level-0 halls, repaired in the tutorial)
+        Assert.Equal(4, city.Buildings.Count);
         Assert.Equal(BuildingId.RoyalCastle, city.Buildings[0].Kind);
+        Assert.All(city.Buildings.Skip(1), b => Assert.True(CityEngine.IsDamaged(b)));
         Assert.Equal(0, city.Buildings[0].Level);
         Assert.Equal(0, CityEngine.CastleLevel(city));
         Assert.Empty(city.Troops);
         foreach (var e in city.Resources.Entries()) if (!ResourceIds.IsMaterial(e.Id)) Assert.Equal(0m, e.Amount);
         Assert.False(CityEngine.ProductionPerHour(city).AnyNonZero());
 
-        // nothing can be built on a ruin, and the refusal says why
-        var farm = CityEngine.Place(city, Guid.NewGuid(), BuildingId.Farm, G.O + 0, G.O + 0, T0);
-        Assert.Equal(RuleCodes.Prerequisites, farm.Code);
-        Assert.Contains("ruin", farm.Message);
+        // nothing new can be built on a ruin, and the refusal says why
+        var mill = CityEngine.Place(city, Guid.NewGuid(), BuildingId.LumberMill, G.O + 0, G.O + 0, T0);
+        Assert.Equal(RuleCodes.Prerequisites, mill.Code);
+        Assert.Contains("ruin", mill.Message);
         Assert.All(CityEngine.BuildOptions(city, T0), o => Assert.False(o.Available));
 
-        // the purse repairs the keep, and only just
+        // the purse repairs the keep, and only just; the farm repair alone also fits (its reward pays it back)
         var repair = CityEngine.Upgrade(city, city.Buildings[0].Id, T0);
         Assert.True(repair.Ok, repair.Message);
         Assert.False(repair.State.Resources.CanAfford(BuildingCatalog.Level(BuildingId.Farm, 1).Cost));
+        Assert.True(CityEngine.Upgrade(city, city.Buildings[1].Id, T0).Ok);
+        // a damaged starter can be repaired once, and only back to level 1 beside a level-0 keep
+        var fixedFarm = CityEngine.Settle(CityEngine.Upgrade(city, city.Buildings[1].Id, T0).State, T0.AddSeconds(5)).State;
+        Assert.Equal(1, fixedFarm.Buildings[1].Level);
+        Assert.Equal(RuleCodes.AboveCastle, CityEngine.Upgrade(fixedFarm, fixedFarm.Buildings[1].Id, T0.AddSeconds(5)).Code);
 
         // after the repair and the oath reward the lord can afford one farm and then one mill, not a drill hall too
         var start = TestStarts.Repaired(T0);

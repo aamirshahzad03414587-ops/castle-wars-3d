@@ -197,7 +197,7 @@ public static class CityMapper
                 NextLevel = building.Level >= top ? building.Level : nextLevel,
                 Rotation = building.Rotation,
                 Footprint = CityGrid.ClassName(def.Footprint),
-                NextSeconds = spec?.Seconds ?? 0,
+                NextSeconds = CityEngine.IsDamaged(building) ? CityEngine.RepairSeconds : spec?.Seconds ?? 0,
                 CanUpgrade = can,
                 BlockCode = code,
                 BlockMessage = message,
