@@ -1378,7 +1378,7 @@ namespace CastleWars.Client
                     Call(realm, "GET", "/api/world", null);
                     continue;
                 }
-                if (c.stepId == "t19_research" && studies++ < 2) { Note("story study: " + Desk(realm, "{\"action\":\"research\",\"nodeId\":\"food_production\"}")); realm.FastForward(TimeSpan.FromHours(12)); Call(realm, "GET", "/api/progress", null); continue; }
+                if (c.stepId == "t19_research" && studies++ < 2) { Note("story study: " + Desk(realm, "{\"action\":\"research\",\"nodeId\":\"agriculture\"}")); realm.FastForward(TimeSpan.FromHours(12)); Call(realm, "GET", "/api/progress", null); continue; }
                 Note("story stops at " + c.stepId + " (" + c.goal + " " + c.value + "/" + c.target + ")");
                 return c.stepId;
             }
