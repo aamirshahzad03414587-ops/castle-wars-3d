@@ -333,6 +333,7 @@ namespace CastleWars.Client
                 troops = wanted.Select(w => new SavedStack { unitId = w.UnitId, tier = w.Tier, count = w.Count }).ToArray(),
                 hasCommander = _save.hasCommander || ProgressionDesk.Commander(Prog()) != null
             };
+            ProgressionDesk.AfterMarch(Prog()); // M11 (T14)
             return JsonUtility.ToJson(Snapshot(now));
         }
 
@@ -664,7 +665,7 @@ namespace CastleWars.Client
                     id = b.Id.ToString(), kind = b.Kind.ToString(), name = def.Name, level = b.Level, x = b.X, y = b.Y, width = def.Width, height = def.Height,
                     stage = BuildingCatalog.VisualStage(b.Level), busy = busy, finishesAt = busy ? b.FinishesAt.Value.ToUniversalTime().ToString("o") : "",
                     rotation = b.Rotation, footprint = CityGrid.ClassName(def.Footprint),
-                    nextLevel = b.Level >= top ? b.Level : next, nextSeconds = spec != null ? spec.Seconds : 0, canUpgrade = can,
+                    nextLevel = b.Level >= top ? b.Level : next, nextSeconds = CityEngine.IsDamaged(b) ? CityEngine.RepairSeconds : spec != null ? spec.Seconds : 0, canUpgrade = can,
                     blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost),
                     needs = b.Kind == BuildingId.RoyalCastle && b.Level < BuildingCatalog.MaxLevel ? CityEngine.MissingForCastle(state, b.Level + 1).Select(n => new CostDto { id = n.kind.ToString(), amount = n.level }).ToArray() : new CostDto[0],
                     perHour = b.Level > 0 ? Costs(BuildingCatalog.Level(b.Kind, b.Level).ProductionPerHour) : new CostDto[0],

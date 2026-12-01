@@ -131,11 +131,12 @@ namespace CastleWars.Simulation
     {
         public static IReadOnlyList<NpcCamp> ForNewCity()
         {
+            // M11: the camps fly the Ash Standard's black pennants (names only; the camp ids saved games use are unchanged)
             return new List<NpcCamp>
             {
-                Camp("broken-toll", "Broken Toll", 8, 2, Terrain.Plains, 1, Stack("swordsman", 1, 2)),
-                Camp("ash-camp", "Ash Camp", 14, 10, Terrain.Hills, 2, Stack("spearman", 1, 6), Stack("archer", 1, 4)),
-                Camp("river-watch", "River Watch", -6, 16, Terrain.Forest, 3, Stack("archer", 1, 10), Stack("cavalry", 1, 4), Stack("swordsman", 1, 6))
+                Camp("broken-toll", "Ash Standard at the Broken Toll", 8, 2, Terrain.Plains, 1, Stack("swordsman", 1, 2)),
+                Camp("ash-camp", "Ash Standard War Camp", 14, 10, Terrain.Hills, 2, Stack("spearman", 1, 6), Stack("archer", 1, 4)),
+                Camp("river-watch", "Ash Standard River Watch", -6, 16, Terrain.Forest, 3, Stack("archer", 1, 10), Stack("cavalry", 1, 4), Stack("swordsman", 1, 6))
             };
         }
 
