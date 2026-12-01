@@ -141,6 +141,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "story") { yield return StoryShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "war") { yield return WarShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "menus") { yield return MenuShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
@@ -983,6 +984,214 @@ namespace CastleWars.Client
             Note("Ilyen guide (" + at + "): " + game.Guide.Speaker + " / " + game.Guide.Hint);
             yield return Capture("209_ilyen_" + at);
         }
+
+        /// <summary>M12 war on the state map, through the offline realm's WorldDesk (the same rules the server runs): the
+        /// guide beside the keep card with a chapter 4+ speaker, then a lord in a bot alliance next to its tower, the
+        /// territory, a new tower going up, a rival tower scouted, a rally mustering with bot seats, marching, the
+        /// survivors walking home with loot, and a scout recalled on the road.</summary>
+        private IEnumerator WarShots(GameBootstrap game, OfflineRealm realm)
+        {
+            KingGuide.SuppressChapterCards = true;
+            CloseSplashes();
+            Progress(realm, 8);
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            if (Find(city, "Watchtower") == null) foreach (var p in Plan) if (p.kind == "Watchtower") city = PlacePlan(realm, p.kind, p.x, p.y, city);
+            realm.FastForward(TimeSpan.FromHours(4));
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var tower = Find(city, "Watchtower");
+            Note("war city: keep " + city.castleLevel + ", watchtower " + (tower != null ? tower.level.ToString() : "none"));
+            // the story as far as the routes carry it, for a chapter 4+ guide line with its portrait
+            string at = AdvanceStory(realm, "none");
+            Note("war story at " + at);
+            yield return Reload(game);
+            game.Tracker.Refresh(true);
+            ClearSplash(game);
+            var keep0 = CityTerrain.KeepCenter;
+            View(game, keep0 + new Vector3(-2f, 0f, -6f), ZoomBands.CityDefault - 4f, 35f, 46f);
+            yield return Real(5.5f);
+            Note("guide " + at + ": " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("300_guide_" + at);
+            game.Select("RoyalCastle");
+            yield return Real(1.5f);
+            var card = game.Hud.DetailRoot != null ? game.Hud.DetailRoot.transform as RectTransform : null;
+            Note("guide beside keep card: overlaps=" + game.Guide.Overlaps(card) + " title='" + game.Hud.DetailTitle.text + "'");
+            yield return Capture("301_guide_beside_keep_card");
+            game.Deselect();
+
+            // soldiers for the rally and a bot alliance to ride with
+            Note("train: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"spearman\",\"count\":120,\"tier\":1}").Substring(0, 50));
+            realm.FastForward(TimeSpan.FromHours(8));
+            Note("train: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":120,\"tier\":1}").Substring(0, 50));
+            realm.FastForward(TimeSpan.FromHours(8));
+            bool seeded = false; game.Alliance.Refresh(() => seeded = true); // the realm lays out the state on its first visit
+            yield return Wait(() => seeded, 10f);
+            var w = realm.ShotsWorld;
+            if (w == null) { Note("war: no state world"); yield break; }
+            var me = w.castles.Find(c => !c.bot);
+            Alliance al = null;
+            foreach (var a in w.alliances) if (a.bot && (al == null || a.members.Count > al.members.Count) && a.members.Count < WorldDesk.AllianceMembers) al = a;
+            if (string.IsNullOrEmpty(me.allianceId) && al != null) Note("join " + al.tag + ": " + World(realm, "{\"action\":\"join_alliance\",\"allianceId\":\"" + al.id + "\"}"));
+            w = realm.ShotsWorld; me = w.castles.Find(c => !c.bot);
+            AllianceStructure own = null;
+            foreach (var st in w.structures) if (st.allianceId == me.allianceId && st.kind == "AllianceTower" && (own == null || string.CompareOrdinal(st.id, own.id) < 0)) own = st;
+            if (own == null) { Note("war: the alliance holds no tower"); yield break; }
+            // move the keep onto the alliance's ground beside its tower (teleport is free once an hour)
+            string moved = "";
+            foreach (var off in new[] { (4, 0), (-4, 0), (0, 4), (0, -4), (4, 4), (-4, -4), (5, -3), (-3, 5) })
+            {
+                moved = World(realm, "{\"action\":\"teleport\",\"x\":" + (own.x + off.Item1) + ",\"y\":" + (own.y + off.Item2) + "}");
+                if (moved.StartsWith("ok")) break;
+            }
+            Note("teleport beside " + own.name + " (" + own.x + "," + own.y + "): " + moved);
+            game.Refresh();
+            yield return Settle(20);
+            CloseSplashes();
+            bool ready = false; game.Alliance.Refresh(() => ready = true);
+            yield return Wait(() => ready, 10f);
+            game.WorldMap.Open(game.Alliance.View);
+            yield return Settle(40);
+            var map = game.WorldMap;
+            var v = map.View;
+            Note("war map: " + v.structures.Count + " structures (" + map.StructureCount + " drawn), " + v.territories.Count + " territories (" + map.TerritoryCount + " drawn), here=" + v.territoryHere + ", watchtower " + v.watchtowerLevel + ", rally cap " + v.rallyCap + ", towers " + v.towerLimit);
+            View(game, map.Spot(own.id), 95f, 50f, 30f);
+            yield return Settle(30);
+            yield return Capture("310_map_territory");
+            StructureView fort = null; foreach (var x in v.structures) if (x.kind == "AllianceFortress" && map.StructureCount > 0 && (fort == null || x.distance < fort.distance)) fort = x;
+            if (fort != null)
+            {
+                map.JumpTo(fort.x, fort.y);
+                yield return Settle(40);
+                Note("fortress card: " + Strip(map.CardText) + " [" + map.CardButtons + "]");
+                View(game, map.TileSpot(fort.x, fort.y, fort.w, fort.h), 52f, 42f, 30f);
+                yield return Settle(15);
+                yield return Capture("310b_fortress_4x4");
+                map.JumpHome();
+                yield return Settle(40);
+            }
+            map.Select(own.id);
+            View(game, map.Spot(own.id), 48f, 42f, 30f);
+            yield return Settle(20);
+            Note("own tower card: " + Strip(map.CardText) + " [" + map.CardButtons + "]");
+            yield return Capture("311_own_tower_card");
+
+            // a new tower on a tile touching the alliance's ground: the tile card, then BUILD TOWER
+            TerritoryView land = null;
+            foreach (var t in v.territories) if (t.structureId == own.id) land = t;
+            int bx = land != null ? land.x + land.w : own.x + 12, by = land != null ? land.y + land.h / 2 : own.y;
+            map.JumpTo(bx, by);
+            yield return Settle(40);
+            Note("tile card: " + Strip(map.CardText) + " [" + map.CardButtons + "]");
+            View(game, map.TileSpot(bx, by, 2, 2) + new Vector3(-6f, 0f, 0f), 60f, 46f, 30f);
+            yield return Settle(10);
+            yield return Capture("312_tile_card_build_tower");
+            map.Press(2);
+            yield return Settle(60);
+            v = map.View;
+            Note("build tower: " + (v.structures.Exists(x => x.mine && !x.built) ? "going up" : "not started") + " · " + StatusText(game));
+            View(game, map.TileSpot(bx, by, 2, 2), 44f, 42f, 30f);
+            yield return Settle(20);
+            yield return Capture("313_tower_going_up");
+
+            // the nearest rival structure: card, scout, report
+            StructureView rival = null;
+            foreach (var x in v.structures) if (!x.mine && (rival == null || x.distance < rival.distance)) rival = x;
+            if (rival == null) { Note("war: no rival structure in view"); map.Close(); yield break; }
+            map.JumpHome();
+            yield return Settle(40);
+            map.JumpTo(rival.x, rival.y);
+            yield return Settle(40);
+            Note("rival card: " + Strip(map.CardText) + " [" + map.CardButtons + "]");
+            View(game, map.Spot(rival.id), 50f, 42f, 30f);
+            yield return Settle(10);
+            yield return Capture("314_rival_tower_card");
+            map.Press(2); // SCOUT
+            yield return Settle(40);
+            v = map.View;
+            Note("scout: " + v.columns.Count + " column(s) " + StatusText(game));
+            map.JumpHome();
+            yield return Settle(40);
+            map.RefreshColumns();
+            map.ColumnsAt(0.35f);
+            View(game, Vector3.Lerp(map.Spot(map.View.you.id), map.Spot(rival.id), 0.35f), 60f, 44f, 30f);
+            yield return Settle(20);
+            yield return Capture("315_scout_riding");
+            MarchView sc = null; foreach (var c in map.View.columns) if (c.kind == "scout") sc = c;
+            if (sc != null) realm.FastForward(TimeSpan.FromSeconds(sc.arrivesAt - sc.departsAt + 2));
+            map.JumpTo(rival.x, rival.y);
+            yield return Settle(50);
+            Note("report: " + Strip(map.CardText) + " · reports " + map.View.scoutReports.Count + " · " + StatusText(game));
+            View(game, map.Spot(rival.id), 50f, 42f, 30f);
+            yield return Settle(10);
+            yield return Capture("316_scout_report_card");
+
+            // RALLY: mustering at the keep with bot seats, then on the march, then home with the loot
+            map.Press(1);
+            yield return Settle(40);
+            Note("rally: " + StatusText(game));
+            realm.FastForward(TimeSpan.FromSeconds(WorldDesk.BotJoinDelaySeconds + 20));
+            map.JumpHome();
+            yield return Settle(50);
+            v = map.View;
+            RallyView rally = v.rallies.Count > 0 ? v.rallies[0] : null;
+            Note("rally mustering: " + (rally != null ? rally.count + "/" + rally.cap + " seats " + string.Join(", ", rally.seats.ConvertAll(x => x.name + " " + x.count + (x.bot ? " bot" : ""))) : "none"));
+            if (rally == null) { map.Close(); yield break; }
+            map.RefreshColumns();
+            View(game, map.TileSpot(rally.fromX, rally.fromY, 2, 2) + new Vector3(0f, 0f, 2f), 46f, 44f, 30f);
+            yield return Settle(20);
+            yield return Capture("317_rally_mustering_bots");
+            realm.FastForward(TimeSpan.FromSeconds(rally.musterEndsAt - DateTimeOffset.Parse(v.serverNow).ToUnixTimeSeconds() + 5));
+            map.JumpHome();
+            yield return Settle(50);
+            v = map.View;
+            rally = v.rallies.Count > 0 ? v.rallies[0] : null;
+            Note("rally marching: " + (rally != null ? rally.phase + " lands at " + rally.arrivesAt : "none"));
+            map.RefreshColumns();
+            map.ColumnsAt(0.5f);
+            View(game, Vector3.Lerp(map.Spot(v.you.id), map.Spot(rival.id), 0.5f), 70f, 46f, 30f);
+            yield return Settle(20);
+            yield return Capture("318_rally_marching");
+            if (rally != null) realm.FastForward(TimeSpan.FromSeconds(rally.arrivesAt - rally.musterEndsAt + 5));
+            map.JumpHome();
+            yield return Settle(50);
+            v = map.View;
+            MarchView home = null; foreach (var c in v.columns) if (c.kind == "return" && c.count > 0) home = c;
+            Note("after the rally: " + StatusText(game) + " · return columns " + v.columns.Count + (home != null ? " · " + home.count + " carrying " + home.loot : ""));
+            map.RefreshColumns();
+            map.ColumnsAt(0.4f);
+            View(game, Vector3.Lerp(map.TileSpot(rival.x, rival.y, 2, 2), map.Spot(v.you.id), 0.4f), 60f, 44f, 30f);
+            yield return Settle(20);
+            yield return Capture("319_return_with_loot");
+
+            // RECALL: a scout on a neighbouring lord's keep called back from the columns panel
+            CastleView next = null;
+            foreach (var c in v.nearby) if (!c.you && !c.ally && (next == null || c.distance < next.distance)) next = c;
+            if (next != null)
+            {
+                map.Select(next.id);
+                Note("neighbour card: " + Strip(map.CardText) + " [" + map.CardButtons + "]");
+                map.Press(2);
+                yield return Settle(40);
+                v = map.View;
+                int row = v.gathers.Count + v.war.marching.Count + v.rallies.Count;
+                int idx = v.columns.FindIndex(c => c.kind == "scout");
+                Note("scout on " + next.name + ": " + StatusText(game) + " · row " + (row + idx));
+                if (idx >= 0)
+                {
+                    map.PressRow(row + idx);
+                    yield return Settle(50);
+                    v = map.View;
+                    Note("recall: " + StatusText(game) + " · columns " + string.Join(", ", v.columns.ConvertAll(c => c.kind + "/" + c.origin)));
+                }
+            }
+            map.RefreshColumns();
+            View(game, map.Spot(v.you.id) + new Vector3(6f, 0f, 8f), 70f, 46f, 30f);
+            yield return Settle(20);
+            yield return Capture("320_recall_columns_panel");
+            map.Close();
+        }
+
+        private static string Strip(string rich) => System.Text.RegularExpressions.Regex.Replace(rich ?? "", "<[^>]+>", "").Replace("\n", " | ");
+        private static string StatusText(GameBootstrap game) => game.Hud != null && game.Hud.Status != null ? game.Hud.Status.text : "";
 
         private static void ClearSplash(GameBootstrap game)
         {
