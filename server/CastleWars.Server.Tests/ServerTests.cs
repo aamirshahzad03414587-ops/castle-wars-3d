@@ -568,6 +568,51 @@ public class ServerTests : IAsyncLifetime
         Assert.InRange(home.GetProperty("home").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32()), 0, 6);
     }
 
+    /// <summary>M13: the mailbox, rankings, the timed event and chat moderation come from the server's WorldDesk; the
+    /// welcome letter's gold lands on the server's city purse once.</summary>
+    [Fact]
+    public async Task Mail_rankings_events_and_moderation_are_server_side()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        static decimal Gold(JsonDocument city) => city.RootElement.GetProperty("resources").EnumerateArray().First(r => string.Equals(r.GetProperty("id").GetString(), "gold", StringComparison.OrdinalIgnoreCase)).GetProperty("amount").GetDecimal();
+        var world = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        var welcome = world.GetProperty("mail").EnumerateArray().First(m => m.GetProperty("kind").GetString() == "system");
+        Assert.Equal(100, welcome.GetProperty("gold").GetInt32());
+        Assert.True(world.GetProperty("mailUnread").GetInt32() >= 1);
+        decimal before = Gold(await Json(await client.GetAsync("/api/city")));
+        var claimed = await Send(client, "/api/world", "m13-claim", new { action = "mail_claim", requestId = welcome.GetProperty("id").GetString() });
+        Assert.True(claimed.IsSuccessStatusCode, await claimed.Content.ReadAsStringAsync());
+        decimal after = Gold(await Json(await client.GetAsync("/api/city")));
+        Assert.Equal(before + 100, after);
+        var again = await Send(client, "/api/world", "m13-claim-2", new { action = "mail_claim", requestId = welcome.GetProperty("id").GetString() });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Equal(after, Gold(await Json(await client.GetAsync("/api/city"))));
+
+        world = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Equal(21, world.GetProperty("rankPower").GetArrayLength());
+        Assert.True(world.GetProperty("rankKills")[0].GetProperty("value").GetInt64() > 0);
+        Assert.True(world.GetProperty("rankAlliances").GetArrayLength() > 0);
+        var ev = world.GetProperty("events");
+        Assert.False(string.IsNullOrEmpty(ev.GetProperty("name").GetString()));
+        Assert.Equal(3, ev.GetProperty("tiers").GetArrayLength());
+        var tier = await Send(client, "/api/world", "m13-tier", new { action = "event_claim", x = 0 });
+        Assert.Contains("not_yet", await tier.Content.ReadAsStringAsync());
+
+        // chat is locked at keep 0, mute and report still work
+        string bot = world.GetProperty("nearby").EnumerateArray().First(c => c.GetProperty("bot").GetBoolean()).GetProperty("id").GetString()!;
+        var chat = await Send(client, "/api/world", "m13-chat", new { action = "chat", kind = "kingdom", text = "hello" });
+        Assert.Contains("chat_locked", await chat.Content.ReadAsStringAsync());
+        var muted = await Send(client, "/api/world", "m13-mute", new { action = "mute", targetId = bot });
+        Assert.True(muted.IsSuccessStatusCode, await muted.Content.ReadAsStringAsync());
+        var reported = await Send(client, "/api/world", "m13-report", new { action = "report_chat", targetId = bot, text = "rude", kind = "kingdom" });
+        Assert.True(reported.IsSuccessStatusCode, await reported.Content.ReadAsStringAsync());
+        world = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Contains(world.GetProperty("mutes").EnumerateArray(), m => m.GetProperty("id").GetString() == bot);
+        Assert.Contains(world.GetProperty("mail").EnumerateArray(), m => m.GetProperty("subject").GetString() == "Report received");
+        Assert.DoesNotContain(world.GetProperty("kingdomChat").EnumerateArray(), l => l.GetProperty("fromId").GetString() == bot);
+    }
+
     /// <summary>The real opening: repair the level-0 keep, wait for the masons, swear the oath (campaign step 1).</summary>
     [Fact]
     public async Task Starter_quests_shop_login_speed_ups_and_three_chats_are_server_side()
