@@ -755,6 +755,11 @@ public class ServerTests : IAsyncLifetime
         var onKeep = await Send(client, "/api/city/buildings/" + millId + "/move", "works-move-02", new { x = 62, y = 62, rotation = 0 });
         Assert.Equal("overlap", (await Json(onKeep)).RootElement.GetProperty("error").GetString());
         string keepId = Building(afterCancel, "RoyalCastle").GetProperty("id").GetString()!;
+        // the payload tells the client what the card may offer
+        Assert.False(Building(afterCancel, "RoyalCastle").GetProperty("canMove").GetBoolean());
+        Assert.Contains("Royal Castle", Building(afterCancel, "RoyalCastle").GetProperty("demolishBlock").GetString());
+        Assert.True(movedMill.GetProperty("canMove").GetBoolean());
+        Assert.Equal("", movedMill.GetProperty("demolishBlock").GetString());
         var moveKeep = await Send(client, "/api/city/buildings/" + keepId + "/move", "works-move-03", new { x = 40, y = 40, rotation = 0 });
         Assert.Equal("protected", (await Json(moveKeep)).RootElement.GetProperty("error").GetString());
 
