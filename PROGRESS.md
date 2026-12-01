@@ -233,3 +233,22 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Open: the war shots reach story step T14 (chapter II), so chapter 4+ guide lines are covered by tests but not by a shot.
   Rally loot still on the road is lost on rollback. Bot lord names can repeat across alliances. The scout rider is small
   at map zoom.
+
+## 2026-12-01 05:20 → 05:58 Dubai (UTC+4) — branch social-m13 (from war-m12 after v0.14 at c52c59e), local only
+Small fixes
+- 71216b1 unique bot lord names (WorldDesk.UniqueLord, Roman suffixes; old saves renamed once, reversible via lordWas)
+- scout rider: larger rig, running, yellow flag and gold ring, visible at normal map zoom (shots/m13-war/315_scout_riding.png)
+- 1abed09 + 712f78f shots play the story on through chapters 2–3 to a chapter 4 guide line (shots/m13-war/300_guide_c4_chat.png)
+M13 (all rules in the shared WorldDesk, so the server and the offline realm run the same code)
+- efe320b sim: mail (battle/scout reports, system letters with gold, alliance mail with filter + 10 min gap), rankings
+  (power, kills, alliances; you always listed), 3-day timed events (Harvest Rush / Blood on the Border / The Long Watch)
+  with 50/150/400 gold tiers and top-10 gold letters at the end (in-game gold only, no real money), chat moderation
+  (mute/unmute, report; 3 reporters in 24 h silence a lord for 1 h; chat still opens at keep 4; profanity filter as before).
+  Reversible: WorldDesk.RollbackM13. Tests: SocialTests (8).
+- 4654900 server test over the API (welcome gold lands once on the server purse, rankings, event, mute/report)
+- 9d3e5ba client SocialPanel (MAIL / RANKINGS / EVENTS) + MAIL button with unread badge; d8bfd6b chat MUTE/REPORT/UNMUTE; 4094df6 social shots
+Verification
+- Tests: Simulation 156/156, Server 27/27 (local PG), EditMode 15/15
+- APK 05:57 Dubai: apk/castle-wars-3d.apk 42,767,865 bytes, sha256 d5fb4954…04f2, v2-signed CN=Aamir Shahzad
+- Shots: shots/m13-social (400 badge, 410–413 mail, 420–422 rankings, 430 event, 440–442 chat moderation), shots/m13-war
+- Not pushed, not released, not redeployed.
