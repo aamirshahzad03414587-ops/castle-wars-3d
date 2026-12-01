@@ -95,6 +95,9 @@ namespace CastleWars.Client
                 else if (path == "/api/city/buildings") result = Place(body);
                 else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/upgrade")) result = Upgrade(path.Substring(20, path.Length - 28));
                 else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/rotate")) result = Rotate(path.Substring(20, path.Length - 27), body);
+                else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/cancel")) result = Works(path.Substring(20, path.Length - 27), "cancel", body);
+                else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/demolish")) result = Works(path.Substring(20, path.Length - 29), "demolish", body);
+                else if (path.StartsWith("/api/city/buildings/") && path.EndsWith("/move")) result = Works(path.Substring(20, path.Length - 25), "move", body);
                 else if (path == "/api/city/land/unlock") result = UnlockLand();
                 else if (method == "GET" && path == "/api/field") result = Field();
                 else if (path == "/api/field/train") result = Train(body);
@@ -202,6 +205,19 @@ namespace CastleWars.Client
             return Mutation(CityEngine.Rotate(ReadState(), guid, req.rotation, now), now);
         }
 
+        /// <summary>M15 offline: the same CityEngine rules the server runs for cancel, demolish and move.</summary>
+        private string Works(string id, string what, string body)
+        {
+            if (!Guid.TryParse(id, out var guid)) return Error(RuleCodes.NotFound, "That hall is not in this city.");
+            var now = Clock();
+            ResolveDue(now);
+            var state = ReadState();
+            if (what == "cancel") return Mutation(CityEngine.CancelWork(state, guid, now), now, false);
+            if (what == "demolish") return Mutation(CityEngine.Demolish(state, guid, now), now, false);
+            var req = JsonUtility.FromJson<MoveRequestDto>(string.IsNullOrEmpty(body) ? "{}" : body) ?? new MoveRequestDto();
+            return Mutation(CityEngine.Move(state, guid, req.x, req.y, req.rotation, now), now, false);
+        }
+
         private string UnlockLand()
         {
             var now = Clock();
@@ -218,14 +234,14 @@ namespace CastleWars.Client
             return Mutation(action, now);
         }
 
-        private string Mutation(ActionResult action, DateTimeOffset now)
+        private string Mutation(ActionResult action, DateTimeOffset now, bool counts = true)
         {
             if (!action.Ok)
             {
                 return JsonUtility.ToJson(new MutationDto { error = action.Code, message = action.Message, city = Map(action.State, now) });
             }
             WriteState(action.State);
-            Quests.Record(Prog(), QuestEvent.Upgrade, 1, now);
+            if (counts) Quests.Record(Prog(), QuestEvent.Upgrade, 1, now);
             return JsonUtility.ToJson(new MutationDto { replayed = false, city = Map(action.State, now) });
         }
 
@@ -670,7 +686,10 @@ namespace CastleWars.Client
                     blockCode = code, blockMessage = message, bespokeMesh = def.BespokeMesh, costs = spec == null ? new CostDto[0] : Costs(spec.Cost),
                     needs = b.Kind == BuildingId.RoyalCastle && b.Level < BuildingCatalog.MaxLevel ? CityEngine.MissingForCastle(state, b.Level + 1).Select(n => new CostDto { id = n.kind.ToString(), amount = n.level }).ToArray() : new CostDto[0],
                     perHour = b.Level > 0 ? Costs(BuildingCatalog.Level(b.Kind, b.Level).ProductionPerHour) : new CostDto[0],
-                    nextPerHour = spec == null ? new CostDto[0] : Costs(spec.ProductionPerHour)
+                    nextPerHour = spec == null ? new CostDto[0] : Costs(spec.ProductionPerHour),
+                    demolishBlock = CityEngine.ProtectedBy(state, b, false, out var keepWhy).Length > 0 ? keepWhy : busy ? "Masons are at work here: cancel the work first." : "",
+                    canMove = b.Kind != BuildingId.RoyalCastle,
+                    cancelRefund = busy ? Costs(CityEngine.CancelRefund(b)) : new CostDto[0]
                 });
             }
             var options = CityEngine.BuildOptions(state, now).Select(o => new BuildOptionDto

@@ -100,6 +100,7 @@ namespace CastleWars.Client
             Api = gameObject.AddComponent<CityApi>();
             Api.BaseUrl = LoadServerUrl();
             Hud = CityHud.Create();
+            GameAudio.Create(transform);
             Hud.ServerField.text = Api.BaseUrl;
             Hud.OnPlay += Play;
             Hud.SetRealm(PlayerPrefs.GetString("castlewars.realm", "offline"), false);
@@ -128,6 +129,10 @@ namespace CastleWars.Client
             Speed = SpeedUpPanel.Create(this);
             Hud.OnTrain += () => { if (TrainingPanel.IsDrillHall(SelectedKind)) Training.Open(SelectedKind); };
             Hud.OnExpand += ExpandLand;
+            // M15: move, demolish, cancel work
+            Hud.OnMove += () => BeginMove(FindBuilding(_selectedId));
+            Hud.OnDemolish += () => AskDemolish(FindBuilding(_selectedId));
+            Hud.OnCancelWork += () => AskCancelWork(FindBuilding(_selectedId));
             if (!ShotDirector.Enabled) Loading.Boot();
             Kingdom = KingdomPanel.Create(Hud.SafeRoot, Api);
             Kingdom.Status = message => Hud.ShowStatus(message);
@@ -504,6 +509,7 @@ namespace CastleWars.Client
                 var at = CityTerrain.CellCenter(b.x, b.y, b.width, b.height);
                 float h = _views.TryGetValue(b.id, out var v) && v != null ? ArtLibrary.LocalBounds(v.gameObject).size.y : 8f;
                 CityFx.Celebrate(at, h, first && power > 0 ? "POWER +" + power.ToString("N0", CultureInfo.InvariantCulture) : "LEVEL " + b.level);
+                if (first) GameAudio.Play(Sfx.Complete);
                 first = false;
                 if (b.kind == "RoyalCastle") StartCoroutine(Later(2.2f, () => KeepSplash(b.level)));
             }
@@ -752,6 +758,7 @@ namespace CastleWars.Client
                 Hud.ShowExpand(g.nextSize > 0, g.nextSize > 0 && _city.castleLevel >= g.nextKeepLevel);
                 Tracker?.Mark("t06_inspect"); // the keep's card lists what the next level needs
             }
+            Hud.ShowWorks(building.canMove, building.kind != "RoyalCastle", string.IsNullOrEmpty(building.demolishBlock), building.busy);
         }
 
         /// <summary>M10c: buy the next ring of land (server-checked: keep level and cost).</summary>
@@ -793,6 +800,7 @@ namespace CastleWars.Client
             var r = new RectInt(x, y, w, h);
             foreach (var b in _city.buildings)
             {
+                if (_movingId != null && b.id == _movingId) continue;
                 var size = CityGrid.Rotated(b.width, b.height, b.rotation);
                 if (r.Overlaps(new RectInt(b.x, b.y, size.w, size.h))) return true;
             }
@@ -845,14 +853,14 @@ namespace CastleWars.Client
 
         private void MovePlacement(int x, int y)
         {
-            var option = FindOption(_placing);
+            var option = PlacingOption();
             if (option == null) { CancelPlacement(); return; }
             var size = CityGrid.Rotated(option.width, option.height, _placeRot);
             // the tap is the footprint's centre tile for bigger halls
             _placeX = x - (size.w - 1) / 2; _placeY = y - (size.h - 1) / 2;
             string why = option.available ? LocalCheck(option, _placeX, _placeY, _placeRot) : option.blockCode;
             if (_ghost != null) Destroy(_ghost);
-            _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, 1, _placeX, _placeY, size.w, size.h, option.bespokeMesh, false, true, _placeRot).gameObject;
+            _ghost = BuildingVisuals.Create(_buildings, "ghost", option.kind, _movingId != null ? Mathf.Max(1, _movingLevel) : 1, _placeX, _placeY, size.w, size.h, option.bespokeMesh, false, true, _placeRot).gameObject;
             _ghost.name = "Preview " + option.kind;
             foreach (var c in _ghost.GetComponentsInChildren<Collider>()) c.enabled = false;
             PlacementGrid.Instance.ShowPlacement(_placeX, _placeY, size.w, size.h, why == "");
@@ -863,17 +871,121 @@ namespace CastleWars.Client
         private bool _placeOk;
         private string _placeNote = "";
 
+        // ---------------- M15: move a hall with the placement overlay; demolish and cancel with a confirm ----------------
+
+        private string _movingId;
+        private int _movingLevel;
+        private BuildOptionDto _movingOption;
+
+        private BuildOptionDto PlacingOption() => _movingId != null ? _movingOption : FindOption(_placing);
+
+        /// <summary>MOVE on a hall's card: the same footprint, ghost and X / check / turn buttons as a new hall, starting where it stands.</summary>
+        public void BeginMove(BuildingDto b)
+        {
+            if (b == null || !b.canMove) return;
+            Hud.SetBuildChoices(null, null, null);
+            Hud.HideHall();
+            _movingId = b.id;
+            _movingLevel = b.level;
+            _movingOption = new BuildOptionDto { kind = b.kind, name = b.name, width = b.width, height = b.height, bespokeMesh = b.bespokeMesh, available = true };
+            if (_views.TryGetValue(b.id, out var view) && view != null) view.gameObject.SetActive(false);
+            _placing = b.kind;
+            _placeRot = b.rotation;
+            Hud.ShowPlacement(true, ConfirmPlacement, CancelPlacement, RotatePlacement);
+            var size = CityGrid.Rotated(b.width, b.height, b.rotation);
+            MovePlacement(b.x + (size.w - 1) / 2, b.y + (size.h - 1) / 2);
+            Hud.ShowStatus("Tap the ground where the " + b.name + " should stand, turn it, then press the check.", 3f);
+        }
+
+        private void EndMove()
+        {
+            if (_movingId != null && _views.TryGetValue(_movingId, out var view) && view != null) view.gameObject.SetActive(true);
+            _movingId = null;
+            _movingOption = null;
+        }
+
+        private void ConfirmMove()
+        {
+            string id = _movingId, name = _movingOption != null ? _movingOption.name : "hall";
+            int x = _placeX, y = _placeY, rot = _placeRot;
+            _pending++;
+            Api.Move(id, x, y, rot, "move-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                EndMove();
+                _placing = null;
+                Hud.ShowPlacement(false);
+                ClearGhost();
+                PlacementGrid.Instance.Hide();
+                ApplyCity(city);
+                Hud.ShowStatus("The " + name + " now stands on its new plot.");
+                GameAudio.Play(Sfx.Build);
+            }, message =>
+            {
+                _pending--;
+                Fail(message);
+            });
+        }
+
+        public void AskDemolish(BuildingDto b)
+        {
+            if (b == null) return;
+            if (!string.IsNullOrEmpty(b.demolishBlock)) { Hud.ShowStatus(b.demolishBlock, 4f); return; }
+            Hud.Confirm("DEMOLISH " + b.name.ToUpperInvariant() + "?",
+                "The " + b.name + " (level " + b.level + ") will be torn down and its plot cleared.\n<color=#F26B59>Nothing is refunded and this cannot be undone.</color>",
+                "DEMOLISH", () => Demolish(b.id, b.name));
+        }
+
+        private void Demolish(string id, string name)
+        {
+            _pending++;
+            Api.Demolish(id, "demolish-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                Deselect();
+                ApplyCity(city);
+                Hud.ShowStatus("The " + name + " is torn down. The plot is free.");
+                GameAudio.Play(Sfx.Demolish);
+            }, message => { _pending--; Fail(message); });
+        }
+
+        public void AskCancelWork(BuildingDto b)
+        {
+            if (b == null || !b.busy) return;
+            string what = b.level >= 1 ? "Work on level " + b.nextLevel + " stops; the " + b.name + " stays at level " + b.level + "."
+                : b.kind == "RoyalCastle" ? "The repair stops and the keep stays a ruin." : "The unfinished " + b.name + " is taken down and the plot cleared.";
+            var parts = new List<string>();
+            if (b.cancelRefund != null) foreach (var c in b.cancelRefund) if (c.amount > 0f) parts.Add(c.amount.ToString("N0", CultureInfo.InvariantCulture) + " " + c.id);
+            string back = parts.Count > 0 ? string.Join(", ", parts) : "nothing";
+            Hud.Confirm("CANCEL THE WORK?", what + "\nHalf the cost comes back: " + back, "STOP WORK", () => CancelWork(b.id));
+        }
+
+        private void CancelWork(string id)
+        {
+            _pending++;
+            Api.CancelWork(id, "cancel-" + Guid.NewGuid().ToString("N"), city =>
+            {
+                _pending--;
+                ApplyCity(city);
+                var still = FindBuilding(id);
+                if (still != null) ShowBuilding(still); else Deselect();
+                Hud.ShowStatus("The masons down tools. Half the cost is back in the stores.");
+                GameAudio.Play(Sfx.Collect);
+            }, message => { _pending--; Fail(message); });
+        }
+
         private void RotatePlacement()
         {
             if (_placing == null) return;
             _placeRot = (_placeRot + 90) % 360;
-            var option = FindOption(_placing);
+            var option = PlacingOption();
             var size = option != null ? CityGrid.Rotated(option.width, option.height, _placeRot) : (w: 1, h: 1);
             MovePlacement(_placeX + (size.w - 1) / 2, _placeY + (size.h - 1) / 2);
         }
 
         private void CancelPlacement()
         {
+            EndMove();
             _placing = null;
             Hud.ShowPlacement(false);
             Deselect();
@@ -883,6 +995,7 @@ namespace CastleWars.Client
         {
             if (_placing == null) return;
             if (!_placeOk) { Hud.ShowStatus(_placeNote, 2.5f); return; }
+            if (_movingId != null) { ConfirmMove(); return; }
             string kind = _placing;
             var option = FindOption(kind);
             int x = _placeX, y = _placeY, rot = _placeRot;
@@ -896,6 +1009,7 @@ namespace CastleWars.Client
                 if (option != null && option.instant && again != null && again.available)
                 {
                     Hud.ShowStatus(option.name + " laid.");
+                    GameAudio.Play(Sfx.Build, 0.6f);
                     MovePlacement(x + (rot == 90 || rot == 270 ? 0 : 1), y + (rot == 90 || rot == 270 ? 1 : 0));
                     return;
                 }
@@ -905,6 +1019,7 @@ namespace CastleWars.Client
                 PlacementGrid.Instance.Hide();
                 _cellX = -1;
                 Hud.ShowStatus("Masons are raising the " + (option != null ? option.name : kind) + ".");
+                GameAudio.Play(Sfx.Build);
             }, message =>
             {
                 _pending--;
@@ -952,6 +1067,7 @@ namespace CastleWars.Client
                 PlacementGrid.Instance.Hide();
                 _cellX = -1;
                 Hud.ShowStatus("Masons are raising the " + (FindOption(kind) != null ? FindOption(kind).name : kind) + ".");
+                GameAudio.Play(Sfx.Build);
                 ApplyCity(city);
                 done?.Invoke();
             }, message =>
@@ -978,6 +1094,7 @@ namespace CastleWars.Client
             {
                 _pending--;
                 Hud.ShowStatus("The masons begin the next level.");
+                GameAudio.Play(Sfx.Build);
                 ApplyCity(city);
                 done?.Invoke();
             }, message =>
@@ -994,6 +1111,7 @@ namespace CastleWars.Client
             Api.Collect("collect-" + Guid.NewGuid().ToString("N"), city =>
             {
                 Hud.ShowStatus("Taxes and harvests counted.");
+                GameAudio.Play(Sfx.Collect);
                 var before = _city;
                 ApplyCity(city); // also adds this press's own settle to the harvest
                 FlyHarvest(before, city);
@@ -1009,6 +1127,7 @@ namespace CastleWars.Client
 
         public void Deselect()
         {
+            EndMove();
             if (_placing != null) { _placing = null; Hud.ShowPlacement(false); }
             _selectedId = null;
             _cellX = -1;
@@ -1020,6 +1139,7 @@ namespace CastleWars.Client
 
         private void Fail(string message)
         {
+            if (_city != null) GameAudio.Play(Sfx.Error);
             Loading?.Failed(message);
             if (_city == null) Hud.ShowLogin();
             Hud.ShowStatus(message, 5f);

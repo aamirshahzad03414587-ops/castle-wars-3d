@@ -268,13 +268,18 @@ namespace CastleWars.Client
             Round(CityRoot.transform, "MAIL", "Props/sack", new Vector2(-540f, 750f), 150f, () => OnMail?.Invoke());
             Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
             Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
-            Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
+            Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => ShowSettings(!_settings.activeSelf));
 
             // Settings
-            var settings = UiSkin.Rect(CityRoot.transform, "Graphics", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-260f, 220f), new Vector2(560f, 420f));
+            var settings = UiSkin.Rect(CityRoot.transform, "Graphics", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-260f, 220f), new Vector2(560f, 740f));
             _settings = settings.gameObject;
             UiSkin.Image(settings, UiSkin.Panel);
-            var sh = UiSkin.Rect(settings, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(500f, 56f));
+            // M14: music and sound-effect volume with on/off, saved on the phone
+            var snd = UiSkin.Rect(settings, "SoundHead", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(500f, 56f));
+            UiSkin.Text(snd, "SOUND", 34f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            _musicRow = SoundRow(settings, "MUSIC", -110f, true);
+            _sfxRow = SoundRow(settings, "EFFECTS", -205f, false);
+            var sh = UiSkin.Rect(settings, "Head", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -300f), new Vector2(500f, 56f));
             UiSkin.Text(sh, "GRAPHICS", 34f, UiSkin.Gold, TextAlignmentOptions.Center, true);
             string[] names = { "LOW", "MED", "HIGH", "ULTRA" };
             for (int i = 0; i < 4; i++)
@@ -282,7 +287,7 @@ namespace CastleWars.Client
                 int p = i;
                 UiSkin.Button(settings, names[i], new Vector2(0f, 0f), new Vector2(80f + i * 133f, 70f), new Vector2(124f, 84f), () => OnPreset?.Invoke(p), i == 1, 26f);
             }
-            var rl = UiSkin.Rect(settings, "Realm", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(500f, 110f));
+            var rl = UiSkin.Rect(settings, "Realm", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -368f), new Vector2(500f, 110f));
             RealmLine = UiSkin.Text(rl, "", 24f, UiSkin.Parchment, TextAlignmentOptions.Center);
             RealmLine.richText = true;
             UiSkin.Button(settings, "SWITCH REALM", new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(400f, 84f), () => OnSwitchRealm?.Invoke(), false, 28f);
@@ -318,6 +323,15 @@ namespace CastleWars.Client
             ExpandButton = UiSkin.Button(card, "EXPAND LAND", new Vector2(1f, 0f), new Vector2(-170f, 186f), new Vector2(300f, 96f), () => OnExpand?.Invoke(), false, 30f);
             ExpandButton.name = "HallExpand";
             ExpandButton.gameObject.SetActive(false);
+            // M15: MOVE, DEMOLISH and CANCEL WORK in a row along the card's top edge
+            var works = UiSkin.Rect(card, "Works", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(0f, 12f), new Vector2(760f, 84f));
+            MoveButton = UiSkin.Button(works, "MOVE", new Vector2(0f, 0.5f), new Vector2(115f, 0f), new Vector2(230f, 80f), () => OnMove?.Invoke(), false, 28f);
+            MoveButton.name = "HallMove";
+            DemolishButton = UiSkin.Button(works, "DEMOLISH", new Vector2(0f, 0.5f), new Vector2(357f, 0f), new Vector2(230f, 80f), () => OnDemolish?.Invoke(), false, 28f);
+            DemolishButton.name = "HallDemolish";
+            CancelWorkButton = UiSkin.Button(works, "CANCEL WORK", new Vector2(0f, 0.5f), new Vector2(614f, 0f), new Vector2(260f, 80f), () => OnCancelWork?.Invoke(), false, 26f);
+            CancelWorkButton.name = "HallCancelWork";
+            _works = works.gameObject;
             _detailBody = bodyRt; _detailCard = card;
             UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
             DetailRoot.SetActive(false);
@@ -404,7 +418,7 @@ namespace CastleWars.Client
             var img = UiSkin.Image(rt, UiSkin.Circle);
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
-            b.onClick.AddListener(() => click());
+            b.onClick.AddListener(() => { GameAudio.Play(Sfx.Click); click(); });
             var iconRt = UiSkin.Rect(rt, "Icon", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(-size * 0.36f, -size * 0.36f));
             var icon = UiSkin.Image(iconRt, null);
             icon.preserveAspect = true;
@@ -477,6 +491,7 @@ namespace CastleWars.Client
 
         public void ShowHall(string title, Sprite icon, string body, string cost, string button, bool canPress)
         {
+            if (_works != null) _works.SetActive(false);
             BuildRoot.SetActive(false);
             DetailRoot.SetActive(true);
             DetailTitle.text = title;
@@ -509,10 +524,109 @@ namespace CastleWars.Client
             _detailCard.sizeDelta = new Vector2(900f, 420f);
         }
 
+        // ---------------- M14: the SOUND rows in the settings popup ----------------
+
+        private (Button toggle, TextMeshProUGUI toggleLabel, TextMeshProUGUI value) _musicRow, _sfxRow;
+        public const float VolumeStep = 0.1f;
+
+        private (Button, TextMeshProUGUI, TextMeshProUGUI) SoundRow(RectTransform parent, string label, float y, bool music)
+        {
+            var row = UiSkin.Rect(parent, label + " row", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(-30f, 84f));
+            var lt = UiSkin.Rect(row, "Label", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(160f, 60f));
+            UiSkin.Text(lt, label, 27f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft, true);
+            var toggle = UiSkin.Button(row, "ON", new Vector2(0f, 0.5f), new Vector2(225f, 0f), new Vector2(110f, 76f), () => { if (music) SetSound(!GameAudio.MusicOn, null, null, null); else SetSound(null, !GameAudio.SfxOn, null, null); }, true, 26f);
+            toggle.name = label + " toggle";
+            UiSkin.Button(row, "-", new Vector2(0f, 0.5f), new Vector2(325f, 0f), new Vector2(76f, 76f), () => { if (music) SetSound(null, null, GameAudio.MusicVolume - VolumeStep, null); else SetSound(null, null, null, GameAudio.SfxVolume - VolumeStep); }, false, 36f).name = label + " down";
+            var vt = UiSkin.Rect(row, "Value", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(412f, 0f), new Vector2(96f, 60f));
+            var value = UiSkin.Text(vt, "", 28f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+            UiSkin.Button(row, "+", new Vector2(0f, 0.5f), new Vector2(498f, 0f), new Vector2(76f, 76f), () => { if (music) SetSound(null, null, GameAudio.MusicVolume + VolumeStep, null); else SetSound(null, null, null, GameAudio.SfxVolume + VolumeStep); }, false, 36f).name = label + " up";
+            return (toggle, toggle.GetComponentInChildren<TextMeshProUGUI>(), value);
+        }
+
+        /// <summary>Change any of the four sound settings (null keeps it), save them and redraw the rows.</summary>
+        public void SetSound(bool? musicOn, bool? sfxOn, float? music, float? sfx)
+        {
+            float m = Mathf.Round(Mathf.Clamp01(music ?? GameAudio.MusicVolume) * 10f) / 10f;
+            float s = Mathf.Round(Mathf.Clamp01(sfx ?? GameAudio.SfxVolume) * 10f) / 10f;
+            GameAudio.Set(m, s, musicOn ?? GameAudio.MusicOn, sfxOn ?? GameAudio.SfxOn);
+            ShowSound();
+        }
+
+        public void ShowSound()
+        {
+            if (_musicRow.value == null) return;
+            Paint(_musicRow, GameAudio.MusicOn, GameAudio.MusicVolume);
+            Paint(_sfxRow, GameAudio.SfxOn, GameAudio.SfxVolume);
+        }
+
+        private static void Paint((Button toggle, TextMeshProUGUI toggleLabel, TextMeshProUGUI value) row, bool on, float volume)
+        {
+            row.toggleLabel.text = on ? "ON" : "OFF";
+            row.toggle.GetComponent<Image>().sprite = on ? UiSkin.ButtonGold : UiSkin.ButtonSteel;
+            row.toggleLabel.color = on ? new Color(0.22f, 0.13f, 0.04f) : UiSkin.Parchment;
+            row.value.text = on ? Mathf.RoundToInt(volume * 100f) + "%" : "<color=#9A9284>" + Mathf.RoundToInt(volume * 100f) + "%</color>";
+        }
+
+        /// <summary>Opens the settings popup (GFX) for the shots.</summary>
+        public void ShowSettings(bool on) { _settings.SetActive(on); if (on) ShowSound(); }
+
         public void HideHall()
         {
             DetailRoot.SetActive(false);
         }
+
+        // ---------------- M15: move, demolish, cancel work, and a confirm dialog ----------------
+
+        public Action OnMove, OnDemolish, OnCancelWork;
+        public Button MoveButton, DemolishButton, CancelWorkButton;
+        private GameObject _works;
+
+        /// <summary>The work column beside the hall card. A protected hall shows DEMOLISH greyed (the card says why on press).</summary>
+        public void ShowWorks(bool move, bool demolish, bool demolishOk, bool cancel)
+        {
+            _works.SetActive(move || demolish || cancel);
+            MoveButton.gameObject.SetActive(move);
+            DemolishButton.gameObject.SetActive(demolish);
+            DemolishButton.GetComponent<Image>().sprite = demolishOk ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled;
+            CancelWorkButton.gameObject.SetActive(cancel);
+        }
+
+        private GameObject _dialog;
+        private TextMeshProUGUI _confirmTitle, _confirmBody, _confirmOkLabel;
+        private Action _confirmOk;
+        public bool ConfirmShown => _dialog != null && _dialog.activeSelf;
+
+        /// <summary>A modal yes/no over the city (demolish, cancel work). OK runs <paramref name="ok"/>; BACK closes it.</summary>
+        public void Confirm(string title, string body, string okLabel, Action ok)
+        {
+            if (_dialog == null)
+            {
+                var dim = UiSkin.Rect(SafeRoot, "Confirm", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                UiSkin.Image(dim, null, new Color(0f, 0f, 0f, 0.55f));
+                var box = UiSkin.Rect(dim, "Box", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1000f, 480f));
+                UiSkin.Image(box, UiSkin.Panel);
+                var t = UiSkin.Rect(box, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(-80f, 70f));
+                _confirmTitle = UiSkin.Text(t, "", 46f, UiSkin.Gold, TextAlignmentOptions.Center, true);
+                var b = UiSkin.Rect(box, "Body", new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                b.offsetMin = new Vector2(50f, 150f); b.offsetMax = new Vector2(-50f, -110f);
+                _confirmBody = UiSkin.Text(b, "", 31f, UiSkin.Parchment, TextAlignmentOptions.Center);
+                _confirmBody.enableAutoSizing = true; _confirmBody.fontSizeMin = 22f; _confirmBody.fontSizeMax = 31f;
+                UiSkin.Button(box, "BACK", new Vector2(0.5f, 0f), new Vector2(-210f, 80f), new Vector2(340f, 100f), () => _dialog.SetActive(false), false, 34f).name = "ConfirmBack";
+                var okButton = UiSkin.Button(box, "OK", new Vector2(0.5f, 0f), new Vector2(210f, 80f), new Vector2(340f, 100f), () => { _dialog.SetActive(false); _confirmOk?.Invoke(); }, true, 34f);
+                okButton.name = "ConfirmOk";
+                _confirmOkLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
+                _dialog = dim.gameObject;
+            }
+            _confirmTitle.text = title;
+            _confirmBody.text = body;
+            _confirmOkLabel.text = okLabel;
+            _confirmOk = ok;
+            _dialog.SetActive(true);
+            _dialog.transform.SetAsLastSibling();
+        }
+
+        /// <summary>The screenshot director presses OK.</summary>
+        public void ConfirmOkForShots() { if (ConfirmShown) { _dialog.SetActive(false); _confirmOk?.Invoke(); } }
 
         // ---------------- M10c placement buttons (spec/ref_placement.png) ----------------
 
@@ -565,7 +679,7 @@ namespace CastleWars.Client
             var img = UiSkin.Image(rt, disc);
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
-            b.onClick.AddListener(() => click());
+            b.onClick.AddListener(() => { GameAudio.Play(Sfx.Click); click(); });
             var g = UiSkin.Rect(rt, "Glyph", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
             var gi = UiSkin.Image(g, glyph);
             gi.raycastTarget = false;
@@ -637,7 +751,7 @@ namespace CastleWars.Client
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = img;
                 var kind = option.kind;
-                b.onClick.AddListener(() => SelectBuild(kind));
+                b.onClick.AddListener(() => { GameAudio.Play(Sfx.Click); SelectBuild(kind); });
                 var iconRt = UiSkin.Rect(card, "Icon", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(170f, 170f));
                 var icon = UiSkin.Image(iconRt, BuildingIcon(option.kind));
                 icon.preserveAspect = true; icon.raycastTarget = false;

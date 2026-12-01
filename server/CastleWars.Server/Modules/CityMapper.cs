@@ -210,7 +210,10 @@ public static class CityMapper
                     ? CityEngine.MissingForCastle(state, building.Level + 1).Select(n => new CostRow { Id = n.kind.ToString(), Amount = n.level }).ToArray()
                     : Array.Empty<CostRow>(),
                 PerHour = building.Level > 0 ? Costs(BuildingCatalog.Level(building.Kind, building.Level).ProductionPerHour) : Array.Empty<CostRow>(),
-                NextPerHour = spec == null ? Array.Empty<CostRow>() : Costs(spec.ProductionPerHour)
+                NextPerHour = spec == null ? Array.Empty<CostRow>() : Costs(spec.ProductionPerHour),
+                DemolishBlock = CityEngine.ProtectedBy(state, building, false, out var keepWhy).Length > 0 ? keepWhy : busy ? "Masons are at work here: cancel the work first." : "",
+                CanMove = building.Kind != BuildingId.RoyalCastle,
+                CancelRefund = busy ? Costs(CityEngine.CancelRefund(building)) : Array.Empty<CostRow>()
             });
         }
 

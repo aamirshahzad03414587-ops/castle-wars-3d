@@ -54,6 +54,11 @@ namespace CastleWars.Client
         public CostDto[] needs;
         public CostDto[] perHour;
         public CostDto[] nextPerHour;
+        /// <summary>M15: "" when DEMOLISH is allowed, else why not.</summary>
+        public string demolishBlock;
+        public bool canMove;
+        /// <summary>M15: what CANCEL returns while masons are at work.</summary>
+        public CostDto[] cancelRefund;
         /// <summary>M10c: 0/90/180/270 and the footprint class.</summary>
         public int rotation;
         public string footprint;
@@ -288,6 +293,14 @@ namespace CastleWars.Client
     }
 
     [Serializable]
+    public class MoveRequestDto
+    {
+        public int x;
+        public int y;
+        public int rotation;
+    }
+
+    [Serializable]
     public class RotateRequestDto
     {
         public int rotation;
@@ -351,6 +364,19 @@ namespace CastleWars.Client
         {
             var body = JsonUtility.ToJson(new RotateRequestDto { rotation = rotation });
             StartCoroutine(Post("/api/city/buildings/" + buildingId + "/rotate", body, idempotencyKey, text => FinishCity(text, ok, fail), fail));
+        }
+
+        /// <summary>M15: stop the masons (half the level's cost back), tear a hall down, or move it (all server-checked).</summary>
+        public void CancelWork(string buildingId, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail) =>
+            StartCoroutine(Post("/api/city/buildings/" + buildingId + "/cancel", "{}", idempotencyKey, text => FinishCity(text, ok, fail), fail));
+
+        public void Demolish(string buildingId, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail) =>
+            StartCoroutine(Post("/api/city/buildings/" + buildingId + "/demolish", "{}", idempotencyKey, text => FinishCity(text, ok, fail), fail));
+
+        public void Move(string buildingId, int x, int y, int rotation, string idempotencyKey, Action<CityPayloadDto> ok, Action<string> fail)
+        {
+            var body = JsonUtility.ToJson(new MoveRequestDto { x = x, y = y, rotation = rotation });
+            StartCoroutine(Post("/api/city/buildings/" + buildingId + "/move", body, idempotencyKey, text => FinishCity(text, ok, fail), fail));
         }
 
         /// <summary>M10c: buy the next ring of land.</summary>

@@ -55,6 +55,12 @@ public sealed class BuildingRow
     /// <summary>Per-hour output now and at the next level (resource buildings).</summary>
     public CostRow[] PerHour { get; set; } = Array.Empty<CostRow>();
     public CostRow[] NextPerHour { get; set; } = Array.Empty<CostRow>();
+    /// <summary>M15: "" when the hall may be torn down, else why not (the keep, a hall the keep stands on, masons at work).</summary>
+    public string DemolishBlock { get; set; } = "";
+    /// <summary>M15: every hall but the keep can be moved.</summary>
+    public bool CanMove { get; set; }
+    /// <summary>M15: what CANCEL would return while masons are at work (half the level's cost).</summary>
+    public CostRow[] CancelRefund { get; set; } = Array.Empty<CostRow>();
 }
 
 public sealed class BuildOptionRow
