@@ -23,6 +23,8 @@ namespace CastleWars.Client
         public string DmName = "";
         public string ProfileId = "";
         public const float PollSeconds = 4f;
+        /// <summary>M13: a mute or report went through (the mailbox has a new letter).</summary>
+        public Action Moderated;
 
         private TMP_InputField _input;
         private UnityEngine.UI.Button _send;
@@ -54,6 +56,7 @@ namespace CastleWars.Client
 
         public override void Open(string tab = null)
         {
+            if (tab == "PLAYERS") _toTop = true;
             base.Open(tab);
             if (_poll != null) StopCoroutine(_poll);
             _poll = StartCoroutine(Poll());
@@ -79,7 +82,8 @@ namespace CastleWars.Client
             Api.World(reply => { if (reply.world != null) View = reply.world; if (IsOpen) Redraw(); }, e => Status?.Invoke(e));
         }
 
-        protected override void OnTab() { if (Tab != "PRIVATE") ProfileId = Tab == "PLAYERS" ? ProfileId : ""; }
+        protected override void OnTab() { if (Tab != "PRIVATE") ProfileId = Tab == "PLAYERS" ? ProfileId : ""; _toTop = Tab == "PLAYERS"; }
+        private bool _toTop;
 
         public void OpenPrivate(string id, string name)
         {
@@ -128,6 +132,7 @@ namespace CastleWars.Client
                 SetCompose(false, "Chat opens at keep " + View.chatUnlockLevel);
                 return;
             }
+            if (View.silencedFor > 0) Note("<color=#FF8A7A>You are silenced for " + Span(View.silencedFor) + " after reports from several lords. You can still read.</color>", 28f, UiSkin.Bad);
             switch (Tab)
             {
                 case "ALLIANCE":
@@ -163,14 +168,43 @@ namespace CastleWars.Client
                 bool mine = c.fromId == View.you.id;
                 if (c.system) { Note("<color=#BDB39E>" + Dubai(c.at) + "  " + c.text + "</color>", 24f, UiSkin.Muted); continue; }
                 var row = Card(96f, mine ? new Color(1f, 0.95f, 0.8f, 0.95f) : Color.white);
-                Label(row, (mine ? "<color=#EEC261>You</color>" : c.fromName) + "  <size=70%><color=#BDB39E>" + Dubai(c.at) + " Dubai</color></size>", c.text, reply && !mine ? 260f : 40f);
-                if (reply && !mine)
+                Label(row, (mine ? "<color=#EEC261>You</color>" : c.fromName) + "  <size=70%><color=#BDB39E>" + Dubai(c.at) + " Dubai</color></size>", c.text, mine ? 40f : reply ? 640f : 420f);
+                if (!mine)
                 {
-                    string id = c.fromId, name = c.fromName;
-                    RowButton(row, "WHISPER", () => OpenPrivate(id, name), true, false, 0f, 210f);
+                    string id = c.fromId, name = c.fromName, said = c.text;
+                    // M13: mute (for you) and report (the realm silences a lord three lords report) on every line
+                    float x = -24f;
+                    x = Small(row, "REPORT", x, 180f, () => Moderate("report_chat", id, name, said));
+                    x = Small(row, "MUTE", x, 150f, () => Moderate("mute", id, name, said));
+                    if (reply) Small(row, "WHISPER", x, 200f, () => OpenPrivate(id, name), true);
                 }
             }
             StartCoroutine(ScrollToEnd());
+        }
+
+        private float Small(RectTransform row, string label, float right, float width, Action click, bool gold = false)
+        {
+            var b = UiSkin.Button(row, label, new Vector2(1f, 0.5f), new Vector2(right - width / 2f, 0f), new Vector2(width, 72f), click, gold, 24f);
+            b.name = "Line" + label;
+            return right - width - 12f;
+        }
+
+        /// <summary>Mute, unmute or report a lord through the realm (also used by the screenshot director).</summary>
+        public void Moderate(string action, string id, string name, string text = "")
+        {
+            Api.WorldAct(new WorldRequest { action = action, targetId = id, text = text ?? "", kind = Tab == "ALLIANCE" ? "alliance" : Tab == "PRIVATE" ? "private" : "kingdom" }, Key("chat-" + action), reply =>
+            {
+                Status?.Invoke(!string.IsNullOrEmpty(reply.error) ? (string.IsNullOrEmpty(reply.message) ? reply.error : reply.message) : reply.message);
+                if (reply.world != null) View = reply.world;
+                if (string.IsNullOrEmpty(reply.error)) Moderated?.Invoke();
+                if (IsOpen) Redraw();
+            }, e => Status?.Invoke(e));
+        }
+
+        private IEnumerator ScrollTop()
+        {
+            yield return null;
+            if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
         }
 
         private IEnumerator ScrollToEnd()
@@ -206,6 +240,9 @@ namespace CastleWars.Client
             _title.text = "PRIVATE · " + DmName;
             var bar = Bar(90f);
             BarButton(bar, "< ALL CONVERSATIONS", () => { DmWith = ""; Redraw(); }, true, false, 520f);
+            string with = DmWith, withName = DmName;
+            BarButton(bar, "MUTE", () => Moderate("mute", with, withName), true, false, 200f);
+            BarButton(bar, "REPORT", () => Moderate("report_chat", with, withName, View.privateChat.LastOrDefault(l => l.fromId == with)?.text ?? ""), true, false, 220f);
             var thread = View.privateChat.Where(l => l.fromId == DmWith || l.toId == DmWith).ToList();
             Lines(thread, false);
             SetCompose(true, "Write to " + DmName + "...");
@@ -225,6 +262,18 @@ namespace CastleWars.Client
                 string id = profile.id, name = profile.lord;
                 RowButton(card, "MESSAGE", () => OpenPrivate(id, name), true, true, 40f);
                 RowButton(card, "CLOSE", () => { ProfileId = ""; Redraw(); }, true, false, -50f);
+            }
+            if (_toTop) { _toTop = false; StartCoroutine(ScrollTop()); }
+            if (View.mutes.Count > 0)
+            {
+                Note("<color=#EEC261>MUTED</color>  " + View.mutes.Count + " lord" + (View.mutes.Count == 1 ? "" : "s") + ": their lines are hidden from you.", 28f, UiSkin.Parchment);
+                foreach (var m in View.mutes)
+                {
+                    var mr = Card(84f, new Color(0.9f, 0.9f, 0.9f, 1f));
+                    Label(mr, m.name, "", 260f);
+                    string mid = m.id, mname = m.name;
+                    RowButton(mr, "UNMUTE", () => Moderate("unmute", mid, mname), true, false, 0f, 210f);
+                }
             }
             Note("Nearest " + all.Count + " keeps. Tap PROFILE to see a lord and start a private conversation.", 26f, UiSkin.Muted);
             foreach (var c in all.Take(40))
