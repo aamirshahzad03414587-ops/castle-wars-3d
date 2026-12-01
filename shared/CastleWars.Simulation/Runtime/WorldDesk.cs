@@ -77,6 +77,63 @@ namespace CastleWars.Simulation
         };
 
         /// <summary>A state filled with bot lords and bot alliances, for the offline realm and for a border state with no players yet.</summary>
+        /// <summary>M13: every bot lord of a state has his own name. The rolled given name and house are kept when free;
+        /// otherwise the next free pairing is taken, and once all 480 pairings are used a regnal number is added.</summary>
+        public static string UniqueLord(HashSet<string> used, int given, int house)
+        {
+            int combos = Given.Length * Houses.Length, start = given * Houses.Length + house;
+            for (int k = 0; k < combos; k++)
+            {
+                int j = (start + k * 7) % combos; // 7 is coprime with 480: the walk visits every pairing once
+                string name = Given[j / Houses.Length] + " of " + Houses[j % Houses.Length];
+                if (used.Add(name)) return name;
+            }
+            string baseName = Given[given] + " of " + Houses[house];
+            for (int n = 2; ; n++) { string name = baseName + " " + Roman(n); if (used.Add(name)) return name; }
+        }
+
+        public static string Roman(int n)
+        {
+            var vals = new[] { 1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1 };
+            var syms = new[] { "M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I" };
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < vals.Length; i++) while (n >= vals[i]) { sb.Append(syms[i]); n -= vals[i]; }
+            return sb.ToString();
+        }
+
+        /// <summary>M13: worlds saved before names were unique: a bot lord whose name is already taken (by a player or an
+        /// earlier bot) gets the next free one; the old name is kept in lordWas so RollbackNames can restore it.</summary>
+        public static void UniqueNames(WorldData w)
+        {
+            var used = new HashSet<string>();
+            foreach (var c in w.castles) if (!c.bot) used.Add(c.lord);
+            foreach (var c in w.castles)
+            {
+                if (!c.bot) continue;
+                if (used.Add(c.lord)) continue;
+                int of = c.lord.IndexOf(" of ", StringComparison.Ordinal);
+                int g = Math.Max(0, Array.IndexOf(Given, of > 0 ? c.lord.Substring(0, of) : c.lord));
+                int h = Math.Max(0, Array.IndexOf(Houses, of > 0 ? c.lord.Substring(of + 4).Split(' ')[0] : ""));
+                if (string.IsNullOrEmpty(c.lordWas)) c.lordWas = c.lord;
+                c.lord = UniqueLord(used, g, h);
+                int at = c.lord.IndexOf(" of ", StringComparison.Ordinal);
+                c.name = "Keep of " + (at > 0 ? c.lord.Substring(at + 4) : c.lord);
+            }
+        }
+
+        /// <summary>Undoes UniqueNames (bot lords take back the names they had).</summary>
+        public static void RollbackNames(WorldData w)
+        {
+            foreach (var c in w.castles)
+            {
+                if (string.IsNullOrEmpty(c.lordWas)) continue;
+                c.lord = c.lordWas; c.lordWas = "";
+                int at = c.lord.IndexOf(" of ", StringComparison.Ordinal);
+                c.name = "Keep of " + (at > 0 ? c.lord.Substring(at + 4) : c.lord);
+            }
+            w.namesUnique = false;
+        }
+
         public static WorldData Generate(string stateId, string stateName, int sequence, int bots, int seed, DateTimeOffset now, bool border)
         {
             var w = new WorldData { stateId = stateId, stateName = stateName, sequence = sequence, border = border, lastBotTick = now.ToUnixTimeSeconds() };
@@ -90,6 +147,7 @@ namespace CastleWars.Simulation
                     bot = true, createdAt = now.ToUnixTimeSeconds() - 86400L * (30 + a)
                 });
             }
+            var usedNames = new HashSet<string>();
             for (int i = 0; i < bots; i++)
             {
                 double u = Rng.Unit(seed, i * 7 + 1);
@@ -98,7 +156,7 @@ namespace CastleWars.Simulation
                 var c = new WorldCastle
                 {
                     id = stateId + "-bot-" + i.ToString("0000", CultureInfo.InvariantCulture),
-                    lord = Given[(int)(u * Given.Length) % Given.Length] + " of " + Houses[(int)(Rng.Unit(seed, i * 7 + 3) * Houses.Length) % Houses.Length],
+                    lord = UniqueLord(usedNames, (int)(u * Given.Length) % Given.Length, (int)(Rng.Unit(seed, i * 7 + 3) * Houses.Length) % Houses.Length),
                     x = pos.x, y = pos.y, keepLevel = keep, bot = true
                 };
                 c.name = "Keep of " + c.lord.Substring(c.lord.IndexOf(" of ", StringComparison.Ordinal) + 4);

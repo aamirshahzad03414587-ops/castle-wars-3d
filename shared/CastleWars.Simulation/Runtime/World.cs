@@ -22,6 +22,8 @@ namespace CastleWars.Simulation
         public List<UnitCount> defense = new List<UnitCount>();
         public long shieldUntil;
         public long lastSeen;
+        /// <summary>M13: the name a bot lord had before names were made unique (WorldDesk.UniqueNames), for rollback.</summary>
+        public string lordWas = "";
         /// <summary>A bot keep's full garrison; losses grow back toward it (WorldDesk.Recover).</summary>
         public List<UnitCount> full = new List<UnitCount>();
         /// <summary>Fractional soldiers owed by regrowth, carried between steps.</summary>
@@ -147,10 +149,13 @@ namespace CastleWars.Simulation
         public List<WarMarch> marches = new List<WarMarch>();
         public List<ScoutReport> scoutReports = new List<ScoutReport>();
         public List<AllianceStructure> structures = new List<AllianceStructure>();
+        /// <summary>M13: bot lord names were made unique once (WorldDesk.UniqueNames).</summary>
+        public bool namesUnique;
 
         public void Normalise()
         {
             WorldDesk.NormaliseWar(this);
+            if (!namesUnique && castles != null && castles.Count > 0) { WorldDesk.UniqueNames(this); namesUnique = true; }
             if (kingdomChat == null) kingdomChat = new List<ChatLine>();
             if (dms == null) dms = new List<ChatLine>();
             if (castles == null) castles = new List<WorldCastle>();
