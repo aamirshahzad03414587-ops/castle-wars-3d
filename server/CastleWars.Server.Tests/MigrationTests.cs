@@ -104,7 +104,8 @@ public class MigrationTests : IAsyncLifetime
         var city = await db.Cities.AsNoTracking().OrderByDescending(c => c.CreatedAt).FirstAsync();
         Assert.Equal(2, city.GridVersion); // new cities start on the frame
         Assert.Equal(32, city.GridSize);
-        // make it a v0.11 city: keep at 10,10 and a farm and a market on the 24 grid
+        // make it a v0.11 city: keep at 10,10 and a farm and a market on the 24 grid (no M11 damaged starters back then)
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM city_buildings WHERE city_id = {0} AND kind <> 'RoyalCastle'", city.Id);
         var farmId = Guid.NewGuid();
         var marketId = Guid.NewGuid();
         db.CityBuildings.Add(new CityBuilding { Id = farmId, CityId = city.Id, Kind = "Farm", Level = 4, X = 13, Y = 10 });

@@ -284,8 +284,11 @@ public static class MilitaryService
                 if (row.Count == 0) db.Troops.Remove(row);
             }
             var commander = await db.Commanders.SingleOrDefaultAsync(row => row.AccountId == accountId, cancellationToken);
-            var (_, marchProgress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
+            var (marchRow, marchProgress) = await ProgressService.LoadAsync(db, city.AccountId, now, cancellationToken);
             int seconds = Research.Faster(marchProgress, "march_speed", MarchMath.TravelSeconds(MarchMath.Distance(npc.X, npc.Y), MarchMath.SlowestSpeed(wanted)));
+            // M11 (T14): the story counts the march (saved in the same transaction as the march row)
+            ProgressionDesk.AfterMarch(marchProgress);
+            ProgressService.Store(marchRow, marchProgress, now);
             var march = new MarchRow
             {
                 Id = Guid.NewGuid(),

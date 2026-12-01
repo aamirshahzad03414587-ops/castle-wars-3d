@@ -65,36 +65,42 @@ public class ServerTests : IAsyncLifetime
         // a level-0 ruin with a starter-only purse: no gold, no troops, materials only
         Assert.Equal(0, Amount(city.RootElement, "gold"), 0);
         Assert.Equal(150, Amount(city.RootElement, "lumber"), 0);
-        Assert.Equal(1, city.RootElement.GetProperty("buildings").GetArrayLength());
+        // M11: the ruin plus a burned farm and two roofless cottages, saved as real level-0 rows
+        Assert.Equal(4, city.RootElement.GetProperty("buildings").GetArrayLength());
+        Assert.Equal(0, Building(city.RootElement, "Farm").GetProperty("level").GetInt32());
+        Assert.Equal(CityEngine.RepairSeconds, Building(city.RootElement, "Farm").GetProperty("nextSeconds").GetInt32());
         Assert.Equal(0, Building(city.RootElement, "RoyalCastle").GetProperty("level").GetInt32());
         Assert.False(city.RootElement.GetProperty("cosmeticsAffectStats").GetBoolean());
 
         var denied = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await denied.GetAsync("/api/city")).StatusCode);
 
-        var missing = await client.PostAsJsonAsync("/api/city/buildings", new { buildingId = "Farm", x = 48, y = 48 });
+        var missing = await client.PostAsJsonAsync("/api/city/buildings", new { buildingId = "LumberMill", x = 48, y = 48 });
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
 
-        var onRuin = await Send(client, "/api/city/buildings", "farm-on-ruin", new { buildingId = "Farm", x = 48, y = 48 });
+        var onRuin = await Send(client, "/api/city/buildings", "mill-on-ruin", new { buildingId = "LumberMill", x = 48, y = 48 });
         Assert.Equal("prerequisites", (await Json(onRuin)).RootElement.GetProperty("error").GetString());
         await Repair(client, "t1");
 
-        var placed = await Send(client, "/api/city/buildings", "place-farm-1", new { buildingId = "Farm", x = 48, y = 48 });
+        var placed = await Send(client, "/api/city/buildings", "place-mill-0", new { buildingId = "LumberMill", x = 48, y = 48 });
         Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
         var placedBody = await Json(placed);
-        Assert.Equal(170, Amount(placedBody.RootElement.GetProperty("city"), "lumber"), 0); // 150 - 110 repair + 200 oath - 70 farm
-        var farm = Building(placedBody.RootElement.GetProperty("city"), "Farm");
+        // M11: 150 - 70 farm repair + 70 T01 - 110 keep repair + 200 oath - the mill
+        Assert.Equal(240 - (double)BuildingCatalog.Level(BuildingId.LumberMill, 1).Cost[ResourceId.Lumber], Amount(placedBody.RootElement.GetProperty("city"), "lumber"), 0);
+        var farm = Building(placedBody.RootElement.GetProperty("city"), "LumberMill");
+        // the keep lists the mill it still waits for (the repaired farm already stands)
+        Assert.Equal("LumberMill", Building(placedBody.RootElement.GetProperty("city"), "RoyalCastle").GetProperty("needs").EnumerateArray().Single().GetProperty("id").GetString());
         Assert.Equal(0, farm.GetProperty("level").GetInt32());
         Assert.True(farm.GetProperty("busy").GetBoolean());
-        Assert.False(farm.GetProperty("bespokeMesh").GetBoolean() == false && farm.GetProperty("kind").GetString() == "Farm");
+        Assert.False(farm.GetProperty("bespokeMesh").GetBoolean() == false && farm.GetProperty("kind").GetString() == "LumberMill");
         Assert.True(farm.GetProperty("bespokeMesh").GetBoolean());
 
-        var replay = await Send(client, "/api/city/buildings", "place-farm-1", new { buildingId = "Farm", x = 48, y = 48 });
+        var replay = await Send(client, "/api/city/buildings", "place-mill-0", new { buildingId = "LumberMill", x = 48, y = 48 });
         Assert.True(replay.Headers.Contains("X-Idempotent-Replay"));
         var replayBody = await Json(replay);
-        Assert.Equal(170, Amount(replayBody.RootElement.GetProperty("city"), "lumber"), 0);
+        Assert.Equal(Amount(placedBody.RootElement.GetProperty("city"), "lumber"), Amount(replayBody.RootElement.GetProperty("city"), "lumber"), 0);
 
-        var queued = await Send(client, "/api/city/buildings", "place-mill-1", new { buildingId = "LumberMill", x = 52, y = 48 });
+        var queued = await Send(client, "/api/city/buildings", "place-quarry-1", new { buildingId = "StoneQuarry", x = 52, y = 48 });
         Assert.Equal(HttpStatusCode.BadRequest, queued.StatusCode);
         Assert.Equal("queue_full", (await Json(queued)).RootElement.GetProperty("error").GetString());
 
@@ -103,16 +109,14 @@ public class ServerTests : IAsyncLifetime
 
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
         var done = await Json(await client.GetAsync("/api/city"));
-        Assert.Equal(1, Building(done.RootElement, "Farm").GetProperty("level").GetInt32());
-        Assert.False(Building(done.RootElement, "Farm").GetProperty("busy").GetBoolean());
-        // t75u rank rules on the server: the farm may not pass the level-1 castle; the castle lists what it needs
-        var farmRow = Building(done.RootElement, "Farm");
+        Assert.Equal(1, Building(done.RootElement, "LumberMill").GetProperty("level").GetInt32());
+        Assert.False(Building(done.RootElement, "LumberMill").GetProperty("busy").GetBoolean());
+        // t75u rank rules on the server: the mill may not pass the level-1 castle
+        var farmRow = Building(done.RootElement, "LumberMill");
         Assert.Equal("above_castle", farmRow.GetProperty("blockCode").GetString());
-        var aboveCastle = await Send(client, "/api/city/buildings/" + farmRow.GetProperty("id").GetString() + "/upgrade", "farm-above-keep", new { });
+        var aboveCastle = await Send(client, "/api/city/buildings/" + farmRow.GetProperty("id").GetString() + "/upgrade", "mill-above-keep", new { });
         Assert.Equal("above_castle", (await Json(aboveCastle)).RootElement.GetProperty("error").GetString());
-        var keepRow = Building(done.RootElement, "RoyalCastle");
-        Assert.Equal("castle_needs", keepRow.GetProperty("blockCode").GetString());
-        Assert.Equal("LumberMill", keepRow.GetProperty("needs").EnumerateArray().Single().GetProperty("id").GetString());
+        Assert.Empty(Building(done.RootElement, "RoyalCastle").GetProperty("needs").EnumerateArray());
         Assert.True(farmRow.GetProperty("perHour").EnumerateArray().Single().GetProperty("amount").GetInt32() > 0);
 
         _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(1);
@@ -126,6 +130,7 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("Aamir", returned.GetProperty("displayName").GetString());
         Authed(again, returned.GetProperty("accessToken").GetString()!);
         var restored = await Json(await again.GetAsync("/api/city"));
+        Assert.Equal(1, Building(restored.RootElement, "LumberMill").GetProperty("level").GetInt32());
         Assert.Equal(1, Building(restored.RootElement, "Farm").GetProperty("level").GetInt32());
 
         using var scope = _factory.Services.CreateScope();
@@ -299,13 +304,16 @@ public class ServerTests : IAsyncLifetime
         var progress = start.RootElement.GetProperty("progress");
         Assert.Equal(1, progress.GetProperty("tickets").GetInt32()); // the guaranteed first commander only
         Assert.Equal(15, progress.GetProperty("research").GetArrayLength());
-        Assert.Equal("c1_oath", progress.GetProperty("campaign").GetProperty("stepId").GetString());
+        Assert.Equal("t01_farm", progress.GetProperty("campaign").GetProperty("stepId").GetString());
+        Assert.Equal(1, progress.GetProperty("campaign").GetProperty("chapterNo").GetInt32());
+        Assert.Equal("building:Farm", progress.GetProperty("campaign").GetProperty("selector").GetString());
 
         var summoned = await Send(client, "/api/progress", "summon-one", new { action = "summon", pulls = 1 });
         Assert.Equal(HttpStatusCode.OK, summoned.StatusCode);
         var summonBody = await Json(summoned);
         var hero = summonBody.RootElement.GetProperty("newHeroes")[0];
         var heroName = hero.GetProperty("name").GetString();
+        Assert.Equal("Tareth Ruun", heroName); // M11 T10: the first summon is always the captain
         Assert.Contains(hero.GetProperty("rarity").GetString(), new[] { "Rare", "Epic", "Legendary" });
         Assert.Equal(0, summonBody.RootElement.GetProperty("progress").GetProperty("tickets").GetInt32());
         var replay = await Send(client, "/api/progress", "summon-one", new { action = "summon", pulls = 1 });
@@ -315,14 +323,13 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("no_tickets", (await Json(ten)).RootElement.GetProperty("error").GetString());
 
         var early = await Send(client, "/api/progress", "campaign-0", new { action = "claim_campaign" });
-        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode); // the oath is the repair; the keep is still a ruin
-        var keepId = Building((await Json(await client.GetAsync("/api/city"))).RootElement, "RoyalCastle").GetProperty("id").GetString();
-        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/city/buildings/" + keepId + "/upgrade", "repair-hero", new { })).StatusCode);
-        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
-        await client.GetAsync("/api/city"); // the masons finish on the city clock
-        var oath = await Json(await Send(client, "/api/progress", "campaign-1", new { action = "claim_campaign" }));
+        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode); // T01: the farm is still burned
+        // a look-here step cannot be marked before it is current
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, "/api/progress", "mark-early", new { action = "story_mark", stepId = "t12_map" })).StatusCode);
+        await Repair(client, "hero");
+        var oath = await Json(await client.GetAsync("/api/progress"));
         Assert.Equal(0, oath.RootElement.GetProperty("progress").GetProperty("tickets").GetInt32());
-        Assert.Equal("s_farm", oath.RootElement.GetProperty("progress").GetProperty("campaign").GetProperty("stepId").GetString());
+        Assert.Equal("t03_catalog", oath.RootElement.GetProperty("progress").GetProperty("campaign").GetProperty("stepId").GetString());
         var cheat = await Send(client, "/api/progress", "free-gold", new { action = "free_gold" });
         Assert.Equal(HttpStatusCode.BadRequest, cheat.StatusCode);
 
@@ -515,15 +522,13 @@ public class ServerTests : IAsyncLifetime
         await Repair(client, "quester");
         await Repair(other, "penpal");
         var view = (await Json(await client.GetAsync("/api/progress"))).RootElement.GetProperty("progress");
-        Assert.Equal("s_farm", view.GetProperty("campaign").GetProperty("stepId").GetString());
+        Assert.Equal("t03_catalog", view.GetProperty("campaign").GetProperty("stepId").GetString());
         Assert.Equal(0, view.GetProperty("gold").GetInt32());
         Assert.Equal(1, view.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "speed_build_5m").GetProperty("count").GetInt32());
         Assert.Contains(view.GetProperty("shop").EnumerateArray(), o => o.GetProperty("kind").GetString() == "pack" && !o.GetProperty("enabled").GetBoolean());
 
         // a real build timer, shortened by a speed-up the server applies
-        var placed = await Send(client, "/api/city/buildings", "q-farm-1", new { buildingId = "Farm", x = 48, y = 48 });
-        Assert.True(placed.IsSuccessStatusCode, await placed.Content.ReadAsStringAsync());
-        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(1);
+        // (M11: the farm is the repaired starter, already level 1)
         await Lift("Quester", 2, 0, 2000); // farm level 2 needs a level-2 castle (t75u)
         var farmId = Building((await Json(await client.GetAsync("/api/city"))).RootElement, "Farm").GetProperty("id").GetString();
         var up = await Send(client, "/api/city/buildings/" + farmId + "/upgrade", "q-farm-02", new { });
@@ -563,7 +568,7 @@ public class ServerTests : IAsyncLifetime
         Assert.Contains(theirs.GetProperty("kingdomChat").EnumerateArray(), c => c.GetProperty("text").GetString() == "Hello, d*** Ember March");
         Assert.Contains(theirs.GetProperty("privateChat").EnumerateArray(), c => c.GetProperty("text").GetString() == "Psst, Pen Pal" && c.GetProperty("fromName").GetString() == "Quester");
         var after = (await Json(await client.GetAsync("/api/progress"))).RootElement.GetProperty("progress");
-        Assert.Contains(after.GetProperty("campaign").GetProperty("stepId").GetString(), new[] { "s_farm", "s_speed" });
+        Assert.Equal("t03_catalog", after.GetProperty("campaign").GetProperty("stepId").GetString());
     }
 
     /// <summary>Test shortcut for progress a lord would earn through quests: a keep level and gold coins.</summary>
@@ -589,7 +594,16 @@ public class ServerTests : IAsyncLifetime
 
     private async Task Repair(HttpClient client, string tag)
     {
+        // M11 opening: repair the burned farm (T01, 5 s), bring the harvest in (T02), repair the keep, swear the oath
         var city = await Json(await client.GetAsync("/api/city"));
+        var farm = Building(city.RootElement, "Farm");
+        Assert.Equal(0, farm.GetProperty("level").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/city/buildings/" + farm.GetProperty("id").GetString() + "/upgrade", "repair-farm-" + tag, new { })).StatusCode);
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddSeconds(6);
+        await client.GetAsync("/api/city");
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/progress", "t01-claim-" + tag, new { action = "claim_campaign" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/progress", "t02-mark-" + tag, new { action = "story_mark", stepId = "t02_harvest" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/progress", "t02-claim-" + tag, new { action = "claim_campaign" })).StatusCode);
         var keep = Building(city.RootElement, "RoyalCastle");
         Assert.Equal(0, keep.GetProperty("level").GetInt32());
         var repaired = await Send(client, "/api/city/buildings/" + keep.GetProperty("id").GetString() + "/upgrade", "repair-keep-" + tag, new { });
@@ -655,15 +669,15 @@ public class ServerTests : IAsyncLifetime
         Assert.Contains(city.GetProperty("buildOptions").EnumerateArray(), o => o.GetProperty("kind").GetString() == "Road" && o.GetProperty("instant").GetBoolean());
 
         // off the land, on the keep, a bad angle: all refused by the server
-        var outside = await Send(client, "/api/city/buildings", "grid-out-0001", new { buildingId = "Farm", x = 10, y = 10 });
+        var outside = await Send(client, "/api/city/buildings", "grid-out-0001", new { buildingId = "LumberMill", x = 10, y = 10 });
         Assert.Equal("out_of_bounds", (await Json(outside)).RootElement.GetProperty("error").GetString());
-        var onKeep = await Send(client, "/api/city/buildings", "grid-keep-0001", new { buildingId = "Farm", x = 65, y = 65 });
+        var onKeep = await Send(client, "/api/city/buildings", "grid-keep-0001", new { buildingId = "LumberMill", x = 65, y = 65 });
         Assert.Equal("overlap", (await Json(onKeep)).RootElement.GetProperty("error").GetString());
-        var angle = await Send(client, "/api/city/buildings", "grid-angle-001", new { buildingId = "Farm", x = 50, y = 50, rotation = 45 });
+        var angle = await Send(client, "/api/city/buildings", "grid-angle-001", new { buildingId = "LumberMill", x = 50, y = 50, rotation = 45 });
         Assert.Equal("bad_rotation", (await Json(angle)).RootElement.GetProperty("error").GetString());
-        var ok = await Send(client, "/api/city/buildings", "grid-farm-0001", new { buildingId = "Farm", x = 50, y = 50, rotation = 90 });
+        var ok = await Send(client, "/api/city/buildings", "grid-farm-0001", new { buildingId = "LumberMill", x = 50, y = 50, rotation = 90 });
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        var farm = (await Json(ok)).RootElement.GetProperty("city").GetProperty("buildings").EnumerateArray().Single(b => b.GetProperty("kind").GetString() == "Farm");
+        var farm = (await Json(ok)).RootElement.GetProperty("city").GetProperty("buildings").EnumerateArray().Single(b => b.GetProperty("kind").GetString() == "LumberMill");
         Assert.Equal(90, farm.GetProperty("rotation").GetInt32());
         var turned = await Send(client, "/api/city/buildings/" + farm.GetProperty("id").GetString() + "/rotate", "grid-turn-0001", new { rotation = 180 });
         Assert.Equal(HttpStatusCode.OK, turned.StatusCode);

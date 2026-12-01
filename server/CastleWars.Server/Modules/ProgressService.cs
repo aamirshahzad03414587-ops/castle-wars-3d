@@ -49,9 +49,11 @@ public static class ProgressService
         {
             await MilitaryService.ResolveDueAsync(db, city, now, cancellationToken);
             var (row, progress) = await LoadAsync(db, accountId, now, cancellationToken);
-            Store(row, progress, now);
             var state = CityMapper.ToState(city);
-            return (200, new DeskReply { progress = ProgressionDesk.View(progress, state, now, await TimersAsync(db, city, state, now, cancellationToken)) });
+            // the view may reconcile a migrated campaign against the city (M11), so it is stored after the view
+            var view = ProgressionDesk.View(progress, state, now, await TimersAsync(db, city, state, now, cancellationToken));
+            Store(row, progress, now);
+            return (200, new DeskReply { progress = view });
         }, cancellationToken);
         return JsonResults.From(reply);
     }
