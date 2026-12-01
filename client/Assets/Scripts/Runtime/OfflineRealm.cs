@@ -577,6 +577,7 @@ namespace CastleWars.Client
                 Id = _save.accountId,
                 Name = string.IsNullOrWhiteSpace(_save.displayName) ? "Lord" : _save.displayName,
                 KeepLevel = Math.Max(0, Level(state, BuildingId.RoyalCastle)),
+                WatchtowerLevel = Level(state, BuildingId.Watchtower),
                 Power = CityEngine.CityPower(state) + WorldDesk.Power(home, 0),
                 Home = home,
                 GarrisonFrom = p.garrison.Select(g => g.fromId).Distinct().ToList(),
