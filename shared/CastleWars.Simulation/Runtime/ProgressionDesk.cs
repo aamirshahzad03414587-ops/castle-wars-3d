@@ -13,7 +13,9 @@ namespace CastleWars.Simulation
     [Serializable] public sealed class QuestView { public string id; public string title; public int progress; public int target; public bool claimed; public bool done; public string reward; }
     [Serializable] public sealed class CampaignView { public string chapter; public string intro; public int index; public int total; public bool finished; public string stepId; public string title; public string story; public string goal; public bool done; public string reward; public int value; public int target; public int band; public List<CampaignPeek> next = new List<CampaignPeek>();
         // M11 tutorial contract (spec/ADDENDUM_LAST_BANNER.md §4)
-        public int chapterNo; public string chapterTitle; public string speaker; public string speakerName; public string selector; public string hint; public string camera; public bool mark; public string tutorial; public string locKey; public string rewardTx; public string nextId; public int chapterStep; public int chapterSteps; }
+        public int chapterNo; public string chapterTitle; public string speaker; public string speakerName; public string selector; public string hint; public string camera; public bool mark; public string tutorial; public string locKey; public string rewardTx; public string nextId; public int chapterStep; public int chapterSteps;
+        /// <summary>M12: the speaker's own words when the step opens (chapters 4 to 10).</summary>
+        public string line; }
     [Serializable] public sealed class CampaignPeek { public string title; public string goal; public int band; }
     [Serializable] public sealed class ItemView { public string id; public string name; public string kind; public int seconds; public int count; }
     [Serializable] public sealed class OfferView { public string id; public string name; public string kind; public int gold; public bool enabled; public bool affordable; public string note; public string grants; }
@@ -243,7 +245,7 @@ namespace CastleWars.Simulation
                 v.campaign.done = step.Done(city, p); v.campaign.reward = Reward(step.Reward, step.Tickets) + (step.Items.Count > 0 ? ", " + Items.Describe(step.Items) : "");
                 v.campaign.value = Math.Min(step.Target, step.Value(city, p)); v.campaign.target = step.Target; v.campaign.band = step.Band;
                 var c = v.campaign;
-                c.chapterNo = step.Chapter; c.chapterTitle = Campaign.ChapterName(step.Chapter); c.speaker = step.Speaker; c.speakerName = Campaign.SpeakerName(step.Speaker);
+                c.chapterNo = step.Chapter; c.chapterTitle = Campaign.ChapterName(step.Chapter); c.speaker = Campaign.SpeakerFor(step, p); c.speakerName = Campaign.SpeakerName(c.speaker); c.line = step.Spoken;
                 c.selector = step.Selector; c.hint = step.Hint; c.camera = step.Camera; c.mark = step.Mark; c.tutorial = step.Tutorial; c.locKey = step.LocKey; c.rewardTx = step.RewardTx;
                 c.nextId = p.campaignStep + 1 < Campaign.Steps.Count ? Campaign.Steps[p.campaignStep + 1].Id : "";
                 for (int i = 0; i < Campaign.Steps.Count; i++)

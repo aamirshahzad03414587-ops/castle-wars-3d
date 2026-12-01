@@ -833,6 +833,9 @@ namespace CastleWars.Simulation
         public CampaignStep Water(int n) { Reward = Reward.Set(ResourceId.Water, n); return this; }
         public CampaignStep Says(string speaker, string selector, string hint, string camera = "") { Speaker = speaker; Selector = selector; Hint = hint; Camera = camera; return this; }
         public CampaignStep T(string tutorial) { Tutorial = tutorial; return this; }
+        /// <summary>M12: what the speaker says when the step opens (chapters 4 to 10), before the hint.</summary>
+        public string Spoken = "";
+        public CampaignStep Line(string line) { Spoken = line; return this; }
         public CampaignStep Looks() { Mark = true; return this; }
     }
 
@@ -860,6 +863,14 @@ namespace CastleWars.Simulation
 
         public static readonly string[] Speakers = { "maerith", "tareth", "ilyen" };
 
+        /// <summary>M12: the captain only speaks once he has answered the summons (T10); until then Maerith speaks his steps.</summary>
+        public static string SpeakerFor(CampaignStep step, Progress p)
+        {
+            if (step.Speaker != "tareth") return step.Speaker;
+            if (p?.heroes != null) foreach (var h in p.heroes) if (h.name == GuaranteedHero) return "tareth";
+            return "maerith";
+        }
+
         public static string SpeakerName(string id) =>
             id == "tareth" ? "Captain Tareth Ruun" : id == "ilyen" ? "Ilyen Marr, scout" : "Maerith Senn, quartermaster";
 
@@ -883,7 +894,7 @@ namespace CastleWars.Simulation
             // the id stays c1_oath: saved progress and the opening cinematic know it
             S("c1_oath", 1, "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble so the keep stands again; nothing else can rise while it lies in ruin.", "Repair the keep (Royal Castle level 1)",
                 (c, p) => Keep(c), 1, 120, 200, 120, 0, 0, 0)
-                .Says("tareth", "building:RoyalCastle", "Tap the ruined keep and press REPAIR.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the ruined keep and press REPAIR.", "focus:RoyalCastle"),
             S("t03_catalog", 1, "Plans for a mill", "\"Timber first. Every roof and every spear starts as a tree.\" Open the builders' book and choose a Lumber Mill; green ground takes it, red ground does not.", "Choose a Lumber Mill in the build catalog",
                 (c, p) => Math.Max(M(p, "t03_catalog"), B(c, BuildingId.LumberMill)), 1, 0, 80, 40, 0, 0, 0)
                 .Says("maerith", "hud:build", "Press BUILD, pick the Lumber Mill and move it onto green tiles.").Looks().T("T03"),
@@ -907,19 +918,19 @@ namespace CastleWars.Simulation
             S("t08_quarry", 2, "Stone and a safe store", "\"Pale stone for the walls, and a locked store for what we keep. Raiders take what lies in the open.\"", "Build a Stone Quarry and a Warehouse",
                 (c, p) => Math.Min(1, B(c, BuildingId.StoneQuarry)) + Math.Min(1, B(c, BuildingId.Warehouse)), 2, 200, 500, 400, 0, 10, 0)
                 .Says("maerith", "hud:build", "BUILD a Stone Quarry, then a Warehouse; tap the warehouse to see what it protects.").T("T08"),
-            S("t09_barracks", 2, "Twenty spears", "\"Farmhands with spears are still farmhands. Give me a yard and a week.\"", "Build a Barracks and train 20 infantry",
+            S("t09_barracks", 2, "Twenty spears", "Farmhands with spears are still farmhands. Raise a yard for them and drill the first twenty.", "Build a Barracks and train 20 infantry",
                 (c, p) => B(c, BuildingId.Barracks) >= 1 ? p.Counter("trained") : 0, 20, 200, 350, 300, 100, 20, 0, ("speed_train_5m", 3))
-                .Says("tareth", "hud:build", "BUILD a Barracks, tap it and TRAIN 20 swordsmen.", "focus:Barracks").T("T09"),
+                .Says("maerith", "hud:build", "BUILD a Barracks, tap it and TRAIN 20 swordsmen.", "focus:Barracks").T("T09"),
             S("c2_farm2", 2, "Full granaries", "More mouths, more fields. No hall may stand above the keep, so level 2 is the most a keep-2 farm can reach.", "Farm level 2",
                 (c, p) => B(c, BuildingId.Farm), 2, 200, 700, 600, 0, 20, 0, ("speed_build_5m", 2))
                 .Says("maerith", "building:Farm", "Tap the farm and UPGRADE.", "focus:Farm"),
             S("c2_keep3", 2, "Walls of stone", "The keep rises above the river; the road can be watched from its tower.", "Royal Castle level 3",
                 (c, p) => Keep(c), 3, 350, 1200, 1000, 200, 40, 0, ("speed_build_15m", 1))
                 .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
-            S("t10_hero", 2, "The captain's oath", "\"I held the north gate until it was opened behind me. Give me a company and I will hold this one.\"", "Recruit Captain Tareth Ruun",
+            S("t10_hero", 2, "The captain's oath", "The oath's ticket buys a summons at the hero hall. Whoever answers will lead your soldiers.", "Recruit Captain Tareth Ruun",
                 (c, p) => p.pullsTotal, 1, 100, 250, 200, 0, 30, 0, ("speed_train_15m", 1))
-                .Says("tareth", "hud:heroes", "KINGDOM, then HEROES: spend the ticket. The first summon is always Tareth.").T("T10"),
-            S("t11_legion", 2, "The first legion", "A commander leads the column. Set Tareth at the head of your infantry.", "Assign a hero to lead your legion",
+                .Says("maerith", "hud:heroes", "KINGDOM, then HEROES: spend the ticket. The first summon brings us a captain.").T("T10"),
+            S("t11_legion", 2, "The first legion", "\"I held the north gate until it was opened behind me. Give me a company and I will hold this one.\" Set Tareth at the head of your infantry.", "Assign a hero to lead your legion",
                 (c, p) => Math.Max(p.Counter("hero_assigned"), string.IsNullOrEmpty(p.activeHeroId) ? 0 : 1), 1, 100, 200, 150, 0, 10, 0)
                 .Says("tareth", "hud:heroes", "In HEROES, press ASSIGN on Tareth.").T("T11"),
             S("t12_map", 2, "Where we stand", "\"Your keep is a dot on a very large map. Learn where it is before someone else does.\"", "Open the state map and find your home",
@@ -967,85 +978,85 @@ namespace CastleWars.Simulation
             // ---------------------------------------------------------------- chapter 4: The Missing Seal
             S("c4_watch", 4, "Eyes on the road", "\"A royal rider left the capital the night it fell. He never arrived. Someone took his dispatch.\" Build a watchtower.", "Build a Watchtower",
                 (c, p) => B(c, BuildingId.Watchtower), 1, 200, 400, 400, 100, 20, 0)
-                .Says("ilyen", "hud:build", "BUILD a Watchtower."),
+                .Says("ilyen", "hud:build", "BUILD a Watchtower.").Line("A royal rider left Avarren the night it fell and never reached us. From a tower I can read the whole road, my lord."),
             S("c4_chat", 4, "Ask the realm", "Other lords may have seen the rider. Ask in the kingdom chat.", "Send a message in Kingdom chat",
                 (c, p) => p.Counter("chat_sent"), 1, 200, 350, 300, 0, 30, 0)
-                .Says("ilyen", "hud:chat", "Press CHAT and greet the lords of your state."),
+                .Says("ilyen", "hud:chat", "Press CHAT and greet the lords of your state.").Line("Someone in this state saw that rider. Lords talk, if you talk to them first."),
             S("c4_battles", 4, "The rider's trail", "The trail leads through two Ash Standard camps.", "Win 3 battles",
                 (c, p) => p.Counter("battles_won"), 3, 300, 600, 500, 200, 30, 0)
-                .Says("tareth", "hud:field", "FIELD: attack the camps in order."),
+                .Says("tareth", "hud:field", "FIELD: attack the camps in order.").Line("Ilyen found hoofprints leading into two Ash Standard camps. My spears are ready when you are."),
             S("c4_keep5", 4, "The seal recovered", "In the last camp's strongbox: the royal seal, and a letter in a hand you know.", "Royal Castle level 5",
                 (c, p) => Keep(c), 5, 600, 2150, 1800, 400, 60, 0, ("speed_build_15m", 1))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and read what level 5 needs.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and read what level 5 needs.", "focus:RoyalCastle").Line("The rider's strongbox held the royal seal. A keep that guards a seal had better stand taller than this one."),
 
             // ---------------------------------------------------------------- chapter 5: A Debt of Steel
             S("c5_smith", 5, "A debt of steel", "\"Their blades were imperial issue. Someone armed them.\" Build a forge of your own.", "Build a Blacksmith",
                 (c, p) => B(c, BuildingId.Blacksmith), 1, 400, 800, 700, 300, 30, 0)
-                .Says("tareth", "hud:build", "BUILD a Blacksmith."),
+                .Says("tareth", "hud:build", "BUILD a Blacksmith.").Line("Those blades were imperial issue, my lord. Somebody armed the Ash Standard. We forge our own."),
             S("c5_archers", 5, "Bows on the wall", "Spears hold a gate; bows hold a wall.", "Build an Archery Range",
                 (c, p) => B(c, BuildingId.ArcheryRange), 1, 300, 600, 500, 200, 20, 0)
-                .Says("tareth", "hud:build", "BUILD an Archery Range."),
+                .Says("tareth", "hud:build", "BUILD an Archery Range.").Line("Spears hold a gate. Bows hold a wall. We will need both before the year is out."),
             S("c5_horse", 5, "Riders for the road", "Ilyen's scouts need horses, and so will your heavy cavalry.", "Build Cavalry Stables",
                 (c, p) => B(c, BuildingId.CavalryStables), 1, 300, 600, 500, 200, 20, 0)
-                .Says("ilyen", "hud:build", "BUILD the Cavalry Stables."),
+                .Says("ilyen", "hud:build", "BUILD the Cavalry Stables.").Line("My scouts walk while the Ash Standard rides. Give me stables and I will give you the roads."),
             S("c5_research", 5, "Lessons in war", "The scholars turn from ploughs to tactics.", "Finish 3 studies in total",
                 (c, p) => p.Counter("research_done"), 3, 400, 800, 700, 300, 40, 0, ("speed_any_15m", 2))
-                .Says("maerith", "hud:research", "KINGDOM, RESEARCH."),
+                .Says("maerith", "hud:research", "KINGDOM, RESEARCH.").Line("The scholars have turned from ploughs to tactics. Let them study; books cost less than graves."),
 
             // ---------------------------------------------------------------- chapter 6: The Neighbor's Banner
             S("c6_alliance", 6, "The neighbor's banner", "A banner on the next hill: a lord who also lost a city. Allies share help and watch each other's walls.", "Join or found an alliance",
                 (c, p) => p.Counter("alliance_joined"), 1, 300, 600, 500, 0, 50, 0)
-                .Says("ilyen", "hud:alliance", "ALLIANCE: join one or found your own. It is your choice."),
+                .Says("ilyen", "hud:alliance", "ALLIANCE: join one or found your own. It is your choice.").Line("There is a banner on the next hill, a lord who lost a city too. We could stand together."),
             S("c6_keep6", 6, "The ruin rebuilt", "Banners fly over the frontier again.", "Royal Castle level 6",
                 (c, p) => Keep(c), 6, 900, 3350, 2800, 400, 100, 1, ("speed_any_3h", 1))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle").Line("Banners fly over the frontier again. The keep should rise to meet them."),
             S("c6_embassy", 6, "An envoy's house", "Allies send soldiers; an embassy gives them a roof.", "Build an Embassy",
                 (c, p) => B(c, BuildingId.Embassy), 1, 500, 1000, 900, 300, 40, 0)
-                .Says("maerith", "hud:build", "BUILD an Embassy."),
+                .Says("maerith", "hud:build", "BUILD an Embassy.").Line("Allies who send soldiers need a roof for them. An embassy says we keep our word."),
 
             // ---------------------------------------------------------------- chapter 7: Winter Stores
             S("c7_tower", 7, "Water for the winter", "The river freezes at the edges. A water tower will not.", "Build a Water Tower",
                 (c, p) => B(c, BuildingId.WaterTower), 1, 600, 1200, 1000, 300, 40, 0)
-                .Says("maerith", "hud:build", "BUILD a Water Tower.").Water(1500),
+                .Says("maerith", "hud:build", "BUILD a Water Tower.").Line("The river freezes at the edges in winter. A water tower will not, my lord.").Water(1500),
             S("c7_stores", 7, "Winter stores", "Fill the granaries before the snow; storage protects what you cannot spend.", "Warehouse level 5",
                 (c, p) => B(c, BuildingId.Warehouse), 5, 800, 1500, 1300, 400, 50, 0, ("speed_build_60m", 1))
-                .Says("maerith", "building:Warehouse", "Tap the Warehouse and UPGRADE.", "focus:Warehouse"),
+                .Says("maerith", "building:Warehouse", "Tap the Warehouse and UPGRADE.", "focus:Warehouse").Line("Fill the granaries before the snow. What the warehouse guards, no raider can carry off."),
             S("c7_event", 7, "The winter fair", "Every day the realm holds a contest. Win a tier for the stores.", "Claim a daily event reward",
                 (c, p) => p.Counter("event_claims"), 1, 500, 1000, 900, 200, 50, 0)
-                .Says("maerith", "hud:events", "Open the day's contest and claim a tier."),
+                .Says("maerith", "hud:events", "Open the day's contest and claim a tier.").Line("The realm holds a winter fair. Our people need the cheer as much as the prize."),
             S("c7_keep7", 7, "Through the snow", "The keep's new towers watch over a fed and watered town.", "Royal Castle level 7",
                 (c, p) => Keep(c), 7, 1200, 4000, 3500, 800, 100, 1, ("speed_build_60m", 1))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle").Line("We came through the snow fed and watered. Let the keep show it."),
 
             // ---------------------------------------------------------------- chapter 8: The False Regent
             S("c8_battles", 8, "The false regent", "The letter's hand is the regent's own. He opened the gate, and he pays the Ash Standard. Prove it in the field.", "Win 10 battles",
                 (c, p) => p.Counter("battles_won"), 10, 1000, 2000, 1800, 600, 80, 0)
-                .Says("tareth", "hud:field", "FIELD: keep beating the camps."),
+                .Says("tareth", "hud:field", "FIELD: keep beating the camps.").Line("The letter is in the regent's hand. He opened Avarren's gate and he pays the Ash Standard. We prove it in the field."),
             S("c8_heal", 8, "Mend the column", "Every veteran saved is a recruit you do not need to train.", "Heal wounded soldiers at the Hospital",
                 (c, p) => p.Counter("healed"), 1, 500, 1000, 900, 300, 40, 0)
-                .Says("tareth", "hud:hospital", "KINGDOM, HOSPITAL, HEAL."),
+                .Says("tareth", "hud:hospital", "KINGDOM, HOSPITAL, HEAL.").Line("Every veteran we save is a recruit we never have to train. Get the wounded to the hospital."),
             S("c8_keep8", 8, "Witnesses", "Lords will only believe a strong keep.", "Royal Castle level 8",
                 (c, p) => Keep(c), 8, 1500, 5000, 4500, 1000, 120, 1, ("speed_build_60m", 2))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle").Line("Lords only believe a strong keep. Make ours one they cannot ignore."),
 
             // ---------------------------------------------------------------- chapter 9: Beyond the Frontier
             S("c9_gather", 9, "Beyond the frontier", "\"The province is bigger than the road. Its fields and veins are there for whoever holds them.\"", "Gather 5,000 resources in total",
                 (c, p) => p.Counter("gathered"), 5000, 1200, 2500, 2200, 800, 80, 0)
-                .Says("ilyen", "hud:map", "STATE: keep columns on the resource sites.", "map:home"),
+                .Says("ilyen", "hud:map", "STATE: keep columns on the resource sites.", "map:home").Line("The province is bigger than the road. Its fields and veins belong to whoever holds them."),
             S("c9_train", 9, "A provincial army", "The regent's riders are many. So must yours be.", "Train 500 soldiers in total",
                 (c, p) => p.Counter("trained"), 500, 1500, 3000, 2500, 1000, 80, 0, ("speed_train_60m", 2))
-                .Says("tareth", "hud:train", "Train in the Barracks, Range and Stables."),
+                .Says("tareth", "hud:train", "Train in the Barracks, Range and Stables.").Line("The regent's riders are many. Ours must be more."),
             S("c9_keep9", 9, "A banner over the province", "Your keep is the strongest on the frontier.", "Royal Castle level 9",
                 (c, p) => Keep(c), 9, 2000, 6000, 5500, 1500, 150, 1, ("speed_build_60m", 2))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle").Line("Ours is already the strongest keep on the frontier. One more level and nobody will doubt it."),
 
             // ---------------------------------------------------------------- chapter 10: A Crown of Our Own
             S("c10_battles", 10, "The regent's stronghold", "The last camp is the regent's own guard.", "Win 25 battles",
                 (c, p) => p.Counter("battles_won"), 25, 2000, 4000, 3500, 1200, 150, 0)
-                .Says("tareth", "hud:field", "FIELD: the strongest camps fall last."),
+                .Says("tareth", "hud:field", "FIELD: the strongest camps fall last.").Line("The last camp is the regent's own guard. When it falls, so does his lie."),
             S("c10_keep10", 10, "A crown of our own", "\"Avarren had a king who trusted the wrong man. It can have a better one.\" The banner rises over a crown you built.", "Royal Castle level 10",
                 (c, p) => Keep(c), 10, 3000, 8000, 7000, 2000, 300, 2, ("speed_any_3h", 2))
-                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle")
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle").Line("Avarren had a king who trusted the wrong man. It can have a better one, my lord.")
         };
 
         private static CampaignStep S(string id, int chapter, string title, string story, string goal, Func<CityState, Progress, int> value, int target,

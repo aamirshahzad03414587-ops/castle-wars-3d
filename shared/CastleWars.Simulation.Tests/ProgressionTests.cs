@@ -250,6 +250,37 @@ public class ProgressionTests
     }
 
     [Fact]
+    public void Tareth_only_speaks_once_he_has_answered_the_summons()
+    {
+        int summon = Campaign.Steps.ToList().FindIndex(s => s.Tutorial == "T10");
+        // the steps before the summon, and the summon itself, are never his in the table
+        for (int i = 0; i <= summon; i++) Assert.NotEqual("tareth", Campaign.Steps[i].Speaker);
+        // a lord without him (a save from before M11 that summoned someone else) hears Maerith on his later steps
+        var hospital = Campaign.Steps.First(s => s.Tutorial == "T17");
+        Assert.Equal("tareth", hospital.Speaker);
+        var p = Progress.CreateNew();
+        Assert.Equal("maerith", Campaign.SpeakerFor(hospital, p));
+        Assert.True(HeroSummons.Summon(p, 1, 5, T0).Ok);
+        Assert.Equal("tareth", Campaign.SpeakerFor(hospital, p));
+    }
+
+    [Fact]
+    public void Chapters_four_to_ten_open_with_their_speakers_own_words()
+    {
+        Assert.All(Campaign.Steps.Where(s => s.Chapter >= 4), s =>
+        {
+            Assert.False(string.IsNullOrEmpty(s.Spoken), s.Id);
+            Assert.True(s.Spoken.Length <= 160, s.Id + " is too long for the strip");
+        });
+        var city = CastleWars.Simulation.Tests.TestStarts.Repaired(T0);
+        var p = Progress.CreateNew();
+        p.campaignStep = Campaign.Steps.ToList().FindIndex(s => s.Id == "c4_watch");
+        var v = ProgressionDesk.View(p, city, T0);
+        Assert.Equal("ilyen", v.campaign.speaker);
+        Assert.StartsWith("A royal rider", v.campaign.line);
+    }
+
+    [Fact]
     public void Report_inbox_keeps_the_latest_fifty()
     {
         var p = new Progress();
