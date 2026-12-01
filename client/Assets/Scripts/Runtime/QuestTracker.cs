@@ -118,15 +118,16 @@ namespace CastleWars.Client
             _root.SetActive(true);
             if (c.finished)
             {
-                _head.text = "STARTER QUESTS COMPLETE";
-                _title.text = "The ruin is rebuilt";
+                _head.text = "THE LAST BANNER";
+                _title.text = "A crown of our own";
                 _goal.text = "Daily quests, events and the war await.";
                 _fill.anchorMax = new Vector2(1f, 1f); _count.text = c.total + "/" + c.total;
                 _reward.text = ""; _next.text = "";
                 _claim.interactable = true; _claimLabel.text = "QUESTS";
                 return;
             }
-            _head.text = "QUEST " + (c.index + 1) + "/" + c.total + "  ·  CHAPTER " + Chapters.Numeral(Chapters.Number(c.band));
+            int chapter = c.chapterNo > 0 ? c.chapterNo : Chapters.Number(c.band);
+            _head.text = (c.chapterSteps > 0 ? "STEP " + (c.chapterStep + 1) + "/" + c.chapterSteps : "QUEST " + (c.index + 1) + "/" + c.total) + "  ·  CHAPTER " + Chapters.Numeral(chapter);
             _title.text = c.title;
             _goal.text = c.goal;
             float pct = c.target > 0 ? Mathf.Clamp01(c.value / (float)c.target) : 0f;
@@ -144,6 +145,20 @@ namespace CastleWars.Client
         {
             if (Current == null || !Current.done || Current.finished) { OpenDetails?.Invoke(); return; }
             Claim();
+        }
+
+        /// <summary>M11: tells the server the lord has looked at what the current look-here step points to (the
+        /// server checks it is the current step). Only sent while that step is current and not yet done.</summary>
+        public void Mark(string stepId)
+        {
+            var c = Current;
+            if (c == null || c.finished || !c.mark || c.done || c.stepId != stepId) return;
+            c.done = true; // optimistic, so a double tap sends once; the reply restores the truth
+            string key = "story-mark-" + stepId + "-" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+            Api.ProgressAct(new DeskRequest { action = "story_mark", stepId = stepId }, key, reply =>
+            {
+                if (reply.progress != null) Show(reply.progress.campaign);
+            }, _ => Refresh(true));
         }
 
         public void Claim(Action after = null)

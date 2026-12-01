@@ -36,7 +36,7 @@ namespace CastleWars.Client
 
         private RectTransform _portraitRt;
         private Image _portrait;
-        private Sprite _maerith, _lord;
+        private Sprite _maerith, _lord, _tareth, _ilyen;
         private CanvasGroup _group;
         private Transform _ground;
         private string _lastStep, _lastSay;
@@ -61,6 +61,9 @@ namespace CastleWars.Client
             {
                 _maerith = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Commander), null, 20f, 6f, 320, 0.62f);
                 _lord = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Swordsman), null, 340f, 6f, 320, 0.62f);
+                // M11: the captain and the scout speak their own steps (spec ADDENDUM_LAST_BANNER §1)
+                _tareth = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Spearman), null, 20f, 6f, 320, 0.62f);
+                _ilyen = IconFactory.Model(CharacterRig.ModelPath(CharacterRole.Archer), null, 20f, 6f, 320, 0.62f);
             }));
             var plate = UiSkin.Rect(_card, "Name plate", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(270f, 0f), new Vector2(460f, 52f));
             UiSkin.Image(plate, UiSkin.Panel);
@@ -107,12 +110,13 @@ namespace CastleWars.Client
         {
             switch (step)
             {
+                case "t01_farm": return "Three days on the road. Show me where the old fields lie, Maerith.";
                 case "c1_oath": return "So this is all that is left of the keep. Then this is where we begin.";
-                case "s_farm": return "Our people are hungry. Show me where the old fields lie, Maerith.";
-                case "s_mill": return "We will need timber for every roof in this valley.";
-                case "s_barracks": return "Bandits watch the road. We need soldiers of our own.";
-                case "s_keep2": return "Raise the hall higher. Let the March see that we mean to stay.";
-                case "s_battle": return "The toll road is ours by right. Time to take it back.";
+                case "t03_catalog": return "We will need timber for every roof in this valley.";
+                case "t09_barracks": return "The Ash Standard watches the road. We need soldiers of our own.";
+                case "t07_keep2": return "Raise the hall higher. Let the frontier see that we mean to stay.";
+                case "t14_dispatch": return "The toll road is ours by right. Time to take it back.";
+                case "t20_alliance": return "We came here alone. We do not have to stay alone.";
                 default: return null;
             }
         }
@@ -122,9 +126,10 @@ namespace CastleWars.Client
             var q = _game.Tracker != null ? _game.Tracker.Current : null;
             bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
             if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
-            bool show = q != null && !q.finished && q.band <= 1 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
+            // M11: the guide walks the whole Last Banner tutorial (chapters 1 to 3, T01..T20)
+            bool show = q != null && !q.finished && (q.chapterNo > 0 ? q.chapterNo : q.band) <= 3 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
                 && (_game.Training == null || !_game.Training.IsOpen) && (_game.Speed == null || !_game.Speed.IsOpen)
-                && (_game.Castle == null || !_game.Castle.IsOpen || (q != null && (q.stepId == "c1_oath" || q.stepId == "s_keep2")));
+                && (_game.Castle == null || !_game.Castle.IsOpen || (q != null && (q.stepId == "c1_oath" || q.stepId == "t07_keep2" || q.stepId == "c2_keep3" || q.stepId == "c3_keep4")));
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
             if (!_card.gameObject.activeSelf) { _card.gameObject.SetActive(true); _slide = 0f; }
             if (q.stepId != _lastStep)
@@ -137,11 +142,11 @@ namespace CastleWars.Client
             Decide(q);
             bool lord = Time.unscaledTime < _lordUntil;
             string say = lord ? "\u201C" + _lordLine + "\u201D" : Hint;
-            Speaker = lord ? "THE LORD" : "MAERITH SENN, QUARTERMASTER";
+            Speaker = lord ? "THE LORD" : (string.IsNullOrEmpty(q.speakerName) ? "MAERITH SENN, QUARTERMASTER" : q.speakerName.ToUpperInvariant());
             if (say != _lastSay) { _lastSay = say; _slide = 0f; }
             _text.text = say;
             _title.text = Speaker;
-            var face = lord ? _lord : _maerith;
+            var face = lord ? _lord : q.speaker == "tareth" && _tareth != null ? _tareth : q.speaker == "ilyen" && _ilyen != null ? _ilyen : _maerith;
             if (face != null && _portrait.sprite != face) { _portrait.sprite = face; _portrait.enabled = true; }
             // the strip and the figure slide up a little whenever the line changes
             _slide = Mathf.Min(1f, _slide + Time.unscaledDeltaTime / 0.3f);
@@ -195,13 +200,52 @@ namespace CastleWars.Client
                 _ringTarget = _game.Tracker.ClaimButton != null ? (RectTransform)_game.Tracker.ClaimButton.transform : null;
                 return;
             }
-            string kind = KindFor(q.stepId);
+            string kind = KindFor(q.stepId, _game.City);
             switch (q.stepId)
             {
+                case "t01_farm":
+                case "t05_house":
+                case "c3_houses":
+                case "c2_farm2":
+                {
+                    string want = q.stepId == "t01_farm" || q.stepId == "c2_farm2" ? "Farm" : "House";
+                    bool repair = q.stepId != "c2_farm2";
+                    if (_game.SelectedKind == want) { Hint = "Press <color=#EEC261>" + (repair ? "REPAIR" : "UPGRADE") + "</color>. " + (repair ? "It takes five seconds." : "The masons start at once."); _ringTarget = (RectTransform)hud.UpgradeButton.transform; }
+                    else { Hint = q.hint; var at = HallAt(want, repair); if (at.HasValue) Point(at.Value); }
+                    return;
+                }
+                case "t02_harvest":
+                    Hint = q.hint;
+                    _ringTarget = Find(hud.CityRoot.transform, "COLLECT");
+                    return;
+                case "t06_inspect":
+                    Hint = q.hint; Point(Keep());
+                    return;
+                case "t10_hero": case "t11_legion": case "t16_loot": case "t19_research":
+                    Hint = q.hint; _ringTarget = Find(hud.CityRoot.transform, "KINGDOM");
+                    return;
+                case "t12_map": case "t18_gather":
+                    Hint = q.hint; _ringTarget = Find(hud.CityRoot.transform, "STATE");
+                    return;
+                case "t13_threat": case "t14_dispatch": case "t15_win":
+                    Hint = q.hint; _ringTarget = Find(hud.CityRoot.transform, "FIELD");
+                    return;
+                case "t20_alliance":
+                    Hint = q.hint; _ringTarget = Find(hud.CityRoot.transform, "ALLIANCE");
+                    return;
+                case "t09_barracks" when string.IsNullOrEmpty(kind):
+                    if (_game.SelectedKind == "Barracks") { Hint = "Press <color=#EEC261>TRAIN</color> and drill twenty swordsmen."; _ringTarget = (RectTransform)hud.TrainButton.transform; }
+                    else { Hint = q.hint; var at = HallAt("Barracks", false); if (at.HasValue) Point(at.Value); }
+                    return;
+                case "t17_hospital" when string.IsNullOrEmpty(kind):
+                    Hint = q.hint; _ringTarget = Find(hud.CityRoot.transform, "KINGDOM");
+                    return;
                 case "c1_oath":
-                case "s_keep2":
+                case "t07_keep2":
+                case "c2_keep3":
+                case "c3_keep4":
                     if (_game.SelectedKind == "RoyalCastle") { Hint = "Press <color=#EEC261>UPGRADE</color>. The masons start at once."; _ringTarget = _game.Castle != null && _game.Castle.IsOpen ? Find(hud.SafeRoot, "CastleUpgrade") ?? (RectTransform)hud.UpgradeButton.transform : (RectTransform)hud.UpgradeButton.transform; }
-                    else { Hint = q.stepId == "c1_oath" ? "Our keep is a ruin. <color=#EEC261>Tap the keep</color> under the golden hand to repair it." : "Raise the keep: <color=#EEC261>tap the keep</color>, then UPGRADE."; Point(Keep()); }
+                    else { Hint = q.stepId == "c1_oath" ? "Our keep is a ruin. <color=#EEC261>Tap the keep</color> under the golden hand to repair it." : "Raise the keep: <color=#EEC261>tap the keep</color>, then UPGRADE. Its card lists any hall it still needs."; Point(Keep()); }
                     return;
                 case "s_speed":
                     Hint = "A timer is running. Open the <color=#EEC261>SHOP</color>, then ITEMS, and spend a speed-up.";
@@ -240,20 +284,37 @@ namespace CastleWars.Client
                 }
                 return;
             }
-            Hint = q.story;
+            Hint = string.IsNullOrEmpty(q.hint) ? q.story : q.hint;
         }
 
-        private static string KindFor(string step)
+        /// <summary>The hall a step asks the lord to place (empty when it already stands or the step is not a build).</summary>
+        private static string KindFor(string step, CityPayloadDto city)
         {
+            bool Has(string k) { if (city?.buildings != null) foreach (var b in city.buildings) if (b.kind == k) return true; return false; }
+            string k2;
             switch (step)
             {
-                case "s_farm": return "Farm";
-                case "s_mill": return "LumberMill";
-                case "s_quarry": return "StoneQuarry";
-                case "s_barracks": return "Barracks";
-                case "s_mine": return "IronMine";
+                case "t03_catalog": case "t04_mill": k2 = "LumberMill"; break;
+                case "s_well": k2 = "Well"; break;
+                case "t08_quarry": k2 = Has("StoneQuarry") ? "Warehouse" : "StoneQuarry"; break;
+                case "t09_barracks": k2 = "Barracks"; break;
+                case "c3_mine": k2 = "IronMine"; break;
+                case "c3_academy": k2 = "Academy"; break;
+                case "t17_hospital": k2 = "Hospital"; break;
                 default: return "";
             }
+            return Has(k2) ? "" : k2;
+        }
+
+        /// <summary>Where a hall of a kind stands (a damaged one first when <paramref name="damaged"/>).</summary>
+        private Vector3? HallAt(string kind, bool damaged)
+        {
+            var city = _game.City;
+            if (city?.buildings == null) return null;
+            BuildingDto pick = null;
+            foreach (var b in city.buildings)
+                if (b.kind == kind && (pick == null || (damaged && b.level == 0 && !b.busy && pick.level > 0))) pick = b;
+            return pick == null ? (Vector3?)null : CityTerrain.CellCenter(pick.x, pick.y, pick.width, pick.height);
         }
 
         private void Point(Vector3 at) { _arrowOn = true; _arrowAt = at; }

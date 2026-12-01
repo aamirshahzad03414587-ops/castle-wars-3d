@@ -135,7 +135,7 @@ namespace CastleWars.Client
             Alliance = AlliancePanel.Create(Hud.SafeRoot, Api);
             Alliance.Status = message => Hud.ShowStatus(message);
             Alliance.Changed = Refresh;
-            Hud.OnAlliance += () => Alliance.Open();
+            Hud.OnAlliance += () => { Alliance.Open(); Tracker?.Mark("t20_alliance"); };
             Shop = ShopPanel.Create(Hud.SafeRoot, Api);
             Shop.Status = message => Hud.ShowStatus(message);
             Shop.Changed = Refresh;
@@ -153,8 +153,8 @@ namespace CastleWars.Client
             Chapter = ChapterPanel.Create(this);
             WorldMap = gameObject.AddComponent<WorldMapPresenter>();
             WorldMap.Bind(Api, Cam, Hud, Alliance);
-            Alliance.OpenMap = view => WorldMap.Open(view);
-            Hud.OnWorld += () => Alliance.Refresh(() => { if (Alliance.View != null) WorldMap.Open(Alliance.View); });
+            Alliance.OpenMap = view => { WorldMap.Open(view); Tracker?.Mark("t12_map"); };
+            Hud.OnWorld += () => Alliance.Refresh(() => { if (Alliance.View != null) { WorldMap.Open(Alliance.View); Tracker?.Mark("t12_map"); } });
             WorldMap.Closed += () =>
             {
                 EnterCityCamera();
@@ -727,7 +727,8 @@ namespace CastleWars.Client
                 string col = _city.happiness >= 100 ? "#8CDB73" : _city.happiness >= 50 ? "#E8B04A" : "#F26B59";
                 body = "<color=" + col + ">Citizens " + _city.citizens + " · Happiness " + _city.happiness + "% · " + (_city.mood ?? "") + "</color>\n" + body;
             }
-            string button = building.busy ? "SPEED UP" : building.level >= BuildingCatalog.MaxLevel ? "" : "UPGRADE";
+            // M11: a level-0 hall with no masons is a ruin (the keep) or a damaged starter: it is repaired, not upgraded
+            string button = building.busy ? "SPEED UP" : building.level >= BuildingCatalog.MaxLevel ? "" : building.level == 0 ? "REPAIR" : "UPGRADE";
             Hud.ShowHall(building.name + "  <size=70%><color=#EEC261>Lv " + building.level + "</color></size>", CityHud.BuildingIcon(building.kind), body,
                 building.busy ? "" : CityHud.CostLine(building.costs, _city), button, building.busy || building.canUpgrade || building.kind == "RoyalCastle");
             Hud.ShowTrain(TrainingPanel.IsDrillHall(building.kind) && building.level >= 1);
@@ -738,6 +739,7 @@ namespace CastleWars.Client
                 if (g.nextSize > 0) landLine += " · next " + g.nextSize + "×" + g.nextSize + " at keep " + g.nextKeepLevel + ": " + CityHud.CostLine(g.nextCosts, _city);
                 Hud.Detail.text = landLine + "\n" + Hud.Detail.text;
                 Hud.ShowExpand(g.nextSize > 0, g.nextSize > 0 && _city.castleLevel >= g.nextKeepLevel);
+                Tracker?.Mark("t06_inspect"); // the keep's card lists what the next level needs
             }
         }
 
@@ -819,6 +821,7 @@ namespace CastleWars.Client
         {
             var option = FindOption(kind);
             if (option == null) return;
+            if (kind == "LumberMill") Tracker?.Mark("t03_catalog");
             Hud.SetBuildChoices(null, null, null);
             Hud.HideHall();
             _placing = kind;
@@ -976,6 +979,7 @@ namespace CastleWars.Client
 
         public void Collect()
         {
+            Tracker?.Mark("t02_harvest");
             Api.Collect("collect-" + Guid.NewGuid().ToString("N"), city =>
             {
                 Hud.ShowStatus("Taxes and harvests counted.");
@@ -989,6 +993,7 @@ namespace CastleWars.Client
         {
             Deselect();
             Field.Open();
+            Tracker?.Mark("t13_threat"); // the region panel lists the Ash Standard camps: strength, march time, loot
         }
 
         public void Deselect()
