@@ -253,7 +253,7 @@ Verification
 - Shots: shots/m13-social (400 badge, 410–413 mail, 420–422 rankings, 430 event, 440–442 chat moderation), shots/m13-war
 - Not pushed, not released, not redeployed.
 
-## 2026-12-01 05:58 → 06:32 Dubai (UTC+4) — branch build-m14 (from social-m13 after v0.15), local only
+## 2026-12-01 05:58 → 06:30 Dubai (UTC+4) — branch build-m14 (from social-m13 after v0.15), local only
 M14 sound (all self-made, CC0; docs/ASSETS.md)
 - 9c7fa04 tools/make_audio.py synthesises every clip (oscillators, filtered noise, Karplus-Strong strings): UI click, build,
   build complete, collect, march, battle, demolish, error, a 24 s city ambience loop and a 76 s calm D-dorian music loop
