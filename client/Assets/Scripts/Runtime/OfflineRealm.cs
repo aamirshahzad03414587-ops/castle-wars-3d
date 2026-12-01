@@ -862,6 +862,16 @@ namespace CastleWars.Client
                         if (g.returnsAt > 0) g.returnsAt -= sec;
                     }
                 if (_save.world.nodes != null) foreach (var n in _save.world.nodes) if (n.respawnAt > 0) n.respawnAt -= sec;
+                // M12: raids, rallies, scouts and homeward columns, towers going up and the reports' ages
+                foreach (var r in _save.world.raids) { r.departsAt -= sec; r.arrivesAt -= sec; }
+                foreach (var r in _save.world.rallies)
+                {
+                    r.createdAt -= sec; r.musterEndsAt -= sec; if (r.arrivesAt > 0) r.arrivesAt -= sec;
+                    foreach (var seat in r.seats) seat.joinedAt -= sec;
+                }
+                foreach (var m in _save.world.marches) { m.departsAt -= sec; m.arrivesAt -= sec; }
+                foreach (var st in _save.world.structures) { st.startedAt -= sec; st.finishesAt -= sec; }
+                foreach (var rep in _save.world.scoutReports) rep.at -= sec;
             }
             Persist();
         }
