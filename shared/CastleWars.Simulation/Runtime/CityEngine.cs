@@ -23,6 +23,10 @@ namespace CastleWars.Simulation
         public const string BadRotation = "bad_rotation";
         /// <summary>M10c: the grounds are already as large as they get, or the keep is too low for the next ring.</summary>
         public const string LandLocked = "land_locked";
+        /// <summary>M15: the Royal Castle, or a hall the castle's current level stands on, may not be torn down or moved.</summary>
+        public const string Protected = "protected";
+        /// <summary>M15: cancel needs masons at work.</summary>
+        public const string NotBusy = "not_busy";
     }
 
     public sealed class PlacedBuilding
@@ -147,7 +151,7 @@ namespace CastleWars.Simulation
     /// Pure city rules. The server loads a city, calls this, and writes the result back.
     /// Offline time is one closed-form pass between real timestamps. Cities are not simulated while nobody is looking.
     /// </summary>
-    public static class CityEngine
+    public static partial class CityEngine
     {
         public static CityState CreateNew(DateTimeOffset now)
         {
