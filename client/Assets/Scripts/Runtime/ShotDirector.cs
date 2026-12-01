@@ -140,6 +140,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "feel") { yield return FeelShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "life") { yield return LifeShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "story") { yield return StoryShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "menus") { yield return MenuShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
@@ -892,6 +893,137 @@ namespace CastleWars.Client
             yield return Real(4.5f);
             yield return Capture("97_guide_gauntlet_keep");
             KingGuide.SuppressChapterCards = true;
+        }
+
+        /// <summary>M11 Last Banner: a brand-new lord through the real routes: chapter card, T01 the burned farm, its
+        /// REPAIR card, T02 the harvest, the keep repair, T03 the catalog, then the chain played on to Tareth (T09) and
+        /// Ilyen (T12). Every step is claimed through the desk only when the city or the counters show it done.</summary>
+        private IEnumerator StoryShots(GameBootstrap game, OfflineRealm realm)
+        {
+            PlayerPrefs.DeleteKey(KingGuide.HiddenKey);
+            PlayerPrefs.DeleteKey(KingGuide.ChapterSeenKey);
+            KingGuide.SuppressChapterCards = false;
+            game.Guide.Replay();
+            var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            Note("story start: castle " + fresh.castleLevel + ", buildings " + string.Join(", ", Array.ConvertAll(fresh.buildings, b => b.kind + " L" + b.level + " @" + b.x + "," + b.y)) + ", purse " + string.Join(" ", Array.ConvertAll(fresh.resources, r => r.id + "=" + r.amount)));
+            var farm = Find(fresh, "Farm");
+            var farmAt = CityTerrain.CellCenter(farm.x, farm.y, farm.width, farm.height);
+            var keep0 = CityTerrain.KeepCenter;
+            View(game, farmAt + new Vector3(2f, 0f, -3f), ZoomBands.CityDefault - 12f, 35f, 44f);
+            game.Tracker.Refresh(true);
+            yield return Wait(() => ChapterCard.Showing, 10f);
+            yield return Real(1.2f);
+            yield return Capture("200_story_chapter_1");
+            yield return Wait(() => !ChapterCard.Showing, 8f);
+            yield return Real(5.5f); // past the lord's own line
+            Note("T01 guide: " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("201_t01_burned_farm");
+            game.Select("Farm");
+            yield return Real(1.2f);
+            Note("farm card: " + game.Hud.DetailTitle.text + " / " + game.Hud.UpgradeLabel.text + " / " + game.Guide.Hint);
+            yield return Capture("202_t01_farm_repair_card");
+            game.Deselect();
+            var fix = Mut(realm, "/api/city/buildings/" + farm.id + "/upgrade", "{}", fresh);
+            realm.FastForward(TimeSpan.FromSeconds(6));
+            yield return Reload(game);
+            Note("T01 claim: " + Desk(realm, "{\"action\":\"claim_campaign\"}"));
+            game.Tracker.Refresh(true);
+            yield return Real(2f);
+            Note("T02 guide: " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("203_t02_collect_harvest");
+            game.Collect(); // the real COLLECT: it also marks T02 on the desk
+            yield return Real(1.5f);
+            Note("T02 claim: " + Desk(realm, "{\"action\":\"claim_campaign\"}"));
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var keep = Find(city, "RoyalCastle");
+            Mut(realm, "/api/city/buildings/" + keep.id + "/upgrade", "{}", city);
+            realm.FastForward(TimeSpan.FromMinutes(1));
+            Note("oath claim: " + Desk(realm, "{\"action\":\"claim_campaign\"}"));
+            yield return Reload(game);
+            game.Tracker.Refresh(true);
+            View(game, keep0 + new Vector3(0f, 0f, -4f), ZoomBands.CityDefault - 6f, 35f, 46f);
+            yield return Real(5.5f);
+            Note("T03 guide: " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("205_t03_build_catalog");
+            city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            var house = Array.Find(city.buildings, b => b.kind == "House" && b.level == 0);
+            if (house != null)
+            {
+                game.Guide.gameObject.SetActive(false);
+                View(game, CityTerrain.CellCenter(house.x, house.y, house.width, house.height), 22f, 35f, 40f);
+                yield return Real(1.5f);
+                yield return Capture("206_damaged_cottages");
+                game.Guide.gameObject.SetActive(true);
+            }
+
+            // play the chain on through the real routes to the captain's first step, then the scout's
+            KingGuide.SuppressChapterCards = true;
+            Progress(realm, 3);
+            string at = AdvanceStory(realm, "t09_barracks");
+            Note("story at " + at);
+            yield return Reload(game);
+            game.Tracker.Refresh(true);
+            PlayerPrefs.SetInt(KingGuide.ChapterSeenKey, 1);
+            KingGuide.SuppressChapterCards = false;
+            View(game, keep0 + new Vector3(-2f, 0f, -6f), ZoomBands.CityDefault - 4f, 35f, 46f);
+            ClearSplash(game);
+            yield return Wait(() => ChapterCard.Showing, 6f);
+            if (ChapterCard.Showing) { yield return Real(1.2f); yield return Capture("207_story_chapter_2"); yield return Wait(() => !ChapterCard.Showing, 8f); }
+            KingGuide.SuppressChapterCards = true;
+            ClearSplash(game);
+            yield return Real(5.5f);
+            Note("Tareth guide (" + at + "): " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("208_tareth_" + at);
+            at = AdvanceStory(realm, "t12_map");
+            Note("story at " + at);
+            yield return Reload(game);
+            game.Tracker.Refresh(true);
+            ClearSplash(game);
+            yield return Real(5.5f);
+            Note("Ilyen guide (" + at + "): " + game.Guide.Speaker + " / " + game.Guide.Hint);
+            yield return Capture("209_ilyen_" + at);
+        }
+
+        private static void ClearSplash(GameBootstrap game)
+        {
+            foreach (Transform t in game.Hud.SafeRoot)
+                if (t.name == "Splash") Destroy(t.gameObject);
+        }
+
+        private IEnumerator Reload(GameBootstrap game)
+        {
+            bool reloaded = false;
+            game.Api.GetCity(c => reloaded = true, m => reloaded = true);
+            yield return Wait(() => reloaded, 10f);
+            game.Refresh();
+            yield return Settle(20);
+            yield return Real(2.6f); // a keep level-up brings its splash 2.2 s later
+            ClearSplash(game);
+        }
+
+        /// <summary>Claims every story step the city and counters already show done (look-here steps are marked, the
+        /// muster, the summon and the assignment are done through their own routes) until <paramref name="stopAt"/>.</summary>
+        private string AdvanceStory(OfflineRealm realm, string stopAt)
+        {
+            for (int guard = 0; guard < 80; guard++)
+            {
+                var p = JsonUtility.FromJson<DeskReply>(Call(realm, "GET", "/api/progress", null)).progress;
+                var c = p.campaign;
+                if (c == null || c.finished || c.stepId == stopAt) return c != null ? c.stepId : "done";
+                if (c.done) { Desk(realm, "{\"action\":\"claim_campaign\"}"); continue; }
+                if (c.mark) { Desk(realm, "{\"action\":\"story_mark\",\"stepId\":\"" + c.stepId + "\"}"); continue; }
+                if (c.stepId == "t09_barracks")
+                {
+                    Call(realm, "POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":20,\"tier\":1}");
+                    realm.FastForward(TimeSpan.FromHours(2));
+                    continue;
+                }
+                if (c.stepId == "t10_hero") { Desk(realm, "{\"action\":\"summon\",\"pulls\":1}"); continue; }
+                if (c.stepId == "t11_legion" && p.heroes.Count > 0) { Desk(realm, "{\"action\":\"assign\",\"heroId\":\"" + p.heroes[0].id + "\"}"); continue; }
+                Note("story stops at " + c.stepId + " (" + c.goal + " " + c.value + "/" + c.target + ")");
+                return c.stepId;
+            }
+            return "guard";
         }
 
         /// <summary>t87u living city: a lord some days in, the city left to run for a few seconds, then framed close.</summary>
