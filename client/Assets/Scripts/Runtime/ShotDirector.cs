@@ -143,6 +143,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "story") { yield return StoryShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "war") { yield return WarShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "social") { yield return SocialShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "build") { yield return BuildShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "menus") { yield return MenuShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
@@ -1386,6 +1387,137 @@ namespace CastleWars.Client
         }
 
         /// <summary>t87u living city: a lord some days in, the city left to run for a few seconds, then framed close.</summary>
+        /// <summary>M14 + M15: the SOUND settings, then a hall's MOVE / DEMOLISH / CANCEL WORK through the offline realm:
+        /// a protected hall refused, a demolish confirmed, a hall moved and turned with the placement overlay (one blocked
+        /// spot first), and an upgrade cancelled with half its cost back.</summary>
+        private IEnumerator BuildShots(GameBootstrap game, OfflineRealm realm)
+        {
+            KingGuide.SuppressChapterCards = true;
+            CloseSplashes();
+            Progress(realm, 6);
+            game.Refresh();
+            yield return Settle(30);
+            CloseSplashes();
+            PlayerPrefs.SetInt(KingGuide.HiddenKey, 1); // the hall card and its new buttons in full view
+            var keep0 = CityTerrain.KeepCenter;
+            View(game, keep0 + new Vector3(-2f, 0f, -6f), ZoomBands.CityDefault - 4f, 35f, 46f);
+            yield return Real(1f);
+
+            // SOUND: music down to 40 %, effects off then on again, saved on the phone
+            game.Hud.ShowSettings(true);
+            game.Hud.SetSound(null, null, 0.4f, null);
+            game.Hud.SetSound(null, false, null, null);
+            game.Hud.SetSound(null, true, null, 0.7f);
+            yield return Real(0.8f);
+            Note("sound: music " + GameAudio.MusicVolume + " on=" + GameAudio.MusicOn + " · sfx " + GameAudio.SfxVolume + " on=" + GameAudio.SfxOn + " · saved " + PlayerPrefs.GetFloat(GameAudio.MusicKey, -1f) + "/" + PlayerPrefs.GetFloat(GameAudio.SfxKey, -1f) + " · clips " + (GameAudio.Instance != null));
+            yield return Capture("500_settings_sound");
+            game.Hud.ShowSettings(false);
+
+            // DEMOLISH refused: the keep stands on the Farm
+            var city = game.City;
+            var farm = Find(city, "Farm");
+            game.Select("Farm");
+            Focus(game, farm);
+            yield return Real(1f);
+            game.AskDemolish(Find(game.City, "Farm"));
+            yield return Real(0.6f);
+            Note("farm: " + Find(game.City, "Farm").demolishBlock + " · " + StatusText(game));
+            yield return Capture("510_demolish_protected");
+
+            // DEMOLISH the Tavern: card, confirm, gone
+            var tavern = Find(game.City, "Tavern");
+            if (tavern != null)
+            {
+                game.Select("Tavern");
+                Focus(game, tavern);
+                yield return Real(1f);
+                yield return Capture("511_hall_card_move_demolish");
+                game.AskDemolish(Find(game.City, "Tavern"));
+                yield return Real(0.6f);
+                yield return Capture("512_demolish_confirm");
+                game.Hud.ConfirmOkForShots();
+                yield return Settle(20);
+                yield return Real(1.5f);
+                Note("demolish: " + StatusText(game) + " · tavern left " + (Find(game.City, "Tavern") != null));
+                yield return Capture("513_demolished_plot_free");
+            }
+
+            // MOVE the Marketplace: overlay where it stands, a blocked spot, then a free plot turned a quarter
+            var market = Find(game.City, "Marketplace") ?? Find(game.City, "Treasury");
+            if (market != null)
+            {
+                game.Select(market.kind);
+                game.BeginMove(Find(game.City, market.kind));
+                Focus(game, market, 4f);
+                yield return Real(0.8f);
+                var keepB = Find(game.City, "RoyalCastle");
+                game.MovePlacementForShots(keepB.x + 2, keepB.y + 2);
+                View(game, CityTerrain.CellCenter(keepB.x + 1, keepB.y + 1, 3, 3), ZoomBands.CityDefault - 6f, 38f, 46f);
+                yield return Real(0.8f);
+                Note("move onto the keep ok=" + game.PlacementOk);
+                yield return Capture("520_move_blocked");
+                int tx = market.x, ty = market.y;
+                if (KingGuide.FreeCell(game.City, market.kind, out int fx, out int fy)) { tx = fx; ty = fy; }
+                game.MovePlacementForShots(tx + 1, ty + 1);
+                game.RotatePlacementForShots();
+                yield return Real(0.6f);
+                Note("move to " + tx + "," + ty + " ok=" + game.PlacementOk);
+                View(game, CityTerrain.CellCenter(tx, ty, 3, 3), ZoomBands.CityDefault - 10f, 38f, 46f);
+                yield return Real(0.8f);
+                yield return Capture("521_move_mode");
+                game.ConfirmPlacementForShots();
+                yield return Settle(20);
+                yield return Real(1.2f);
+                var moved = Find(game.City, market.kind);
+                Note("moved: " + StatusText(game) + " · now " + moved.x + "," + moved.y + " r" + moved.rotation + " (was " + market.x + "," + market.y + " r" + market.rotation + ") lv " + moved.level);
+                yield return Capture("522_moved");
+            }
+
+            // CANCEL an upgrade: the busy card, the confirm with the refund, the level kept
+            BuildingDto well = null;
+            foreach (var b in game.City.buildings) if (b.busy && b.kind != "RoyalCastle") well = b;
+            float lumber0 = Amount(game.City, "lumber");
+            if (well == null)
+            {
+                well = Find(game.City, "Well");
+                bool upgraded = false;
+                game.UpgradeKind(well.kind, () => upgraded = true);
+                yield return Wait(() => upgraded, 5f);
+                yield return Settle(10);
+            }
+            var busy = Find(game.City, well.kind);
+            game.Select(well.kind);
+            Focus(game, busy);
+            yield return Real(1f);
+            Note("upgrade " + well.kind + ": busy " + busy.busy + " · lumber " + lumber0 + " → " + Amount(game.City, "lumber") + " · refund " + string.Join(", ", Array.ConvertAll(busy.cancelRefund ?? new CostDto[0], c => c.amount + " " + c.id)));
+            yield return Capture("530_busy_card_cancel_work");
+            game.AskCancelWork(busy);
+            yield return Real(0.6f);
+            yield return Capture("531_cancel_confirm");
+            game.Hud.ConfirmOkForShots();
+            yield return Settle(20);
+            yield return Real(1f);
+            var after = Find(game.City, well.kind);
+            Note("cancel: " + StatusText(game) + " · level " + after.level + " busy " + after.busy + " · lumber " + Amount(game.City, "lumber"));
+            yield return Capture("532_cancelled");
+            game.Deselect();
+            PlayerPrefs.SetInt(KingGuide.HiddenKey, 0);
+            Note("sounds played: " + GameAudio.Played + " (" + string.Join(", ", System.Linq.Enumerable.Select(GameAudio.Counts, kv => kv.Key + " " + kv.Value)) + ")");
+        }
+
+        private void Focus(GameBootstrap game, BuildingDto b, float extra = 0f)
+        {
+            if (b == null) return;
+            var size = CityGrid.Rotated(b.width, b.height, b.rotation);
+            View(game, CityTerrain.CellCenter(b.x, b.y, size.w, size.h) + new Vector3(4f, 0f, 2f), ZoomBands.CityDefault - 10f + extra, 38f, 46f);
+        }
+
+        private static float Amount(CityPayloadDto city, string id)
+        {
+            if (city?.resources != null) foreach (var r in city.resources) if (r.id == id) return r.amount;
+            return 0f;
+        }
+
         private IEnumerator LifeShots(GameBootstrap game, OfflineRealm realm)
         {
             Progress(realm, 6);
