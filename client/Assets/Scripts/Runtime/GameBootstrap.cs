@@ -28,6 +28,7 @@ namespace CastleWars.Client
         public AlliancePanel Alliance { get; private set; }
         public ShopPanel Shop { get; private set; }
         public ChatPanel Chat { get; private set; }
+        public SocialPanel Social { get; private set; }
         public QuestTracker Tracker { get; private set; }
         public KingGuide Guide { get; private set; }
         public LoadingScreen Loading { get; private set; }
@@ -144,6 +145,12 @@ namespace CastleWars.Client
             Chat.Status = message => Hud.ShowStatus(message);
             Chat.Changed = () => Tracker?.Refresh(true);
             Hud.OnChat += () => Chat.Open();
+            // M13: mail, rankings and timed events; the MAIL button shows the unread count from every world reply
+            Social = SocialPanel.Create(Hud.SafeRoot, Api);
+            Social.Status = message => Hud.ShowStatus(message);
+            Social.Changed = () => { if (Social.View != null) Hud.Badge("MAIL", Social.View.mailUnread); };
+            Hud.OnMail += () => Social.Open();
+            Chat.Moderated = () => Social.Refresh();
             Tracker = QuestTracker.Create(Hud.CityRoot.transform, Api);
             Tracker.Status = message => Hud.ShowStatus(message);
             Tracker.Changed = Refresh;
@@ -415,6 +422,8 @@ namespace CastleWars.Client
 
         // ---------------- city ----------------
 
+        private float _mailPollAt;
+
         public void Refresh()
         {
             if (_refreshing) return;
@@ -424,6 +433,8 @@ namespace CastleWars.Client
                 _refreshing = false;
                 ApplyCity(city);
                 Tracker?.Refresh();
+                // M13: the unread-mail badge, at most every 30 s
+                if (Social != null && !Social.IsOpen && Time.unscaledTime >= _mailPollAt) { _mailPollAt = Time.unscaledTime + 30f; Social.Refresh(); }
             }, message =>
             {
                 _refreshing = false;

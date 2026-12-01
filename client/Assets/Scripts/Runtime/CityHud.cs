@@ -265,6 +265,7 @@ namespace CastleWars.Client
             Round(CityRoot.transform, "STATE", "Castle/Castle_Tower", new Vector2(-330f, 540f), 150f, () => OnWorld?.Invoke());
             Round(CityRoot.transform, "SHOP", "Props/tent", new Vector2(-120f, 860f), 150f, () => OnShop?.Invoke());
             Round(CityRoot.transform, "CHAT", "Props/flag_yellow", new Vector2(-330f, 750f), 150f, () => OnChat?.Invoke());
+            Round(CityRoot.transform, "MAIL", "Props/sack", new Vector2(-540f, 750f), 150f, () => OnMail?.Invoke());
             Round(CityRoot.transform, "COLLECT", "Props/wheelbarrow", new Vector2(-120f, 170f), 170f, () => OnCollect?.Invoke());
             Round(CityRoot.transform, "DAY", "Nature/cloud_small", new Vector2(-330f, 110f), 120f, () => OnToggleDay?.Invoke(), "Nature/cloud_small");
             Round(CityRoot.transform, "GFX", "Props/weaponrack", new Vector2(-490f, 110f), 120f, () => _settings.SetActive(!_settings.activeSelf));
@@ -376,9 +377,30 @@ namespace CastleWars.Client
             CityRoot.SetActive(false);
         }
 
+        public event Action OnMail;
+        private readonly Dictionary<string, RectTransform> _rounds = new Dictionary<string, RectTransform>();
+        private readonly Dictionary<string, TextMeshProUGUI> _badges = new Dictionary<string, TextMeshProUGUI>();
+
+        /// <summary>M13: a red count on a round button (unread mail); 0 hides it.</summary>
+        public void Badge(string label, int count)
+        {
+            if (!_rounds.TryGetValue(label, out var rt)) return;
+            if (!_badges.TryGetValue(label, out var t))
+            {
+                var b = UiSkin.Rect(rt, "Badge", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-14f, -14f), new Vector2(58f, 58f));
+                var img = UiSkin.Image(b, UiSkin.Circle, new Color(0.85f, 0.2f, 0.15f));
+                img.raycastTarget = false;
+                t = UiSkin.Text(b, "", 28f, Color.white, TextAlignmentOptions.Center, true);
+                _badges[label] = t;
+            }
+            t.text = count > 99 ? "99+" : count.ToString();
+            t.transform.parent.gameObject.SetActive(count > 0);
+        }
+
         private void Round(Transform parent, string label, string model, Vector2 pos, float size, Action click, string alt = null)
         {
             var rt = UiSkin.Rect(parent, label, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), pos, new Vector2(size, size));
+            _rounds[label] = rt;
             var img = UiSkin.Image(rt, UiSkin.Circle);
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
