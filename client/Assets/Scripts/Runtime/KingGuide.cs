@@ -42,6 +42,7 @@ namespace CastleWars.Client
         private string _lastStep, _lastSay;
         private float _slide = 1f, _lordUntil;
         private string _lordLine;
+        private bool _spokenByLord;
         public string Speaker { get; private set; } = "";
         /// <summary>Shots turn the chapter cards off except where they are the subject.</summary>
         public static bool SuppressChapterCards;
@@ -126,8 +127,8 @@ namespace CastleWars.Client
             var q = _game.Tracker != null ? _game.Tracker.Current : null;
             bool cityUp = _game.Hud.CityRoot.activeInHierarchy && _game.City != null && (_game.Intro == null || !_game.Intro.Playing);
             if (q != null && !q.finished && cityUp && !SuppressChapterCards) ChapterCard.MaybeShow(_game, Chapters.Number(q.band));
-            // M11: the guide walks the whole Last Banner tutorial (chapters 1 to 3, T01..T20)
-            bool show = q != null && !q.finished && (q.chapterNo > 0 ? q.chapterNo : q.band) <= 3 && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
+            // M11: the guide walks the whole Last Banner tutorial (chapters 1 to 3, T01..T20); M12: and chapters 4 to 10
+            bool show = q != null && !q.finished && PlayerPrefs.GetInt(HiddenKey, 0) == 0 && cityUp && (_game.Chapter == null || !_game.Chapter.IsOpen)
                 && (_game.Training == null || !_game.Training.IsOpen) && (_game.Speed == null || !_game.Speed.IsOpen)
                 && (_game.Castle == null || !_game.Castle.IsOpen || (q != null && (q.stepId == "c1_oath" || q.stepId == "t07_keep2" || q.stepId == "c2_keep3" || q.stepId == "c3_keep4")));
             if (!show) { if (_card.gameObject.activeSelf) _card.gameObject.SetActive(false); Clear(); return; }
@@ -136,12 +137,16 @@ namespace CastleWars.Client
             {
                 _lastStep = q.stepId;
                 _lordLine = LordLine(q.stepId);
+                _spokenByLord = _lordLine != null;
+                // M12: from chapter 4 the step's speaker opens it in their own words, then gives the instruction
+                if (_lordLine == null && !string.IsNullOrEmpty(q.line)) _lordLine = q.line;
                 _lordUntil = _lordLine != null && !q.done ? Time.unscaledTime + 4.5f : 0f;
             }
             if (ChapterCard.Showing && _lordUntil > 0f) _lordUntil += Time.unscaledDeltaTime; // the lord speaks after the card, not under it
             Decide(q);
-            bool lord = Time.unscaledTime < _lordUntil;
-            string say = lord ? "\u201C" + _lordLine + "\u201D" : Hint;
+            bool speaking = Time.unscaledTime < _lordUntil;
+            bool lord = speaking && _spokenByLord;
+            string say = speaking ? "\u201C" + _lordLine + "\u201D" : Hint;
             Speaker = lord ? "THE LORD" : (string.IsNullOrEmpty(q.speakerName) ? "MAERITH SENN, QUARTERMASTER" : q.speakerName.ToUpperInvariant());
             if (say != _lastSay) { _lastSay = say; _slide = 0f; }
             _text.text = say;
@@ -151,9 +156,12 @@ namespace CastleWars.Client
             // the strip and the figure slide up a little whenever the line changes
             _slide = Mathf.Min(1f, _slide + Time.unscaledDeltaTime / 0.3f);
             float e = 1f - (1f - _slide) * (1f - _slide);
-            // with the build menu or a hall card open the strip rides above it instead of covering it
-            bool menu = _game.Hud.BuildRoot.activeSelf || _game.Hud.DetailRoot.activeSelf;
-            float baseY = menu ? 520f : 18f, baseX = menu ? 300f : 430f;
+            // with the build menu open the strip rides above it; with a hall card open it stands beside the card, never
+            // over its title (M12: the keep card grew to 1060x560 and its title sat under the strip)
+            float baseY = 18f, baseX = 430f, scale = 1f;
+            if (_game.Hud.BuildRoot.activeSelf) { baseY = 520f; baseX = 300f; }
+            else if (_game.Hud.DetailRoot.activeSelf) Beside((RectTransform)_game.Hud.DetailRoot.transform, out baseX, out baseY, out scale);
+            _card.localScale = Vector3.one * scale;
             _card.anchoredPosition = new Vector2(baseX, Mathf.Lerp(baseY - 58f, baseY, e));
             _portraitRt.anchoredPosition = new Vector2(-6f, Mathf.Lerp(-60f, 4f, e));
             _group.alpha = Mathf.Lerp(0.2f, 1f, e);
@@ -285,6 +293,19 @@ namespace CastleWars.Client
                 return;
             }
             Hint = string.IsNullOrEmpty(q.hint) ? q.story : q.hint;
+            // M12: chapters 4 to 10 point by the step's selector
+            string sel = q.selector ?? "";
+            if (sel.StartsWith("building:"))
+            {
+                string want = sel.Substring(9);
+                if (_game.SelectedKind == want) { Hint = "Press <color=#EEC261>UPGRADE</color>."; _ringTarget = (RectTransform)hud.UpgradeButton.transform; }
+                else { var at = HallAt(want, false); if (at.HasValue) Point(at.Value); }
+                return;
+            }
+            string button = sel == "hud:field" ? "FIELD" : sel == "hud:map" ? "STATE" : sel == "hud:alliance" ? "ALLIANCE" : sel == "hud:chat" ? "CHAT"
+                : sel == "hud:research" || sel == "hud:heroes" || sel == "hud:reports" || sel == "hud:hospital" ? "KINGDOM" : sel == "hud:events" || sel == "hud:shop" ? "SHOP" : "";
+            if (sel == "hud:train") { var at = HallAt("Barracks", false); if (at.HasValue) Point(at.Value); return; }
+            if (button.Length > 0) _ringTarget = Find(hud.CityRoot.transform, button);
         }
 
         /// <summary>The hall a step asks the lord to place (empty when it already stands or the step is not a build).</summary>
@@ -301,6 +322,12 @@ namespace CastleWars.Client
                 case "c3_mine": k2 = "IronMine"; break;
                 case "c3_academy": k2 = "Academy"; break;
                 case "t17_hospital": k2 = "Hospital"; break;
+                case "c4_watch": k2 = "Watchtower"; break;
+                case "c5_smith": k2 = "Blacksmith"; break;
+                case "c5_archers": k2 = "ArcheryRange"; break;
+                case "c5_horse": k2 = "CavalryStables"; break;
+                case "c6_embassy": k2 = "Embassy"; break;
+                case "c7_tower": k2 = "WaterTower"; break;
                 default: return "";
             }
             return Has(k2) ? "" : k2;
@@ -318,6 +345,39 @@ namespace CastleWars.Client
         }
 
         private void Point(Vector3 at) { _arrowOn = true; _arrowAt = at; }
+
+        /// <summary>The strip's spot beside an open card: right of it along the bottom, shrunk to the room left before the
+        /// right-hand buttons (GFX / DAY / COLLECT), so the card's title and text are never covered.</summary>
+        private void Beside(RectTransform card, out float x, out float y, out float scale)
+        {
+            var parent = (RectTransform)_card.parent;
+            var r = Box(parent, card);
+            float rail = parent.rect.width - 560f;
+            var gfx = Find(_game.Hud.CityRoot.transform, "GFX");
+            if (gfx != null) rail = Mathf.Min(rail, Box(parent, gfx).xMin - 16f);
+            x = r.xMax + 24f;
+            y = 18f;
+            scale = Mathf.Clamp((rail - x) / _card.sizeDelta.x, 0.55f, 1f);
+        }
+
+        /// <summary>A rect's box in the parent's space, measured from its bottom-left corner (the strip's anchor).</summary>
+        public static Rect Box(RectTransform parent, RectTransform rt)
+        {
+            var c = new Vector3[4]; rt.GetWorldCorners(c);
+            var a = parent.InverseTransformPoint(c[0]); var b = parent.InverseTransformPoint(c[2]);
+            var o = parent.rect.min;
+            return Rect.MinMaxRect(a.x - o.x, a.y - o.y, b.x - o.x, b.y - o.y);
+        }
+
+        /// <summary>For the shots: the strip's and an open card's boxes overlap (they must not).</summary>
+        public bool Overlaps(RectTransform card)
+        {
+            if (!_card.gameObject.activeInHierarchy || card == null || !card.gameObject.activeInHierarchy) return false;
+            var parent = (RectTransform)_card.parent;
+            var g = Box(parent, _card); var pr = Box(parent, _portraitRt);
+            var c = Box(parent, card);
+            return g.Overlaps(c) || pr.Overlaps(c);
+        }
 
         private static Vector3 Keep() => CityTerrain.KeepCenter;
 
