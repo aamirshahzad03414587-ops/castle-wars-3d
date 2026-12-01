@@ -1001,7 +1001,7 @@ namespace CastleWars.Client
             var tower = Find(city, "Watchtower");
             Note("war city: keep " + city.castleLevel + ", watchtower " + (tower != null ? tower.level.ToString() : "none"));
             // the story as far as the routes carry it, for a chapter 4+ guide line with its portrait
-            string at = AdvanceStory(realm, "none");
+            string at = AdvanceStory(realm, "c4_chat");
             Note("war story at " + at);
             yield return Reload(game);
             game.Tracker.Refresh(true);
@@ -1214,6 +1214,7 @@ namespace CastleWars.Client
         /// muster, the summon and the assignment are done through their own routes) until <paramref name="stopAt"/>.</summary>
         private string AdvanceStory(OfflineRealm realm, string stopAt)
         {
+            int marches = 0, heals = 0, gathers = 0, studies = 0;
             for (int guard = 0; guard < 80; guard++)
             {
                 var p = JsonUtility.FromJson<DeskReply>(Call(realm, "GET", "/api/progress", null)).progress;
@@ -1229,6 +1230,41 @@ namespace CastleWars.Client
                 }
                 if (c.stepId == "t10_hero") { Desk(realm, "{\"action\":\"summon\",\"pulls\":1}"); continue; }
                 if (c.stepId == "t11_legion" && p.heroes.Count > 0) { Desk(realm, "{\"action\":\"assign\",\"heroId\":\"" + p.heroes[0].id + "\"}"); continue; }
+                // M13 shots: chapters 2 and 3 played on through the same routes, to reach a chapter 4 guide line
+                if (c.stepId == "t14_dispatch" || c.stepId == "t15_win")
+                {
+                    var field = JsonUtility.FromJson<FieldDto>(Call(realm, "GET", "/api/field", null));
+                    NpcDto camp = null;
+                    if (field?.npcs != null) foreach (var n in field.npcs) if (!n.defeated && (camp == null || n.level < camp.level)) camp = n;
+                    if (camp == null || marches++ > 6) { Note("story: no camp to march on"); return c.stepId; }
+                    Call(realm, "POST", "/api/field/train", "{\"unitId\":\"swordsman\",\"count\":40,\"tier\":1}");
+                    realm.FastForward(TimeSpan.FromHours(4));
+                    field = JsonUtility.FromJson<FieldDto>(Call(realm, "GET", "/api/field", null));
+                    var stacks = new List<string>();
+                    if (field?.troops != null) foreach (var st in field.troops) if (st.count > 0) stacks.Add("{\"unitId\":\"" + st.unitId + "\",\"tier\":" + st.tier + ",\"count\":" + st.count + "}");
+                    Note("story march on " + camp.name + ": " + Call(realm, "POST", "/api/field/march", "{\"npcId\":\"" + camp.id + "\",\"stacks\":[" + string.Join(",", stacks) + "]}").Substring(0, 40));
+                    realm.FastForward(TimeSpan.FromHours(2));
+                    Call(realm, "GET", "/api/field", null);
+                    continue;
+                }
+                if (c.stepId == "t16_loot") { Desk(realm, "{\"action\":\"read_report\",\"reportId\":\"all\"}"); Desk(realm, "{\"action\":\"story_mark\",\"stepId\":\"t16_loot\"}"); continue; }
+                if (c.stepId == "t17_hospital" && heals++ < 3) { Note("story heal: " + Desk(realm, "{\"action\":\"heal\"}")); realm.FastForward(TimeSpan.FromHours(6)); continue; }
+                if (c.stepId == "t18_gather" && gathers++ < 3)
+                {
+                    var wr = JsonUtility.FromJson<WorldReply>(Call(realm, "GET", "/api/world", null));
+                    var wv = wr?.world;
+                    NodeView site = null;
+                    if (wv != null) foreach (var n in wv.nodes) if (!n.occupied && n.amount > 200 && n.respawnIn <= 0 && (site == null || n.distance < site.distance)) site = n;
+                    if (site == null) { Note("story: no site to gather"); return c.stepId; }
+                    var pick = new List<UnitCount>();
+                    foreach (var h in wv.home) if (h.count > 0 && pick.Count < 2) pick.Add(new UnitCount { unitId = h.unitId, tier = h.tier, count = Math.Min(h.count, 30) });
+                    var req = new WorldRequest { action = "gather", targetId = site.id, troops = pick };
+                    Note("story gather: " + World(realm, JsonUtility.ToJson(req)));
+                    realm.FastForward(TimeSpan.FromHours(3));
+                    Call(realm, "GET", "/api/world", null);
+                    continue;
+                }
+                if (c.stepId == "t19_research" && studies++ < 2) { Note("story study: " + Desk(realm, "{\"action\":\"research\",\"nodeId\":\"food_production\"}")); realm.FastForward(TimeSpan.FromHours(12)); Call(realm, "GET", "/api/progress", null); continue; }
                 Note("story stops at " + c.stepId + " (" + c.goal + " " + c.value + "/" + c.target + ")");
                 return c.stepId;
             }
