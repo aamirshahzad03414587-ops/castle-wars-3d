@@ -208,3 +208,28 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
   apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
 - Open: guide dialog overlaps the castle card title when both show; zoomed-in map home draws few plates (YOU always shown);
   Tareth speaks the T09 barracks step one step before he is summoned at T10; chapters 4–10 use the text tracker only (no portrait cards).
+
+## 1 Dec 04:25–05:20 Dubai — war-m12 (from story-m11, after v0.13 was published from 42c9cc3)
+- Story polish: Tareth speaks only after he answers the summons (Maerith speaks T09, T10 and the oath) (5b68544); chapters 4–10
+  get the speaker's own lines with portraits; the guide stands beside an open hall card instead of over its title (shot 301:
+  overlaps=False) (cdb4918).
+- M12 sim, server-authoritative and offline through WorldDesk (1d1c2a8, 2fdcd08, dee25d8, 812fa35):
+  - Scouting: needs a Watchtower and 60 food, two scouts at a time. Precision is ~10 at levels 1–4 and exact from level 5.
+  - Rallies: muster 1, 5 or 10 min; cap 150+50·keep; bot alliance members join after 15 s.
+  - Return marches: raids, rallies and scouts walk home with their loot, and any column can be recalled.
+  - Alliance towers (2x2, claim 8) and fortresses (4x4, claim 14) on the world-grid footprints. Their territory gives a +25%
+    gather bonus and is closed to rival keeps, and bot alliances are seeded with towers.
+  - The world is JSON, so there is no DB schema change. RollbackM12 sends troops home and is reversible.
+- M12 map UI (6c41065):
+  - Structures are drawn at their footprints, with scaffolding while they go up, and territory is tinted blue (yours) or red
+    (rivals').
+  - Cards: SCOUT and RALLY on rival towers and keeps, BUILD TOWER and FORTRESS on tiles.
+  - The columns panel has RECALL, JOIN, CALL OFF and TURN BACK.
+  - Scout riders, mustering rallies (with bot seats), marching rallies and homeward columns with loot are drawn on the map.
+- Shots section "war" (c52c59e): shots/m12-war 300–320; story re-shot in shots/m12-story (T09 is Maerith).
+- Tests: Simulation 148/148, Server 26/26 (real Postgres), EditMode 15/15.
+- APK: /workspace/castlewars3d/apk/castle-wars-3d.apk (42.7 MB, sha256 3d035d9c3a965861…) built 05:19 Dubai from c52c59e,
+  apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
+- Open: the war shots reach story step T14 (chapter II), so chapter 4+ guide lines are covered by tests but not by a shot.
+  Rally loot still on the road is lost on rollback. Bot lord names can repeat across alliances. The scout rider is small
+  at map zoom.
