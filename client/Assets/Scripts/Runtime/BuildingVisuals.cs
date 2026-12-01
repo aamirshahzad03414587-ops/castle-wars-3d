@@ -150,6 +150,10 @@ namespace CastleWars.Client
             {
                 Ruin(body, footprint, seed);
             }
+            else if (level <= 0 && !busy)
+            {
+                Damaged(body, recipe, footprint, seed);
+            }
             else if (level <= 0)
             {
                 string piece = "Neutral/building_stage_A";
@@ -505,6 +509,33 @@ namespace CastleWars.Client
             Fit(logs, footprint * 0.14f, 99f);
         }
 
+        /// <summary>M11: a new city's burned farm or roofless cottage: the hall's own model, sagging, scorched and
+        /// half sunk, with fallen stones and timber round it; repaired it becomes the normal level-1 hall.</summary>
+        private static void Damaged(Transform body, Recipe recipe, float footprint, int seed)
+        {
+            var main = SpawnModel(recipe.Main, body, Vector3.zero);
+            FitModel(recipe.Main, main, footprint * 0.8f, ModelScale);
+            main.transform.localScale = Vector3.Scale(main.transform.localScale, new Vector3(1f, 0.62f, 1f));
+            main.transform.localRotation *= Quaternion.Euler(4f, 0f, -6f);
+            main.transform.localPosition = new Vector3(0f, -0.15f, 0f);
+            // soot: darken every part through a property block (the shared materials stay untouched)
+            var block = new MaterialPropertyBlock();
+            foreach (var r in main.GetComponentsInChildren<Renderer>())
+            {
+                r.GetPropertyBlock(block);
+                block.SetColor("_BaseColor", new Color(0.42f, 0.38f, 0.34f, 1f));
+                r.SetPropertyBlock(block);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 83f + (seed % 50);
+                var rubble = ArtLibrary.Spawn("Props/resource_stone", body, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0f, footprint * (0.32f + 0.05f * (i % 2))), 1f, a);
+                Fit(rubble, footprint * 0.12f, 99f);
+            }
+            var logs = ArtLibrary.Spawn("Props/resource_lumber", body, new Vector3(-footprint * 0.3f, 0f, footprint * 0.28f), 1f, 64f);
+            Fit(logs, footprint * 0.18f, 99f);
+        }
+
         private static void Badge(Transform root, int level, float y, bool busy)
         {
             var badge = new GameObject("Level badge");
@@ -512,7 +543,8 @@ namespace CastleWars.Client
             badge.transform.localPosition = new Vector3(0f, y, 0f);
             var text = badge.AddComponent<TextMeshPro>();
             text.font = UiSkin.TitleFont;
-            text.text = busy ? "<color=#F4C766>Lv " + level + "</color> <size=60%>BUILDING</size>" : "Lv " + level;
+            text.text = busy ? "<color=#F4C766>Lv " + level + "</color> <size=60%>BUILDING</size>"
+                : level == 0 ? "<color=#E8835A>DAMAGED</color>" : "Lv " + level;
             text.fontSize = 6f;
             text.alignment = TextAlignmentOptions.Center;
             text.color = new Color(1f, 0.88f, 0.55f);
