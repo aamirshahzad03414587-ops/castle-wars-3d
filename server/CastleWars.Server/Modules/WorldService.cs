@@ -178,7 +178,8 @@ public static class WorldService
             ResearchLabel = node != null ? node.Name + " " + progress.researchJob.toLevel : "",
             Commander = ProgressionDesk.Commander(progress),
             Mods = Research.Modifiers(progress, false),
-            HospitalLevel = MilitaryService.Level(city, BuildingId.Hospital)
+            HospitalLevel = MilitaryService.Level(city, BuildingId.Hospital),
+            WatchtowerLevel = MilitaryService.Level(city, BuildingId.Watchtower)
         };
     }
 

@@ -140,7 +140,7 @@ namespace CastleWars.Simulation
                     Array.Empty<ProductionRule>(), 150, 30, 80, 70, 0, 22),
                 Def(BuildingId.Blacksmith, "Blacksmith", "Steel and equipment will be worked here. Steel is not produced yet.", 2, 2, 4, null, false, 1,
                     Array.Empty<ProductionRule>(), 110, 20, 40, 60, 30, 18),
-                Def(BuildingId.Watchtower, "Watchtower", "Scouting will start from this tower. The map is not implemented.", 1, 1, 2, null, false, 1,
+                Def(BuildingId.Watchtower, "Watchtower", "Its riders scout keeps, towers and fortresses on the state map; from level 5 they count every soldier exactly.", 1, 1, 2, null, false, 1,
                     Array.Empty<ProductionRule>(), 70, 10, 40, 50, 0, 14),
                 Def(BuildingId.Warehouse, "Warehouse", "Raises the storage cap and the amount of basic stock protected from a future raid.", 2, 2, 1, null, true, 1,
                     Array.Empty<ProductionRule>(), 70, 0, 60, 40, 0, 16),
@@ -163,7 +163,7 @@ namespace CastleWars.Simulation
                         Prod(ResourceId.HeroXp, 14m, 1m, ProductionCurve.Linear),
                         Prod(ResourceId.Shards, 0.18m, 1m, ProductionCurve.Linear)
                     }, 110, 30, 40, 70, 0, 20),
-                Def(BuildingId.AllianceCenter, "Alliance Center", "Help, rallies and territory will be organised here. Not implemented.", 2, 2, 6, null, false, 1,
+                Def(BuildingId.AllianceCenter, "Alliance Center", "Help is organised here. Rallies, towers and territory are run from the state map. The hall itself is not built yet.", 2, 2, 6, null, false, 1,
                     Array.Empty<ProductionRule>(), 160, 40, 90, 80, 0, 24),
                 Def(BuildingId.Tavern, "Tavern", "Rumours and recruits. No quest board is served from here yet.", 2, 2, 3, null, false, 1,
                     Array.Empty<ProductionRule>(), 80, 30, 50, 30, 0, 14),

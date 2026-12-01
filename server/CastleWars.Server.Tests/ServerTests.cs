@@ -511,6 +511,63 @@ public class ServerTests : IAsyncLifetime
         Assert.Contains("\"lumber\":" + capacity, returns[0].DeltasJson);
     }
 
+    [Fact]
+    public async Task Rallies_recall_return_marches_and_scouting_are_server_side()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        await Repair(client, "rally");
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/city/buildings", "r-barracks", new { buildingId = "Barracks", x = 48, y = 48 })).StatusCode);
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(2);
+        await client.GetAsync("/api/city");
+        var trained = await Send(client, "/api/field/train", "rally-train", new { unitId = "swordsman", count = 6, tier = 1 });
+        Assert.True(trained.IsSuccessStatusCode, await trained.Content.ReadAsStringAsync());
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddMinutes(3);
+        await client.GetAsync("/api/field");
+
+        var world = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        var biggest = world.GetProperty("alliances").EnumerateArray().Where(a => a.GetProperty("bot").GetBoolean()).OrderByDescending(a => a.GetProperty("members").GetInt32()).First();
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/world", "rally-join-al", new { action = "join_alliance", allianceId = biggest.GetProperty("id").GetString() })).StatusCode);
+        var jumped = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        string ours = jumped.GetProperty("alliance").GetProperty("id").GetString()!;
+        // the rival structures nearest the keep are listed in every view
+        string rival = jumped.GetProperty("structures").EnumerateArray().First(x => x.GetProperty("allianceId").GetString() != ours && x.GetProperty("kind").GetString() == "AllianceTower").GetProperty("id").GetString()!;
+        Assert.False(string.IsNullOrEmpty(rival), "no rival tower listed");
+        // no watchtower: no scouts
+        var scout = await Send(client, "/api/world", "rally-scout", new { action = "scout", targetId = rival });
+        Assert.Equal(HttpStatusCode.BadRequest, scout.StatusCode);
+        Assert.Contains("no_watchtower", await scout.Content.ReadAsStringAsync());
+
+        var opened = await Send(client, "/api/world", "rally-open", new { action = "start_rally", targetId = rival, seconds = 60, troops = new[] { new { unitId = "swordsman", tier = 1, count = 6 } } });
+        Assert.True(opened.IsSuccessStatusCode, await opened.Content.ReadAsStringAsync());
+        var rally = (await Json(opened)).RootElement.GetProperty("world").GetProperty("rallies")[0];
+        Assert.Equal("mustering", rally.GetProperty("phase").GetString());
+        var field = (await Json(await client.GetAsync("/api/field"))).RootElement;
+        Assert.Equal(0, field.GetProperty("troops").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32())); // the soldiers are in the rally
+        // the leader calls it off while it musters: they are home at once, on the server's troop rows
+        var recalled = await Send(client, "/api/world", "rally-recall", new { action = "recall_march", requestId = rally.GetProperty("id").GetString() });
+        Assert.True(recalled.IsSuccessStatusCode, await recalled.Content.ReadAsStringAsync());
+        field = (await Json(await client.GetAsync("/api/field"))).RootElement;
+        Assert.Equal(6, field.GetProperty("troops").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32()));
+
+        // a second rally marches, fights with the allied bots that answered, and walks home
+        opened = await Send(client, "/api/world", "rally-open-2", new { action = "start_rally", targetId = rival, seconds = 60, troops = new[] { new { unitId = "swordsman", tier = 1, count = 6 } } });
+        Assert.True(opened.IsSuccessStatusCode, await opened.Content.ReadAsStringAsync());
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddSeconds(30);
+        var mustered = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world").GetProperty("rallies")[0];
+        Assert.True(mustered.GetProperty("seats").GetArrayLength() > 1, "no allied bot joined");
+        long arrives = mustered.GetProperty("arrivesAt").GetInt64();
+        _factory.Clock.UtcNow = DateTimeOffset.FromUnixTimeSeconds(arrives + 1);
+        var landed = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Equal(0, landed.GetProperty("rallies").GetArrayLength());
+        var reports = (await Json(await client.GetAsync("/api/progress"))).RootElement.GetProperty("progress").GetProperty("reports");
+        Assert.Contains(reports.EnumerateArray(), r => r.GetProperty("title").GetString()!.StartsWith("Rally "));
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(1);
+        var home = (await Json(await client.GetAsync("/api/world"))).RootElement.GetProperty("world");
+        Assert.Equal(0, home.GetProperty("columns").GetArrayLength());
+        Assert.InRange(home.GetProperty("home").EnumerateArray().Sum(t => t.GetProperty("count").GetInt32()), 0, 6);
+    }
+
     /// <summary>The real opening: repair the level-0 keep, wait for the masons, swear the oath (campaign step 1).</summary>
     [Fact]
     public async Task Starter_quests_shop_login_speed_ups_and_three_chats_are_server_side()

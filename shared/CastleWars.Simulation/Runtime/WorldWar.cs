@@ -806,11 +806,17 @@ namespace CastleWars.Simulation
                 maxX = Math.Max(maxX, (c.cx + 1) * WorldGrid.ChunkTiles); maxY = Math.Max(maxY, (c.cy + 1) * WorldGrid.ChunkTiles);
             }
             var area = new TileRect(minX, minY, Math.Max(0, maxX - minX), Math.Max(0, maxY - minY));
+            // the six rival structures nearest your keep are always listed too (rally and scout targets)
+            var rivals = w.structures.FindAll(s => al == null || s.allianceId != al.id);
+            long D(AllianceStructure s) => (long)(s.x - me.x) * (s.x - me.x) + (long)(s.y - me.y) * (s.y - me.y);
+            rivals.Sort((a, b) => D(a).CompareTo(D(b)));
+            var near = new HashSet<string>();
+            for (int i = 0; i < rivals.Count && i < 6; i++) near.Add(rivals[i].id);
             foreach (var s in w.structures)
             {
                 var claim = ClaimRect(s);
                 bool mine = al != null && s.allianceId == al.id;
-                if (!mine && !claim.Overlaps(area)) continue;
+                if (!mine && !near.Contains(s.id) && !claim.Overlaps(area)) continue;
                 var owner = w.AllianceById(s.allianceId);
                 var f = WorldGrid.Footprint(StructureKind(s));
                 bool built = Built(s, t);
