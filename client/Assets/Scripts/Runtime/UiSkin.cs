@@ -259,6 +259,7 @@ namespace CastleWars.Client
             var t = Text(rt, label, fontSize, gold ? new Color(0.22f, 0.13f, 0.04f) : Parchment, TextAlignmentOptions.Center, true);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.margin = new Vector4(10, 0, 10, 0);
+            b.onClick.AddListener(() => GameAudio.Play(Sfx.Click));
             if (click != null) b.onClick.AddListener(() => click());
             return b;
         }

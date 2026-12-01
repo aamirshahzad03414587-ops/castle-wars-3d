@@ -124,6 +124,9 @@ namespace CastleWars.Client
                 else
                 {
                     if (!string.IsNullOrEmpty(reply.battleTitle)) LastBattle = reply.battleTitle + ". " + reply.battleSummary;
+                    // M14: a column on the road gets the drum; a raid that lands at once gets the clash
+                    if (!string.IsNullOrEmpty(reply.battleTitle)) GameAudio.Play(Sfx.Battle);
+                    else if (request.action == "attack" || request.action == "gather" || request.action == "scout" || request.action == "start_rally" || request.action == "join_rally" || request.action == "reinforce") GameAudio.Play(Sfx.March);
                     Status?.Invoke(!string.IsNullOrEmpty(reply.battleTitle) ? reply.battleTitle + "." : (string.IsNullOrEmpty(reply.message) ? done : reply.message));
                     Changed?.Invoke();
                 }

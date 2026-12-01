@@ -79,6 +79,7 @@ namespace CastleWars.Client
 
         public void Open()
         {
+            GameAudio.DuckAmbience(true);
             IsOpen = true;
             _cityPanMin = _camera.PanMin;
             _cityPanMax = _camera.PanMax;
@@ -103,6 +104,7 @@ namespace CastleWars.Client
 
         public void Close()
         {
+            GameAudio.DuckAmbience(false);
             if (_playing) return;
             IsOpen = false;
             _panel.gameObject.SetActive(false);
@@ -166,6 +168,7 @@ namespace CastleWars.Client
             _api.MarchRaw(body, "march-" + Guid.NewGuid().ToString("N"), f =>
             {
                 Apply(f);
+                GameAudio.Play(Sfx.March);
                 Log("The column marches on " + f.march.npcName + ".");
                 done?.Invoke();
             }, m => { Log(m); done?.Invoke(); });
@@ -654,6 +657,7 @@ namespace CastleWars.Client
                 int wantLeft = totalToLeft <= 0f ? 0 : Mathf.Min(leftDeaths, Mathf.RoundToInt(leftDeaths * dealtLeft / totalToLeft));
                 // a real exchange: every soldier still standing swings, stabs or looses again and again,
                 // the other side flinches, and the round's losses fall in the middle of it
+                GameAudio.Play(Sfx.Battle, 0.9f);
                 yield return Exchange(left, right, RoundSeconds * 0.55f, round.number);
                 killedRight = Fall(right, wantRight, killedRight);
                 killedLeft = Fall(left, wantLeft, killedLeft);

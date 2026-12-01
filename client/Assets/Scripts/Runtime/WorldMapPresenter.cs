@@ -81,6 +81,7 @@ namespace CastleWars.Client
 
         public void Open(WorldView view)
         {
+            GameAudio.DuckAmbience(true);
             if (!IsOpen)
             {
                 _panMin = _camera.PanMin; _panMax = _camera.PanMax; _pitch = _camera.Pitch;
@@ -102,6 +103,7 @@ namespace CastleWars.Client
 
         public void Close()
         {
+            GameAudio.DuckAmbience(false);
             if (!IsOpen) return;
             IsOpen = false;
             _frozen = false;
