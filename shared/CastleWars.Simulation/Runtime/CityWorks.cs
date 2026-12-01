@@ -55,7 +55,8 @@ namespace CastleWars.Simulation
             return new ActionResult
             {
                 Ok = true, Code = "", Message = message + " " + RefundLine(refund) + " returned to the stores.",
-                State = settled.State, Accrued = settled.Accrued, Spent = new ResourceBag()
+                // a negative spend: the ledger records the refund as a gain
+                State = settled.State, Accrued = settled.Accrued, Spent = new ResourceBag().Subtract(refund)
             };
         }
 

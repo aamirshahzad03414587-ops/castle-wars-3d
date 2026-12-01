@@ -215,6 +215,28 @@ public sealed class GameServices
         return JsonResults.From(reply);
     }
 
+    /// <summary>M15: stops the masons; half the level's cost returns (recorded in the ledger as a gain).</summary>
+    public Task<IResult> CancelWorkAsync(Guid accountId, string idempotencyKey, Guid buildingId, CancellationToken cancellationToken) =>
+        CityActionAsync(accountId, idempotencyKey, "cancel", (state, now) => CityEngine.CancelWork(state, buildingId, now), cancellationToken);
+
+    /// <summary>M15: tears a hall down (the keep and the halls it stands on are refused).</summary>
+    public Task<IResult> DemolishAsync(Guid accountId, string idempotencyKey, Guid buildingId, CancellationToken cancellationToken) =>
+        CityActionAsync(accountId, idempotencyKey, "demolish", (state, now) => CityEngine.Demolish(state, buildingId, now), cancellationToken);
+
+    /// <summary>M15: moves a hall; the new footprint is checked like a placement.</summary>
+    public Task<IResult> MoveAsync(Guid accountId, string idempotencyKey, Guid buildingId, int x, int y, int rotation, CancellationToken cancellationToken) =>
+        CityActionAsync(accountId, idempotencyKey, "move", (state, now) => CityEngine.Move(state, buildingId, x, y, rotation, now), cancellationToken);
+
+    private async Task<IResult> CityActionAsync(Guid accountId, string idempotencyKey, string name, Func<CityState, DateTimeOffset, ActionResult> run, CancellationToken cancellationToken)
+    {
+        var reply = await RunAsync(accountId, idempotencyKey, bare: false, (state, now) =>
+        {
+            var action = run(state, now);
+            return new CityWork(action.Ok, action.Code, action.Message, action.State, action.Accrued, action.Spent, action.Ok, name, false);
+        }, cancellationToken);
+        return JsonResults.From(reply);
+    }
+
     /// <summary>M10c: buys the next 16-tile ring of land.</summary>
     public async Task<IResult> UnlockLandAsync(Guid accountId, string idempotencyKey, CancellationToken cancellationToken)
     {

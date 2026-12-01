@@ -64,6 +64,9 @@ public static class CityMapper
                 row.Amount = entry.Amount;
             }
         }
+        // M15: a cancelled new hall or a demolished one leaves the city (the row is deleted as an orphan on save)
+        var kept = new HashSet<Guid>(state.Buildings.Select(b => b.Id));
+        foreach (var gone in city.Buildings.Where(row => !kept.Contains(row.Id)).ToList()) city.Buildings.Remove(gone);
         foreach (var building in state.Buildings)
         {
             var row = city.Buildings.FirstOrDefault(item => item.Id == building.Id);

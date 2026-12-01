@@ -718,6 +718,59 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cancel_demolish_and_move_are_decided_by_the_server()
+    {
+        var client = _factory.CreateClient();
+        await Guest(client, "device-" + Guid.NewGuid().ToString("N"), "Aamir");
+        await Repair(client, "works");
+        var start = (await Json(await client.GetAsync("/api/city"))).RootElement;
+        float lumber0 = Amount(start, "lumber");
+        var placed = (await Json(await Send(client, "/api/city/buildings", "works-place-01", new { buildingId = "LumberMill", x = 50, y = 50 }))).RootElement.GetProperty("city");
+        var mill = Building(placed, "LumberMill");
+        string millId = mill.GetProperty("id").GetString()!;
+        var cost = BuildingCatalog.Level(BuildingId.LumberMill, 1).Cost[ResourceId.Lumber];
+        Assert.Equal(lumber0 - (float)cost, Amount(placed, "lumber"), 0);
+
+        // CANCEL: the unfinished hall goes, half its lumber comes back, the row is gone from the database
+        var cancelled = await Send(client, "/api/city/buildings/" + millId + "/cancel", "works-cancel-01", new { });
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        var afterCancel = (await Json(await client.GetAsync("/api/city"))).RootElement;
+        Assert.DoesNotContain(afterCancel.GetProperty("buildings").EnumerateArray(), b => b.GetProperty("id").GetString() == millId);
+        Assert.Equal(lumber0 - (float)cost + (float)decimal.Floor(cost / 2m), Amount(afterCancel, "lumber"), 0);
+        // the same key again replays, it does not refund twice
+        Assert.Equal(HttpStatusCode.OK, (await Send(client, "/api/city/buildings/" + millId + "/cancel", "works-cancel-01", new { })).StatusCode);
+        Assert.Equal(Amount(afterCancel, "lumber"), Amount((await Json(await client.GetAsync("/api/city"))).RootElement, "lumber"), 0);
+        var notBusy = await Send(client, "/api/city/buildings/" + Building(afterCancel, "Farm").GetProperty("id").GetString() + "/cancel", "works-cancel-02", new { });
+        Assert.Equal("not_busy", (await Json(notBusy)).RootElement.GetProperty("error").GetString());
+
+        // MOVE: build it again, let it finish, then move and turn it; the keep and taken ground are refused
+        var again = (await Json(await Send(client, "/api/city/buildings", "works-place-02", new { buildingId = "LumberMill", x = 50, y = 50 }))).RootElement.GetProperty("city");
+        millId = Building(again, "LumberMill").GetProperty("id").GetString()!;
+        _factory.Clock.UtcNow = _factory.Clock.UtcNow.AddHours(3);
+        await client.GetAsync("/api/city");
+        var moved = await Send(client, "/api/city/buildings/" + millId + "/move", "works-move-01", new { x = 50, y = 54, rotation = 90 });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var movedMill = Building((await Json(await client.GetAsync("/api/city"))).RootElement, "LumberMill");
+        Assert.Equal((50, 54, 90, 1), (movedMill.GetProperty("x").GetInt32(), movedMill.GetProperty("y").GetInt32(), movedMill.GetProperty("rotation").GetInt32(), movedMill.GetProperty("level").GetInt32()));
+        var onKeep = await Send(client, "/api/city/buildings/" + millId + "/move", "works-move-02", new { x = 62, y = 62, rotation = 0 });
+        Assert.Equal("overlap", (await Json(onKeep)).RootElement.GetProperty("error").GetString());
+        string keepId = Building(afterCancel, "RoyalCastle").GetProperty("id").GetString()!;
+        var moveKeep = await Send(client, "/api/city/buildings/" + keepId + "/move", "works-move-03", new { x = 40, y = 40, rotation = 0 });
+        Assert.Equal("protected", (await Json(moveKeep)).RootElement.GetProperty("error").GetString());
+
+        // DEMOLISH: never the keep; the mill goes and its row with it
+        var keepDown = await Send(client, "/api/city/buildings/" + keepId + "/demolish", "works-demo-01", new { });
+        Assert.Equal("protected", (await Json(keepDown)).RootElement.GetProperty("error").GetString());
+        var down = await Send(client, "/api/city/buildings/" + millId + "/demolish", "works-demo-02", new { });
+        Assert.Equal(HttpStatusCode.OK, down.StatusCode);
+        var end = (await Json(await client.GetAsync("/api/city"))).RootElement;
+        Assert.DoesNotContain(end.GetProperty("buildings").EnumerateArray(), b => b.GetProperty("kind").GetString() == "LumberMill");
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CastleWarsDb>();
+        Assert.False(await db.Set<CityBuilding>().AnyAsync(b => b.Id == Guid.Parse(millId)));
+    }
+
+    [Fact]
     public async Task Two_lords_racing_for_the_same_tiles_one_wins_the_other_is_refused()
     {
         var alice = _factory.CreateClient();

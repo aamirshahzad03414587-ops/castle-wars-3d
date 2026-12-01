@@ -98,6 +98,25 @@ public static class Endpoints
             if (key == null) return MissingKey();
             return await game.RotateAsync(RequireAccount(http), key, id, body.Rotation, cancellationToken);
         });
+        // M15: cancel the work on a hall (half back), tear one down, move one to another plot
+        api.MapPost("/city/buildings/{id:guid}/cancel", async (Guid id, HttpContext http, GameServices game, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            return await game.CancelWorkAsync(RequireAccount(http), key, id, cancellationToken);
+        });
+        api.MapPost("/city/buildings/{id:guid}/demolish", async (Guid id, HttpContext http, GameServices game, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            return await game.DemolishAsync(RequireAccount(http), key, id, cancellationToken);
+        });
+        api.MapPost("/city/buildings/{id:guid}/move", async (Guid id, MoveBody body, HttpContext http, GameServices game, CancellationToken cancellationToken) =>
+        {
+            var key = IdempotencyKey(http);
+            if (key == null) return MissingKey();
+            return await game.MoveAsync(RequireAccount(http), key, id, body.X, body.Y, body.Rotation, cancellationToken);
+        });
         api.MapPost("/city/land/unlock", async (HttpContext http, GameServices game, CancellationToken cancellationToken) =>
         {
             var key = IdempotencyKey(http);
@@ -306,6 +325,14 @@ public static class Endpoints
 
     public sealed class RotateBody
     {
+        public int Rotation { get; set; }
+    }
+
+    /// <summary>M15: the new anchor (min corner) and rotation of a moved hall.</summary>
+    public sealed class MoveBody
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
         public int Rotation { get; set; }
     }
 }
