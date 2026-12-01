@@ -55,7 +55,7 @@ namespace CastleWars.Client
         public Action OnExpand;
         public Button ExpandButton;
         public Button TrainButton;
-        private RectTransform _detailBody;
+        private RectTransform _detailBody, _detailCard;
         public Action<string> OnBuild;
         public Action<int> OnPreset;
         public Action OnToggleDay;
@@ -304,7 +304,7 @@ namespace CastleWars.Client
             bodyRt.offsetMax = new Vector2(-26f, -92f);
             Detail = UiSkin.Text(bodyRt, "", 29f, UiSkin.Parchment, TextAlignmentOptions.TopLeft);
             // long cards (the keep: land, citizens, next level) shrink to fit instead of being cut off
-            Detail.enableAutoSizing = true; Detail.fontSizeMin = 18f; Detail.fontSizeMax = 29f;
+            Detail.enableAutoSizing = true; Detail.fontSizeMin = 20f; Detail.fontSizeMax = 29f;
             Detail.overflowMode = TextOverflowModes.Overflow;
             var costRt = UiSkin.Rect(card, "Cost", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 26f), new Vector2(520f, 90f));
             DetailCost = UiSkin.Text(costRt, "", 30f, UiSkin.Parchment, TextAlignmentOptions.MidlineLeft);
@@ -317,7 +317,7 @@ namespace CastleWars.Client
             ExpandButton = UiSkin.Button(card, "EXPAND LAND", new Vector2(1f, 0f), new Vector2(-170f, 186f), new Vector2(300f, 96f), () => OnExpand?.Invoke(), false, 30f);
             ExpandButton.name = "HallExpand";
             ExpandButton.gameObject.SetActive(false);
-            _detailBody = bodyRt;
+            _detailBody = bodyRt; _detailCard = card;
             UiSkin.Button(card, "X", new Vector2(1f, 1f), new Vector2(-46f, -46f), new Vector2(64f, 64f), () => OnCloseDetail?.Invoke(), false, 30f);
             DetailRoot.SetActive(false);
 
@@ -475,6 +475,8 @@ namespace CastleWars.Client
             ExpandButton.interactable = canPress;
             ExpandButton.GetComponent<Image>().sprite = canPress ? UiSkin.ButtonSteel : UiSkin.ButtonDisabled;
             if (on) _detailBody.offsetMax = new Vector2(-330f, -92f);
+            // the keep's card carries land, citizens, output and the next level's needs: a wider, taller card
+            _detailCard.sizeDelta = new Vector2(1060f, 560f);
         }
 
         public void ShowTrain(bool on)
@@ -482,6 +484,7 @@ namespace CastleWars.Client
             TrainButton.gameObject.SetActive(on);
             if (ExpandButton != null) ExpandButton.gameObject.SetActive(false);
             _detailBody.offsetMax = new Vector2(on ? -330f : -26f, -92f);
+            _detailCard.sizeDelta = new Vector2(900f, 420f);
         }
 
         public void HideHall()
