@@ -273,3 +273,8 @@ Verification
 - APK 06:29 Dubai: apk/castle-wars-3d.apk 43,181,787 bytes (+0.41 MB for sound), sha256 6a0edfaa…6106, v2 CN=Aamir Shahzad
 - Shots: shots/m14-build (500 sound settings, 510–513 demolish, 520–522 move, 530–532 cancel)
 - Not pushed, not released, not redeployed.
+
+## 2026-12-01 06:41 Dubai — live deploy of build-m14: STOPPED before step 1
+- Render service srv-dc6mpudg1s2s73d3g1s0 tracks master (autoDeploy off, free plan); live deploy dep-dc6qioq9lscs73d720h0 = 3db99e0. origin/master can fast-forward to build-m14 (108 commits, no force needed).
+- Backup impossible: live Postgres dpg-dc6mpc7lk1mc73f9kggg-a has an empty IP allowlist (blocks all external connections, incl. Render MCP queries), and the MCP does not expose credentials. Nothing pushed, nothing deployed.
+- build-m14 brings 2 pending migrations (WaterPopulation, InteriorGrid) that change live data, so a backup comes first.
