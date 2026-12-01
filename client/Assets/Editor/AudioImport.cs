@@ -16,7 +16,10 @@ public class AudioImport : AssetPostprocessor
         var importer = (AudioImporter)assetImporter;
         bool loop = assetPath.Contains("music_") || assetPath.Contains("_ambience");
         importer.forceToMono = true;
-        importer.normalize = false; // keep the mix: the click is meant to be quieter than the fanfare
+        // keep the mix (the click is meant to be quieter than the fanfare): "normalize" has no C# property, so set it serialised
+        var so = new SerializedObject(importer);
+        var norm = so.FindProperty("normalize") ?? so.FindProperty("m_Normalize");
+        if (norm != null && norm.boolValue) { norm.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }
         importer.loadInBackground = loop;
         var settings = new AudioImporterSampleSettings
         {
