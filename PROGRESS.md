@@ -252,3 +252,24 @@ Verification
 - APK 05:57 Dubai: apk/castle-wars-3d.apk 42,767,865 bytes, sha256 d5fb4954…04f2, v2-signed CN=Aamir Shahzad
 - Shots: shots/m13-social (400 badge, 410–413 mail, 420–422 rankings, 430 event, 440–442 chat moderation), shots/m13-war
 - Not pushed, not released, not redeployed.
+
+## 2026-12-01 05:58 → 06:32 Dubai (UTC+4) — branch build-m14 (from social-m13 after v0.15), local only
+M14 sound (all self-made, CC0; docs/ASSETS.md)
+- 9c7fa04 tools/make_audio.py synthesises every clip (oscillators, filtered noise, Karplus-Strong strings): UI click, build,
+  build complete, collect, march, battle, demolish, error, a 24 s city ambience loop and a 76 s calm D-dorian music loop
+  (seamless loops). 10 mono Ogg files, 460 KB; Editor/AudioImport.cs imports them mono Vorbis 22 kHz without normalising.
+- GameAudio: music + ambience loops (ambience hushed on the field and state map), 6 pooled one-shots; hooks on every
+  UiSkin/HUD button, place/upgrade/move, hall completion, collect, error, field march, battle rounds, world columns.
+- SOUND rows in the settings popup (GFX): music and effects ON/OFF and volume in 10 % steps, saved in PlayerPrefs.
+M15 build tools (shared CityEngine rules → server and offline realm)
+- ee27edf sim CityWorks: CANCEL WORK returns half the level's cost (upgrade stops at its level, a new hall is taken down,
+  the keep's repair leaves the ruin); DEMOLISH (no refund) refuses the Royal Castle and any hall the keep's level stands
+  on, and busy halls; MOVE (free) checks grid, footprint, rotation and overlap ignoring itself, keeps level and timer.
+- 63395a5 server: POST /api/city/buildings/{id}/cancel | demolish | move, removed halls' rows deleted, refund logged as
+  a ledger gain; payload adds canMove, demolishBlock, cancelRefund. No schema change, nothing to migrate.
+- a34a55e client: MOVE / DEMOLISH / CANCEL WORK row on the hall card, confirm dialog, move through the placement overlay.
+Verification
+- Tests: Simulation 163/163 (+7 CityWorksTests), Server 28/28 (+1 API test), EditMode 17/17 (+2 sound tests)
+- APK 06:29 Dubai: apk/castle-wars-3d.apk 43,181,787 bytes (+0.41 MB for sound), sha256 6a0edfaa…6106, v2 CN=Aamir Shahzad
+- Shots: shots/m14-build (500 sound settings, 510–513 demolish, 520–522 move, 530–532 cancel)
+- Not pushed, not released, not redeployed.
