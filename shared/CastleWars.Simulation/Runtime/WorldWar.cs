@@ -429,6 +429,7 @@ namespace CastleWars.Simulation
             else rep.lord = "gone";
             m.note = "report in";
             w.scoutReports.Add(rep);
+            ScoutMail(w, rep, m.arrivesAt);
             int mine = 0;
             for (int i = w.scoutReports.Count - 1; i >= 0; i--)
                 if (w.scoutReports[i].ownerId == m.ownerId && ++mine > ReportKeep) w.scoutReports.RemoveAt(i);
@@ -675,6 +676,8 @@ namespace CastleWars.Simulation
             {
                 foe.power = Power(foe.defense, foe.keepLevel);
                 if (!foe.bot && lost.Count > 0) fx.DefenderLosses.Add(new DefenderLoss { TargetId = foe.id, Lost = lost });
+                if (!foe.bot) Mail(enemy, foe.id, "battle", "Watch captain", "Rally on " + foe.name,
+                    "A rally of " + w.stateName + " led by " + r.leaderName + (won ? " burned your keep" : " was thrown back from your walls") + ". You lost " + Total(lost) + " soldiers.", t);
                 int points = killed * 3 + (won ? 80 + foe.keepLevel * 15 : 0);
                 w.war.ourScore += points; enemy.war.theirScore += points;
                 if (won) { foe.shieldUntil = t + ShieldSeconds; foreach (var l in LootFor("castle", foe.keepLevel)) loot = loot.Add(Bag(l, 2)); }
@@ -705,9 +708,13 @@ namespace CastleWars.Simulation
                     if (keep > 0) back.Add(new UnitCount { unitId = tr.unitId, tier = tr.tier, count = keep });
                 }
                 double share = total > 0 ? Total(s.troops) / (double)total : 0;
+                // M13: each seat's share of the kills, and a letter to every lord in the rally
+                Kills(w, s.ownerId, (int)Math.Round(killed * share), t);
+                int sentHere = Total(s.troops), backHere = Total(back);
                 var mine = new List<ResourceLine>();
                 foreach (var l in Lines(loot)) { int a = (int)Math.Floor(l.amount * share); if (a > 0) mine.Add(new ResourceLine { id = l.id, amount = a }); }
                 SeatHome(w, r, s, back, mine, t, won ? "victory" : "defeat");
+                if (!s.bot) BattleMail(w, s.ownerId, (won ? "Rally victory at " : "Rally defeat at ") + r.targetName, report, (int)Math.Round(killed * share), sentHere - backHere, LootText(mine), t);
             }
             var title = (won ? "Rally victory at " : "Rally defeat at ") + r.targetName;
             if (al != null) Say(al, "", "", title + " (" + RallyCount(r) + " soldiers, " + r.seats.Count + " lords).", t, true);
@@ -774,6 +781,7 @@ namespace CastleWars.Simulation
             w.structures.Add(s);
             fx.Spent = fx.Spent.Add(cost);
             Say(al, "", "", actor.Name + " began " + s.name + " at " + WorldGrid.FormatCoords(s.x, s.y) + ".", t, true);
+            EventPoints(w, actor.Id, actor.Name, "watch", 100, t); // M13: The Long Watch
             return WorldResult.Done(s.name + " rises at " + WorldGrid.FormatCoords(s.x, s.y) + " (" + f.w + "x" + f.h + " tiles). Its territory holds once it is finished.");
         }
 

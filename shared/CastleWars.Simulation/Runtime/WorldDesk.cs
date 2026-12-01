@@ -309,6 +309,7 @@ namespace CastleWars.Simulation
             fx.Merge(LandRaids(w, enemy, actor, now));
             fx.Merge(StepGathers(w, actor, t));
             fx.Merge(StepWar(w, enemy, actor, t));
+            StepSocial(w, me, t);
             // helps owed on this lord's timers; a request whose timer is gone closes
             var al = w.AllianceById(me.allianceId);
             if (al != null)
@@ -637,6 +638,23 @@ namespace CastleWars.Simulation
                 case "demolish_structure":
                     result = Demolish(w, actor, req, t);
                     break;
+                // M13: mail, timed events and chat moderation
+                case "mail_read":
+                case "mail_claim":
+                case "mail_delete":
+                    result = MailAction(w, actor, req, fx, action);
+                    break;
+                case "alliance_mail":
+                    result = AllianceMail(w, al, me, actor, req, t);
+                    break;
+                case "event_claim":
+                    result = ClaimEventTier(w, actor, req, t, fx);
+                    break;
+                case "mute":
+                case "unmute":
+                case "report_chat":
+                    result = Moderate(w, me, actor, req, t, action);
+                    break;
                 default:
                     result = WorldResult.Fail("bad_request", "Unknown world action '" + action + "'.");
                     break;
@@ -737,6 +755,12 @@ namespace CastleWars.Simulation
             Log(w.war, t, actor.Name + (won ? " burned " : " was thrown back from ") + target.name + " (" + enemy.stateName + ").", points, true);
             Log(enemy.war, t, actor.Name + " of " + w.stateName + (won ? " burned " : " was thrown back from ") + target.name + ".", points, false);
             var title = (won ? "War victory at " : "War defeat at ") + target.name;
+            // M13: kills for the rankings and the event, and a letter to both lords
+            Kills(w, actor.Id, killed, t);
+            int ownLost = 0; foreach (var line in report.Attacker) ownLost += line.Lost;
+            BattleMail(w, actor.Id, title, report, killed, ownLost, won ? "ore, food and stone" : "", t);
+            if (!target.bot) Mail(enemy, target.id, "battle", "Watch captain", "Raid on " + target.name,
+                actor.Name + " of " + w.stateName + (won ? " burned your keep" : " was thrown back from your walls") + ". You lost " + Total(lost) + " soldiers.", t);
             fx.Battle = report;
             fx.BattleTitle = title;
             fx.Battles.Add(new WorldBattle { Report = report, Title = title });
@@ -910,6 +934,7 @@ namespace CastleWars.Simulation
             var myDms = new List<ChatLine>();
             foreach (var l in w.dms) if (l.fromId == actor.Id || l.toId == actor.Id) myDms.Add(l);
             for (int i = Math.Max(0, myDms.Count - 120); i < myDms.Count; i++) v.privateChat.Add(myDms[i]);
+            ViewSocial(v, w, actor, me, al, now.ToUnixTimeSeconds());
             int fromLog = Math.Max(0, w.war.log.Count - 25);
             for (int i = w.war.log.Count - 1; i >= fromLog; i--) v.war.log.Add(w.war.log[i]);
             if (enemy != null)
@@ -953,6 +978,7 @@ namespace CastleWars.Simulation
         {
             string kind = req.kind == "kingdom" || req.kind == "private" ? req.kind : "alliance";
             if (actor.KeepLevel < ChatUnlockKeep) return WorldResult.Fail("chat_locked", "Chat opens at keep level " + ChatUnlockKeep + ". Your keep is level " + actor.KeepLevel + ".");
+            if (me != null && me.silencedUntil > t) return WorldResult.Fail("silenced", "You are silenced for " + ((me.silencedUntil - t) / 60 + 1) + " more minutes after reports from other lords.");
             string raw = (req.text ?? "").Trim();
             if (raw.Length > ChatMaxLength) return WorldResult.Fail("too_long", "Keep it under " + ChatMaxLength + " characters (" + raw.Length + ").");
             string text = ChatFilter.Mask(Clean(raw, ChatMaxLength));

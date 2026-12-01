@@ -263,6 +263,7 @@ namespace CastleWars.Simulation
                 if (actor == null || g.ownerId != actor.Id || g.returnsAt <= 0 || g.returnsAt > t) continue;
                 fx.TroopsBack.AddRange(Copy(g.troops));
                 if (g.cargo > 0) fx.Granted = fx.Granted.Add(ResourceBag.Of((NodeResource(g.kind), (decimal)g.cargo)));
+                EventPoints(w, g.ownerId, actor.Name, "harvest", g.cargo / 10, t); // M13: the Harvest Rush
                 fx.Gathered.Add(new GatherReturn { Id = g.id, Resource = NodeResource(g.kind), Amount = g.cargo, Soldiers = Total(g.troops) });
                 w.gathers.RemoveAt(i);
             }

@@ -24,6 +24,12 @@ namespace CastleWars.Simulation
         public long lastSeen;
         /// <summary>M13: the name a bot lord had before names were made unique (WorldDesk.UniqueNames), for rollback.</summary>
         public string lordWas = "";
+        /// <summary>M13: enemy soldiers this lord has defeated (soldier × tier), for the kills ranking.</summary>
+        public int kills;
+        /// <summary>M13: no chat or alliance mail until then (silenced after reports from several lords).</summary>
+        public long silencedUntil;
+        public bool welcomed;
+        public long allianceMailAt;
         /// <summary>A bot keep's full garrison; losses grow back toward it (WorldDesk.Recover).</summary>
         public List<UnitCount> full = new List<UnitCount>();
         /// <summary>Fractional soldiers owed by regrowth, carried between steps.</summary>
@@ -151,10 +157,18 @@ namespace CastleWars.Simulation
         public List<AllianceStructure> structures = new List<AllianceStructure>();
         /// <summary>M13: bot lord names were made unique once (WorldDesk.UniqueNames).</summary>
         public bool namesUnique;
+        /// <summary>M13: mail, chat mutes and reports, timed event scores (WorldSocial.cs).</summary>
+        public int socialRev;
+        public List<MailItem> mail = new List<MailItem>();
+        public List<ChatMute> mutes = new List<ChatMute>();
+        public List<ChatReport> chatReports = new List<ChatReport>();
+        public List<EventScore> eventScores = new List<EventScore>();
+        public List<string> settledEvents = new List<string>();
 
         public void Normalise()
         {
             WorldDesk.NormaliseWar(this);
+            WorldDesk.NormaliseSocial(this);
             if (!namesUnique && castles != null && castles.Count > 0) { WorldDesk.UniqueNames(this); namesUnique = true; }
             if (kingdomChat == null) kingdomChat = new List<ChatLine>();
             if (dms == null) dms = new List<ChatLine>();
@@ -372,6 +386,18 @@ namespace CastleWars.Simulation
         public List<ScoutReport> scoutReports = new List<ScoutReport>();
         public string territoryHere = "";
         public int watchtowerLevel; public int scoutFood; public int scoutPrecision; public int rallyCap; public int towerLimit;
+        /// <summary>M13: your mailbox (newest first), rankings (top rows plus your own), the running and the next timed
+        /// event, the lords you muted and how long you are still silenced.</summary>
+        public List<MailView> mail = new List<MailView>();
+        public int mailUnread;
+        public List<RankRow> rankPower = new List<RankRow>();
+        public List<RankRow> rankKills = new List<RankRow>();
+        public List<RankRow> rankAlliances = new List<RankRow>();
+        public int youPowerRank; public int youKillsRank; public int youAllianceRank; public int kills;
+        public TimedEventView events = new TimedEventView();
+        public TimedEventView nextEvent = new TimedEventView();
+        public List<MuteView> mutes = new List<MuteView>();
+        public int silencedFor;
     }
 
     [Serializable]
