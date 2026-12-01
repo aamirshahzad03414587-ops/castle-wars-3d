@@ -189,3 +189,22 @@ M4 hosting prep only: Dockerfile + render.yaml + in-game server switch (NO cloud
 - Open: the X/check/turn buttons render top-right in the offscreen shot harness (should follow the plot on a device; to verify);
   most map name plates are hidden by the declutter (1 of ~57 drawn, the YOU plate included); ghost material asset gets touched
   when shots run in the editor (reverted each time); M11 story next (Last Banner T01–T20, reconcile level-0 start with 5 resources).
+
+## 1 Dec 04:25 Dubai (UTC+4) — open items + M11 Last Banner story (branch story-m11 from polish-m10; v0.12 = c8df4d8)
+- Fixes: castle card text auto-sizes (1340944); placement X/check/turn discs anchored next to the plot in screen space via the
+  UI camera (83b2e89); map plates: YOU, allies, your alliance and landmarks pinned, the rest decluttered by distance to the view
+  centre with one lift before hiding, budget from screen width (010f1d5); the "pale hill" at the land edge was a low cloud: clouds
+  now orbit beyond the land and hide near the camera, gentler rim, dirt crowns and rocks kept off the edge (0dbf8f2); keep card
+  grows to 1060x560 for EXPAND LAND (6c88f6a).
+- M11 story: new lords start at keep 0 with all 5 resources and a damaged Farm + 2 damaged Houses (5 s repairs, sagging/sooted
+  models with a DAMAGED badge) (766d36d, 8e51722); campaign rewritten as "The Last Banner": T01–T20 inside chapters 1–3 and
+  chapters 1–10 overall (51 steps), speakers Maerith (quartermaster), Tareth Ruun (captain, guaranteed first summon), Ilyen
+  (scout); look-here steps marked by the real UI actions; reversible migration rev 1 -> 2 (legacy step parked in a counter,
+  reconcile skips already-done steps without paying twice, Downgrade restores) (1ee1ad6, 86689a1, 1da5048, 9f52415);
+  Ash Standard camp names. No DB schema change (progress is JSON).
+- Shots section "story" (42c9cc3): shots/m11-story 200–209.
+- Tests: Simulation 138/138, Server 25/25 (real Postgres), EditMode 15/15.
+- APK: /workspace/castlewars3d/apk/castle-wars-3d.apk (41 MB, sha256 38b1e090def3d400…) built 04:24 Dubai from 42c9cc3,
+  apksigner v2 verified (CN=Aamir Shahzad). Not pushed, not released, Render not redeployed.
+- Open: guide dialog overlaps the castle card title when both show; zoomed-in map home draws few plates (YOU always shown);
+  Tareth speaks the T09 barracks step one step before he is summoned at T10; chapters 4–10 use the text tracker only (no portrait cards).
