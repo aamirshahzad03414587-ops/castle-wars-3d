@@ -142,6 +142,7 @@ namespace CastleWars.Client
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "guide") { yield return GuideShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "story") { yield return StoryShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "war") { yield return WarShots(game, realm); yield break; }
+            if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "social") { yield return SocialShots(game, realm); yield break; }
             if (Environment.GetEnvironmentVariable("CW_SHOTS_ONLY") == "menus") { yield return MenuShots(game, realm); yield break; }
             // a brand-new lord: the ruined keep at level 0, the starter purse, no troops, no gold
             var fresh = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
@@ -1188,6 +1189,119 @@ namespace CastleWars.Client
             yield return Settle(20);
             yield return Capture("320_recall_columns_panel");
             map.Close();
+        }
+
+        /// <summary>M13 through the offline realm's WorldDesk: the MAIL badge, the mailbox (welcome gold, scout and rally
+        /// letters, alliance mail), a letter being written, rankings by power, kills and alliance, the running event, and
+        /// chat with MUTE and REPORT on every line and the muted list.</summary>
+        private IEnumerator SocialShots(GameBootstrap game, OfflineRealm realm)
+        {
+            KingGuide.SuppressChapterCards = true;
+            CloseSplashes();
+            Progress(realm, 6);
+            var city = JsonUtility.FromJson<CityPayloadDto>(Call(realm, "GET", "/api/city", null));
+            if (Find(city, "Watchtower") == null) foreach (var p in Plan) if (p.kind == "Watchtower") city = PlacePlan(realm, p.kind, p.x, p.y, city);
+            Note("train: " + Call(realm, "POST", "/api/field/train", "{\"unitId\":\"spearman\",\"count\":80,\"tier\":1}").Substring(0, 40));
+            realm.FastForward(TimeSpan.FromHours(8));
+            bool seeded = false; game.Alliance.Refresh(() => seeded = true);
+            yield return Wait(() => seeded, 10f);
+            var w = realm.ShotsWorld;
+            if (w == null) { Note("social: no state world"); yield break; }
+            var me = w.castles.Find(c => !c.bot);
+            Alliance al = null;
+            foreach (var a in w.alliances) if (a.bot && (al == null || a.members.Count > al.members.Count) && a.members.Count < WorldDesk.AllianceMembers) al = a;
+            if (string.IsNullOrEmpty(me.allianceId) && al != null) Note("join " + al.tag + ": " + World(realm, "{\"action\":\"join_alliance\",\"allianceId\":\"" + al.id + "\"}"));
+            // a scout letter: the nearest bot keep
+            WorldCastle near = null;
+            foreach (var c in w.castles) if (c.bot && c.allianceId != me.allianceId && (near == null || Math.Abs(c.x - me.x) + Math.Abs(c.y - me.y) < Math.Abs(near.x - me.x) + Math.Abs(near.y - me.y))) near = c;
+            if (near != null) Note("scout " + near.lord + ": " + World(realm, "{\"action\":\"scout\",\"targetId\":\"" + near.id + "\"}"));
+            realm.FastForward(TimeSpan.FromMinutes(10));
+            // a battle letter: a one-minute rally on the nearest rival tower
+            w = realm.ShotsWorld; me = w.castles.Find(c => !c.bot);
+            AllianceStructure tower = null;
+            foreach (var st in w.structures) if (st.allianceId != me.allianceId && (tower == null || Math.Abs(st.x - me.x) + Math.Abs(st.y - me.y) < Math.Abs(tower.x - me.x) + Math.Abs(tower.y - me.y))) tower = st;
+            if (tower != null)
+            {
+                Note("rally on " + tower.name + ": " + World(realm, "{\"action\":\"start_rally\",\"targetId\":\"" + tower.id + "\",\"seconds\":60,\"troops\":[{\"unitId\":\"spearman\",\"tier\":1,\"count\":80}]}"));
+                realm.FastForward(TimeSpan.FromMinutes(2));
+                Call(realm, "GET", "/api/world", null);
+                realm.FastForward(TimeSpan.FromHours(2));
+                Call(realm, "GET", "/api/world", null);
+            }
+            Note("alliance mail: " + World(realm, "{\"action\":\"alliance_mail\",\"name\":\"Muster at the toll road\",\"text\":\"Lords of the banner: the Ash Standard gathers past the river. Bring spears and your scouts; we ride at dusk.\"}"));
+            game.Refresh();
+            yield return Settle(20);
+            CloseSplashes();
+            bool got = false; game.Social.Refresh(); yield return Real(1f); got = game.Social.View != null;
+            Note("social view: " + got + " mail " + (got ? game.Social.View.mail.Count + " (" + game.Social.View.mailUnread + " unread): " + string.Join(" | ", game.Social.View.mail.ConvertAll(m => m.kind + ":" + m.subject)) : ""));
+            var keep0 = CityTerrain.KeepCenter;
+            View(game, keep0 + new Vector3(-2f, 0f, -6f), ZoomBands.CityDefault - 4f, 35f, 46f);
+            game.Guide.gameObject.SetActive(false);
+            yield return Real(1.5f);
+            yield return Capture("400_hud_mail_badge");
+            game.Social.Open("MAIL");
+            yield return Real(1.2f);
+            yield return Capture("410_mail_inbox");
+            var scoutMail = game.Social.View.mail.Find(m => m.kind == "scout") ?? game.Social.View.mail.Find(m => m.kind == "battle");
+            if (scoutMail != null) { game.Social.OpenMail = scoutMail.id; game.Social.Act(new WorldRequest { action = "mail_read", requestId = scoutMail.id }); }
+            yield return Real(1.2f);
+            yield return Capture("411_mail_report_open");
+            bool claimed = false;
+            game.Social.Act(new WorldRequest { action = "mail_claim", requestId = "all" }, null, () => claimed = true);
+            yield return Wait(() => claimed, 5f);
+            Note("claim: " + StatusText(game));
+            game.Social.Compose("Hold the river ford", "Spears to the ford by nightfall. Report anything with black pennants.");
+            yield return Real(1f);
+            yield return Capture("412_mail_alliance_letter");
+            game.Social.Composing = false;
+            game.Social.Tab = "RANKINGS";
+            foreach (var board in new[] { "POWER", "KILLS", "ALLIANCES" })
+            {
+                game.Social.Board = board;
+                game.Social.Redraw();
+                yield return Real(1f);
+                yield return Capture("42" + (board == "POWER" ? "0" : board == "KILLS" ? "1" : "2") + "_rankings_" + board.ToLowerInvariant());
+            }
+            Note("ranks: power " + game.Social.View.youPowerRank + ", kills " + game.Social.View.youKillsRank + " (" + game.Social.View.kills + "), alliance " + game.Social.View.youAllianceRank);
+            game.Social.Tab = "EVENTS";
+            game.Social.Redraw();
+            yield return Real(1f);
+            var ev = game.Social.View.events;
+            Note("event: " + ev.name + " " + ev.points + " pts rank " + ev.rank + ", leaders " + ev.top.Count + ", next " + game.Social.View.nextEvent.name);
+            yield return Capture("430_event");
+            game.Social.Close();
+
+            // chat: a kingdom line of ours, the bots' lines with MUTE and REPORT, then a report and the muted list
+            bool posted = false;
+            game.Chat.Open("KINGDOM");
+            yield return Real(1.5f);
+            game.Chat.Post(new WorldRequest { action = "chat", kind = "kingdom", text = "Has anyone seen a royal rider on the toll road?" }, () => posted = true);
+            yield return Wait(() => posted, 5f);
+            yield return Real(1f);
+            var lines = game.Chat.View != null ? game.Chat.View.kingdomChat : null;
+            ChatLine botLine = null;
+            if (lines != null) foreach (var l in lines) if (!l.system && l.fromId != game.Chat.View.you.id) botLine = l;
+            Note("kingdom lines: " + (lines?.Count ?? 0) + ", last bot line: " + (botLine != null ? botLine.fromName + ": " + botLine.text : "none"));
+            yield return Capture("440_chat_kingdom_mute_report");
+            if (botLine != null)
+            {
+                game.Chat.Moderate("report_chat", botLine.fromId, botLine.fromName, botLine.text);
+                yield return Real(1.5f);
+                Note("report: " + StatusText(game) + " · hidden=" + !game.Chat.View.kingdomChat.Exists(l => l.fromId == botLine.fromId));
+                yield return Capture("441_chat_after_report");
+                game.Chat.Open("PLAYERS");
+                yield return Real(1f);
+                yield return Capture("442_chat_muted_list");
+                game.Chat.Moderate("unmute", botLine.fromId, botLine.fromName);
+                yield return Real(1f);
+                Note("unmute: " + StatusText(game));
+            }
+            game.Chat.Close();
+            game.Social.Open("MAIL");
+            yield return Real(1.2f);
+            yield return Capture("413_mail_after_report");
+            game.Social.Close();
+            game.Guide.gameObject.SetActive(true);
         }
 
         private static string Strip(string rich) => System.Text.RegularExpressions.Regex.Replace(rich ?? "", "<[^>]+>", "").Replace("\n", " | ");
