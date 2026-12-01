@@ -7,11 +7,13 @@ namespace CastleWars.Simulation
     // Plain public-field DTOs so the same shapes serialise with System.Text.Json (IncludeFields) on the server
     // and JsonUtility in the Unity client.
 
-    [Serializable] public sealed class DeskRequest { public string action = ""; public int pulls; public string heroId = ""; public string description = ""; public string nodeId = ""; public string questId = ""; public string reportId = ""; public string fromId = ""; public string itemId = ""; public string target = ""; public int count; public string offerId = ""; public int tier; }
+    [Serializable] public sealed class DeskRequest { public string action = ""; public int pulls; public string heroId = ""; public string description = ""; public string nodeId = ""; public string questId = ""; public string reportId = ""; public string fromId = ""; public string itemId = ""; public string target = ""; public int count; public string offerId = ""; public int tier; public string stepId = ""; }
     [Serializable] public sealed class CostLine { public string id; public int amount; }
     [Serializable] public sealed class ResearchView { public string id; public string name; public string tree; public string effect; public float perLevel; public int level; public int maxLevel; public string requires; public bool available; public string blockMessage; public int nextSeconds; public List<CostLine> nextCost = new List<CostLine>(); public float percent; }
     [Serializable] public sealed class QuestView { public string id; public string title; public int progress; public int target; public bool claimed; public bool done; public string reward; }
-    [Serializable] public sealed class CampaignView { public string chapter; public string intro; public int index; public int total; public bool finished; public string stepId; public string title; public string story; public string goal; public bool done; public string reward; public int value; public int target; public int band; public List<CampaignPeek> next = new List<CampaignPeek>(); }
+    [Serializable] public sealed class CampaignView { public string chapter; public string intro; public int index; public int total; public bool finished; public string stepId; public string title; public string story; public string goal; public bool done; public string reward; public int value; public int target; public int band; public List<CampaignPeek> next = new List<CampaignPeek>();
+        // M11 tutorial contract (spec/ADDENDUM_LAST_BANNER.md §4)
+        public int chapterNo; public string chapterTitle; public string speaker; public string speakerName; public string selector; public string hint; public string camera; public bool mark; public string tutorial; public string locKey; public string rewardTx; public string nextId; public int chapterStep; public int chapterSteps; }
     [Serializable] public sealed class CampaignPeek { public string title; public string goal; public int band; }
     [Serializable] public sealed class ItemView { public string id; public string name; public string kind; public int seconds; public int count; }
     [Serializable] public sealed class OfferView { public string id; public string name; public string kind; public int gold; public bool enabled; public bool affordable; public string note; public string grants; }
@@ -121,17 +123,18 @@ namespace CastleWars.Simulation
                 case "buy_ticket": result = HeroSummons.BuyTicket(p, purse); break;
                 case "summon": result = HeroSummons.Summon(p, req.pulls <= 0 ? 1 : req.pulls, seed, now); break;
                 case "forge": result = HeroSummons.Forge(p, req.description, now); break;
-                case "assign": result = HeroSummons.Assign(p, req.heroId); break;
+                case "assign": result = HeroSummons.Assign(p, req.heroId); if (result.Ok) p.Bump("hero_assigned", 1); break;
                 case "research": result = Research.Start(p, req.nodeId, Level(city, BuildingId.Academy), purse, now); break;
                 case "heal": result = Hospital.StartHeal(p, Level(city, BuildingId.Hospital), purse, now); break;
                 case "claim_quest": result = Quests.Claim(p, req.questId, now); break;
                 case "claim_campaign": result = Campaign.Claim(p, city); break;
+                case "story_mark": Campaign.Reconcile(p, city); result = Campaign.MarkSeen(p, req.stepId); break;
                 case "use_item": result = SpeedUps.Use(p, req.itemId, req.target, req.count, timers, now, fx); break;
                 case "finish_now": result = SpeedUps.FinishNow(p, req.target, timers, now, fx, purse); break;
                 case "buy": result = Shop.Buy(p, req.offerId, req.count, purse); break;
                 case "claim_login": result = LoginRewards.Claim(p, now); break;
                 case "claim_event": result = DailyEvents.Claim(p, req.tier, now); break;
-                case "read_report": result = ReportInbox.MarkRead(p, req.reportId) ? ProgressResult.Done() : ProgressResult.Fail(RuleCodes.NotFound, "No such report."); break;
+                case "read_report": result = ReportInbox.MarkRead(p, req.reportId) ? ProgressResult.Done() : ProgressResult.Fail(RuleCodes.NotFound, "No such report."); if (result.Ok) p.Bump("reports_read", 1); break;
                 case "read_all": foreach (var r in p.reports) r.read = true; result = ProgressResult.Done(); break;
                 case "recall_garrison":
                     var back = Garrison.Recall(p, req.fromId);
@@ -146,6 +149,13 @@ namespace CastleWars.Simulation
                 fx.Granted = result.Granted ?? new ResourceBag();
             }
             return fx;
+        }
+
+        /// <summary>M11 (T14): a march left the keep (a field attack or a gather column); the story counts it.</summary>
+        public static void AfterMarch(Progress p)
+        {
+            p.Normalise();
+            p.Bump("marches", 1);
         }
 
         /// <summary>After a resolved battle: the wounded go to the hospital, the report to the inbox, a win to the quests.</summary>
@@ -224,6 +234,7 @@ namespace CastleWars.Simulation
             }
             foreach (var e in p.daily) v.daily.Add(Quest(e, Quests.Find(Quests.Daily, e.id)));
             foreach (var e in p.weekly) v.weekly.Add(Quest(e, Quests.Find(Quests.Weekly, e.id)));
+            Campaign.Reconcile(p, city);
             var step = Campaign.Current(p);
             v.campaign = new CampaignView { chapter = Campaign.ChapterTitle, intro = Campaign.Intro, index = p.campaignStep, total = Campaign.Steps.Count, finished = step == null };
             if (step != null)
@@ -231,6 +242,16 @@ namespace CastleWars.Simulation
                 v.campaign.stepId = step.Id; v.campaign.title = step.Title; v.campaign.story = step.Story; v.campaign.goal = step.Goal;
                 v.campaign.done = step.Done(city, p); v.campaign.reward = Reward(step.Reward, step.Tickets) + (step.Items.Count > 0 ? ", " + Items.Describe(step.Items) : "");
                 v.campaign.value = Math.Min(step.Target, step.Value(city, p)); v.campaign.target = step.Target; v.campaign.band = step.Band;
+                var c = v.campaign;
+                c.chapterNo = step.Chapter; c.chapterTitle = Campaign.ChapterName(step.Chapter); c.speaker = step.Speaker; c.speakerName = Campaign.SpeakerName(step.Speaker);
+                c.selector = step.Selector; c.hint = step.Hint; c.camera = step.Camera; c.mark = step.Mark; c.tutorial = step.Tutorial; c.locKey = step.LocKey; c.rewardTx = step.RewardTx;
+                c.nextId = p.campaignStep + 1 < Campaign.Steps.Count ? Campaign.Steps[p.campaignStep + 1].Id : "";
+                for (int i = 0; i < Campaign.Steps.Count; i++)
+                {
+                    if (Campaign.Steps[i].Chapter != step.Chapter) continue;
+                    c.chapterSteps++;
+                    if (i < p.campaignStep) c.chapterStep++;
+                }
                 for (int i = p.campaignStep + 1; i < Campaign.Steps.Count && i <= p.campaignStep + 3; i++)
                     v.campaign.next.Add(new CampaignPeek { title = Campaign.Steps[i].Title, goal = Campaign.Steps[i].Goal, band = Campaign.Steps[i].Band });
             }

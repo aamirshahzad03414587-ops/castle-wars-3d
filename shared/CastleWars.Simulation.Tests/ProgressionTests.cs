@@ -172,22 +172,81 @@ public class ProgressionTests
     }
 
     [Fact]
-    public void Campaign_intro_unlocks_in_order_against_the_real_city()
+    public void Campaign_opening_follows_the_last_banner_against_the_real_city()
     {
         var p = Progress.CreateNew();
         var city = CityEngine.CreateNew(T0, Guid.NewGuid());
-        Assert.Contains("Empire", Campaign.Intro);
+        Assert.Contains("opened them", Campaign.Intro);
+        Assert.Equal("t01_farm", Campaign.Current(p).Id);
         var early = Campaign.Claim(p, city);
-        Assert.False(early.Ok); // a level-0 ruin: the oath step is the repair
-        var repaired = CityEngine.Settle(CityEngine.Upgrade(city, city.Buildings[0].Id, T0).State, T0.AddHours(1)).State;
+        Assert.False(early.Ok); // the farm is still burned
+        // the damaged farm is a real level-0 hall that may be repaired beside the ruined keep, in 5 s
+        var farm = city.Buildings.Single(b => b.Kind == BuildingId.Farm);
+        Assert.True(CityEngine.IsDamaged(farm));
+        var fix = CityEngine.Upgrade(city, farm.Id, T0);
+        Assert.True(fix.Ok, fix.Message);
+        Assert.Equal(T0.AddSeconds(CityEngine.RepairSeconds), fix.State.Buildings.Single(b => b.Kind == BuildingId.Farm).FinishesAt);
+        var repaired = CityEngine.Settle(fix.State, T0.AddSeconds(6)).State;
+        Assert.Equal(0, CityEngine.CastleLevel(repaired));
         var first = Campaign.Claim(p, repaired);
         Assert.True(first.Ok, first.Message);
+        Assert.Equal("t02_harvest", Campaign.Current(p).Id);
+        // a look-here step: only the current step may be marked, a city step cannot be
+        Assert.False(Campaign.MarkSeen(p, "t12_map").Ok);
+        Assert.False(Campaign.Claim(p, repaired).Ok);
+        Assert.True(Campaign.MarkSeen(p, "t02_harvest").Ok);
+        Assert.True(Campaign.Claim(p, repaired).Ok);
+        Assert.Equal("c1_oath", Campaign.Current(p).Id);
+        Assert.False(Campaign.MarkSeen(p, "c1_oath").Ok);
         Assert.Equal(1, p.tickets);
         Assert.Equal(0m, first.Granted[ResourceId.Gold]);
-        var second = Campaign.Claim(p, repaired);
-        Assert.False(second.Ok); // no farm yet
-        Assert.Equal("s_farm", Campaign.Current(p).Id);
-        Assert.Equal(1, Items.Count(p, "speed_build_5m")); // the oath also pays a speed-up
+        Assert.Equal(1, Items.Count(p, "speed_build_5m")); // the harvest pays a speed-up
+        // a claimed reward is recorded under its transaction id and never paid twice
+        Assert.Equal(1, p.Counter("story:t01_farm"));
+        p.campaignStep = 0;
+        var again = Campaign.Claim(p, repaired);
+        Assert.False(again.Ok);
+        Assert.Equal("claimed", again.Code);
+    }
+
+    [Fact]
+    public void The_first_summon_is_always_captain_tareth()
+    {
+        for (int seed = 1; seed < 40; seed++)
+        {
+            var p = Progress.CreateNew();
+            var r = HeroSummons.Summon(p, 1, seed, T0);
+            Assert.True(r.Ok, r.Message);
+            Assert.Equal(Campaign.GuaranteedHero, p.heroes[0].name);
+            Assert.Equal(p.heroes[0].id, p.activeHeroId);
+            p.tickets = 1;
+            HeroSummons.Summon(p, 1, seed, T0);
+            Assert.NotEqual(Campaign.GuaranteedHero, p.heroes[1].name);
+        }
+    }
+
+    [Fact]
+    public void The_last_banner_has_twenty_tutorial_steps_and_ten_chapters()
+    {
+        var ids = Campaign.Steps.Select(s => s.Id).ToList();
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        var tutorial = Campaign.Steps.Where(s => s.Tutorial.Length > 0).Select(s => s.Tutorial).ToList();
+        Assert.Equal(Enumerable.Range(1, 20).Select(i => "T" + i.ToString("00")), tutorial);
+        Assert.Equal(Enumerable.Range(1, 10), Campaign.Steps.Select(s => s.Chapter).Distinct());
+        Assert.True(Campaign.Steps.Select(s => s.Chapter).SequenceEqual(Campaign.Steps.Select(s => s.Chapter).OrderBy(c => c)));
+        Assert.All(Campaign.Steps, s =>
+        {
+            Assert.Contains(s.Speaker, Campaign.Speakers);
+            Assert.False(string.IsNullOrEmpty(s.Selector), s.Id);
+            Assert.False(string.IsNullOrEmpty(s.Hint), s.Id);
+            Assert.False(string.IsNullOrEmpty(Campaign.ChapterName(s.Chapter)), s.Id);
+            Assert.Equal("story:" + s.Id, s.RewardTx);
+            Assert.True(s.Reward[ResourceId.Water] > 0 || s.Reward[ResourceId.Food] == 0, s.Id);
+        });
+        // the stable ids saved games and the client know
+        Assert.Equal("t01_farm", ids[0]);
+        Assert.Contains("c1_oath", ids);
+        Assert.True(ids.IndexOf("c1_oath") < ids.IndexOf("t03_catalog"));
     }
 
     [Fact]

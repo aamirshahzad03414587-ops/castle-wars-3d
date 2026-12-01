@@ -6,8 +6,9 @@ using Xunit;
 using Xunit.Abstractions;
 
 /// <summary>
-/// t74u tuning check: a scripted new lord who does only what the starter quest tracker asks (and spends the speed-ups
-/// it pays) goes from a level-0 ruin to keep 6 with every core system touched, without long waits for resources.
+/// M11 ledger check (spec ADDENDUM_LAST_BANNER §3/§4): a scripted new lord who does only what the Last Banner asks
+/// (and spends the speed-ups it pays) plays T01..T20 from the level-0 ruin, the starter purse and the damaged starters,
+/// through the real rules, without long waits for resources.
 /// </summary>
 public class StarterChainTests
 {
@@ -33,38 +34,60 @@ public class StarterChainTests
     [InlineData(2026, 11, 30)]
     [InlineData(2026, 12, 1)]
     [InlineData(2026, 12, 2)]
-    public void Following_the_starter_quests_reaches_keep_6_and_most_of_keep_7(int y, int m, int d)
+    public void A_new_lord_plays_the_last_banner_tutorial_T01_to_T20_on_the_starter_purse(int y, int m, int d)
     {
         var t0 = new DateTimeOffset(y, m, d, 6, 0, 0, TimeSpan.Zero);
         var L = new Lord { Now = t0, City = CityEngine.CreateNew(t0, Guid.NewGuid()) };
-        var seen = new HashSet<string>();
-        for (int guard = 0; guard < 4000 && Campaign.Current(L.P) != null; guard++)
+        // M11: the level-0 start holds all five resources and the damaged starters
+        foreach (var id in new[] { ResourceId.Food, ResourceId.Lumber, ResourceId.Stone, ResourceId.Ore, ResourceId.Water })
+            Assert.True(L.City.Resources[id] > 0m, id + " missing from the starter purse");
+        Assert.Equal(0, CityEngine.CastleLevel(L.City));
+        Assert.Equal(1, L.City.Buildings.Count(b => b.Kind == BuildingId.Farm && CityEngine.IsDamaged(b)));
+        Assert.Equal(2, L.City.Buildings.Count(b => b.Kind == BuildingId.House && CityEngine.IsDamaged(b)));
+        foreach (var b in L.City.Buildings)
+        {
+            var (w, h) = CityGrid.Rotated(BuildingCatalog.Get(b.Kind).Width, BuildingCatalog.Get(b.Kind).Height, b.Rotation);
+            Assert.True(CityGrid.InPlay(L.City.GridSize, b.X, b.Y, w, h) && CityGrid.Buildable(b.X, b.Y, w, h), b.Kind + " off the land");
+            foreach (var o in L.City.Buildings)
+            {
+                if (o == b) continue;
+                var (ow, oh) = CityGrid.Rotated(BuildingCatalog.Get(o.Kind).Width, BuildingCatalog.Get(o.Kind).Height, o.Rotation);
+                Assert.False(b.X < o.X + ow && o.X < b.X + w && b.Y < o.Y + oh && o.Y < b.Y + h, b.Kind + " overlaps " + o.Kind);
+            }
+        }
+        var seen = new List<string>();
+        int end = Campaign.IndexOf("t20_alliance");
+        long minLeast = long.MaxValue;
+        for (int guard = 0; guard < 4000 && L.P.campaignStep <= end; guard++)
         {
             Settle(L);
             var step = Campaign.Current(L.P);
-            seen.Add(step.Id);
+            if (!seen.Contains(step.Id)) seen.Add(step.Id);
             if (step.Done(L.City, L.P))
             {
                 var fx = ProgressionDesk.Apply(L.P, new DeskRequest { action = "claim_campaign" }, L.City, L.Now, 1, out var r);
                 Assert.True(r.Ok, r.Message);
                 L.City.Resources = L.City.Resources.Add(fx.Granted);
-                L.Log.Add($"{(L.Now - t0).TotalMinutes,6:0}m keep {CityEngine.CastleLevel(L.City)} claimed {step.Id}");
+                foreach (var id in ResourceIds.Materials) minLeast = Math.Min(minLeast, (long)L.City.Resources[id]);
+                L.Log.Add($"{(L.Now - t0).TotalMinutes,6:0}m keep {CityEngine.CastleLevel(L.City)} claimed {step.Id} {step.Tutorial}");
                 continue;
             }
             Act(L, step);
         }
         foreach (var line in L.Log) _out.WriteLine(line);
         var elapsed = L.Now - t0;
-        _out.WriteLine($"elapsed {elapsed.TotalHours:0.0} h, waiting for resources {L.WaitSeconds / 60} min, items spent {L.ItemsSpent}, gold {L.City.Resources[ResourceId.Gold]}");
-        Assert.Null(Campaign.Current(L.P));
-        Assert.Equal(Campaign.Steps.Count, seen.Count);
-        Assert.Equal(6, CityEngine.CastleLevel(L.City));
+        _out.WriteLine($"elapsed {elapsed.TotalHours:0.0} h, waiting for resources {L.WaitSeconds / 60} min, items spent {L.ItemsSpent}, lowest stock after a claim {minLeast}");
+        Assert.Equal("c4_watch", Campaign.Current(L.P).Id);
+        var tutorial = Campaign.Steps.Where(s => s.Tutorial.Length > 0).Select(s => s.Id).ToList();
+        Assert.Equal(tutorial, seen.Where(tutorial.Contains).ToList());
+        Assert.Equal(4, CityEngine.CastleLevel(L.City));
+        Assert.Contains(L.P.heroes, h => h.name == Campaign.GuaranteedHero);
+        // the ledger's safety margin: the purse never forces a long wait
         Assert.True(L.WaitSeconds < elapsed.TotalSeconds * 0.25, "waited " + L.WaitSeconds / 60 + " of " + (int)elapsed.TotalMinutes + " min for resources");
-        Assert.True(elapsed.TotalHours < 6, "the chain took " + elapsed.TotalHours.ToString("0.0") + " h");
-        // the last reward pays most of keep 7
-        var keep7 = BuildingCatalog.Level(BuildingId.RoyalCastle, 7).Cost;
-        foreach (var id in ResourceIds.Materials) Assert.True(L.City.Resources[id] >= keep7[id] * 0.8m, id + ": " + L.City.Resources[id] + " of " + keep7[id]);
-        Assert.True(L.City.Resources[ResourceId.Gold] >= 300m, "gold " + L.City.Resources[ResourceId.Gold]);
+        Assert.True(elapsed.TotalHours < 4, "the tutorial took " + elapsed.TotalHours.ToString("0.0") + " h");
+        // the first five minutes run on the starter purse alone: repair the farm, then the keep, without waiting
+        Assert.Contains(L.Log, l => l.Contains("claimed c1_oath"));
+        Assert.DoesNotContain(L.Log.TakeWhile(l => !l.Contains("claimed c1_oath")), l => l.Contains("wait"));
     }
 
     private static void Settle(Lord L)
@@ -109,61 +132,53 @@ public class StarterChainTests
 
     private static void Act(Lord L, CampaignStep step)
     {
-        var t = Timers(L);
+        if (step.Mark) { Desk(L, new DeskRequest { action = "story_mark", stepId = step.Id }); return; }
         switch (step.Id)
         {
-            case "c1_oath": case "s_keep2": case "s_keep3": case "s_keep4": case "s_keep5": case "s_keep6":
+            case "c1_oath": case "t07_keep2": case "c2_keep3": case "c3_keep4":
                 Build(L, BuildingId.RoyalCastle, step.Target); return;
-            case "s_farm": Build(L, BuildingId.Farm, 1); return;
+            case "t01_farm": Repair(L, BuildingId.Farm); return;
+            case "t05_house": case "c3_houses": Repair(L, BuildingId.House); return;
+            case "t04_mill": Build(L, BuildingId.LumberMill, 1); return;
             case "s_well": Build(L, BuildingId.Well, 1); return;
-            case "s_house": Build(L, BuildingId.House, 1); return;
-            case "s_farm3": Build(L, BuildingId.Farm, 2); return;
-            case "s_mill": Build(L, BuildingId.LumberMill, 1); return;
-            case "s_quarry": Build(L, BuildingId.StoneQuarry, 1); return;
-            case "s_mine": Build(L, BuildingId.IronMine, 1); return;
-            case "s_barracks": Build(L, BuildingId.Barracks, 1); return;
-            case "s_barracks3": Build(L, BuildingId.Barracks, 3); return;
-            case "s_academy": Build(L, BuildingId.Academy, 1); return;
-            case "s_warehouse": Build(L, BuildingId.Warehouse, 1); return;
-            case "s_hospital": Build(L, BuildingId.Hospital, 1); return;
-            case "s_speed":
-                if (t.BuildSecondsLeft <= 0) { Build(L, BuildingId.LumberMill, 1); return; }
-                var fx = ProgressionDesk.Apply(L.P, new DeskRequest { action = "use_item", itemId = "speed_build_5m", target = "build", count = 1 }, L.City, L.Now, 1, out var r, t);
-                Assert.True(r.Ok, r.Message);
-                var job = L.City.Buildings.Where(b => b.FinishesAt.HasValue && b.FinishesAt > L.Now).OrderBy(b => b.FinishesAt).First();
-                var at = job.FinishesAt.Value.AddSeconds(-fx.BuildSecondsSaved); job.FinishesAt = at < L.Now ? L.Now : at;
+            case "t08_quarry":
+                if (BuildingLevel(L, BuildingId.StoneQuarry) < 1) Build(L, BuildingId.StoneQuarry, 1); else Build(L, BuildingId.Warehouse, 1);
                 return;
-            case "s_login": Desk(L, new DeskRequest { action = "claim_login" }); return;
-            case "s_train5": case "s_train25": Train(L, step.Target - L.P.Counter("trained")); return;
-            case "s_gather": case "s_gather2": Gather(L); return;
-            case "s_hero": Desk(L, new DeskRequest { action = "summon", pulls = 1 }); return;
-            case "s_battle":
+            case "t09_barracks":
+                if (BuildingLevel(L, BuildingId.Barracks) < 1) { Build(L, BuildingId.Barracks, 1); return; }
+                Train(L, step.Target - L.P.Counter("trained")); return;
+            case "c2_farm2": Build(L, BuildingId.Farm, 2); return;
+            case "c3_mine": Build(L, BuildingId.IronMine, 1); return;
+            case "c3_academy": Build(L, BuildingId.Academy, 1); return;
+            case "t17_hospital": Build(L, BuildingId.Hospital, 1); return;
+            case "t10_hero": Desk(L, new DeskRequest { action = "summon", pulls = 1 }); return;
+            case "t11_legion": Desk(L, new DeskRequest { action = "assign", heroId = L.P.heroes[0].id }); return;
+            case "t14_dispatch": ProgressionDesk.AfterMarch(L.P); Advance(L, 60); return;
+            case "t15_win":
                 Quests.Record(L.P, QuestEvent.BattleWon, 1, L.Now);
                 L.City.Resources = L.City.Resources.Add(NpcCamps.VictoryLoot(1));
+                ReportInbox.Add(L.P, "battle", "Victory at the toll road", "attacker", "The Ash Standard broke.", "", L.Now);
                 Advance(L, 120); return;
-            case "s_shop": Desk(L, new DeskRequest { action = "buy", offerId = "buy_speed_any_5m" }); return;
-            case "s_research":
+            case "t16_loot": Desk(L, new DeskRequest { action = "read_report", reportId = L.P.reports[0].id }); return;
+            case "t18_gather": Gather(L); return;
+            case "t19_research":
                 if (L.P.hasResearchJob) { Hurry(L, "research"); if (L.P.hasResearchJob) Advance(L, (int)(L.P.researchJob.finishesAt - L.Now.ToUnixTimeSeconds())); return; }
                 if (!TryDesk(L, new DeskRequest { action = "research", nodeId = "agriculture" })) WaitForResources(L);
                 return;
-            case "s_alliance": Quests.Record(L.P, QuestEvent.Alliance, 1, L.Now); return;
-            case "s_chat": Quests.Record(L.P, QuestEvent.Chat, 1, L.Now); return;
-            case "s_event":
-            {
-                var e = DailyEvents.Today(L.Now);
-                if (L.P.eventProgress >= e.Tiers[0]) { Desk(L, new DeskRequest { action = "claim_event", tier = 1 }); return; }
-                if (e.Event == QuestEvent.Train) Train(L, Math.Max(1, e.Tiers[0] - L.P.eventProgress));
-                else if (e.Event == QuestEvent.Gather) Gather(L);
-                else
-                {
-                    int keep = BuildingLevel(L, BuildingId.RoyalCastle);
-                    var low = new[] { BuildingId.LumberMill, BuildingId.Farm, BuildingId.StoneQuarry, BuildingId.Barracks }.First(k => BuildingLevel(L, k) < keep);
-                    Build(L, low, BuildingLevel(L, low) + 1);
-                }
-                return;
-            }
             default: throw new InvalidOperationException("no script for " + step.Id);
         }
+    }
+
+    /// <summary>Repairs the first damaged starter of a kind (5 s), waiting out any mason already at work.</summary>
+    private static void Repair(Lord L, BuildingId kind)
+    {
+        var running = L.City.Buildings.FirstOrDefault(b => b.FinishesAt.HasValue && b.FinishesAt > L.Now);
+        if (running != null) { Advance(L, (int)Math.Ceiling((running.FinishesAt.Value - L.Now).TotalSeconds)); return; }
+        var damaged = L.City.Buildings.First(b => b.Kind == kind && CityEngine.IsDamaged(b));
+        var a = CityEngine.Upgrade(L.City, damaged.Id, L.Now);
+        if (!a.Ok) { Assert.Equal(RuleCodes.CannotAfford, a.Code); WaitForResources(L); return; }
+        L.City = a.State;
+        Quests.Record(L.P, QuestEvent.Upgrade, 1, L.Now);
     }
 
     private static int BuildingLevel(Lord L, BuildingId k) => L.City.Buildings.Where(b => b.Kind == k).Select(b => b.Level).DefaultIfEmpty(0).Max();

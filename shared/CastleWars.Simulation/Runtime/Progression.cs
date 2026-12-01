@@ -128,10 +128,19 @@ namespace CastleWars.Simulation
             if (dailyKey == null) dailyKey = "";
             if (weeklyKey == null) weeklyKey = "";
             // M10b: two steps (well, house) were inserted after "Build a Farm"; old saves past it keep their place
-            if (campaignRev < Campaign.Revision)
+            if (campaignRev < 1)
             {
                 if (campaignStep >= Campaign.InsertedAt) campaignStep += Campaign.InsertedCount;
-                campaignRev = Campaign.Revision;
+                campaignRev = 1;
+            }
+            // M11: the rev-1 chain became the Last Banner. The old index is kept (rollback: Campaign.Downgrade), the lord
+            // restarts at the first step and Campaign.Reconcile walks past what the city already shows done, unpaid.
+            if (campaignRev < 2)
+            {
+                Bump(Campaign.LegacyCounter, campaignStep + 1 - Counter(Campaign.LegacyCounter));
+                Bump(Campaign.ReconcileCounter, 1 - Counter(Campaign.ReconcileCounter));
+                campaignStep = 0;
+                campaignRev = 2;
             }
         }
 
@@ -221,7 +230,10 @@ namespace CastleWars.Simulation
                 var outcome = SummonRules.Roll(p.pity, roll);
                 p.pity = outcome.Pity;
                 if (outcome.Rarity == HeroRarity.Legendary) p.forgeCharters += 1;
-                var hero = Generate(outcome.Rarity, seed + 7919 * (p.pullsTotal + i + 1), p, now);
+                // M11 (T10): the very first summon is always Captain Tareth Ruun, so the tutorial never fails on a roll
+                var hero = p.pullsTotal + i == 0 && !HasHero(p, Campaign.GuaranteedHero)
+                    ? Generate(outcome.Rarity, seed + 7919, p, now, Campaign.GuaranteedHero, HeroRole.Marshal)
+                    : Generate(outcome.Rarity, seed + 7919 * (p.pullsTotal + i + 1), p, now);
                 p.heroes.Add(hero);
                 result.Heroes.Add(hero);
             }
@@ -304,11 +316,13 @@ namespace CastleWars.Simulation
             "Keeps the walls; defenders stand longer."
         };
 
-        private static HeroCard Generate(HeroRarity rarity, int seed, Progress p, DateTimeOffset now)
+        private static bool HasHero(Progress p, string name) { foreach (var h in p.heroes) if (h.name == name) return true; return false; }
+
+        private static HeroCard Generate(HeroRarity rarity, int seed, Progress p, DateTimeOffset now, string fixedName = null, HeroRole? fixedRole = null)
         {
             var roles = new[] { HeroRole.Striker, HeroRole.Warden, HeroRole.Marshal, HeroRole.Breaker, HeroRole.Mender, HeroRole.Tracker, HeroRole.Castellan };
-            var role = roles[(int)(Rng.Unit(seed, 1) * roles.Length) % roles.Length];
-            string name = Given[(int)(Rng.Unit(seed, 2) * Given.Length) % Given.Length] + " " + Houses[(int)(Rng.Unit(seed, 3) * Houses.Length) % Houses.Length];
+            var role = fixedRole ?? roles[(int)(Rng.Unit(seed, 1) * roles.Length) % roles.Length];
+            string name = fixedName ?? Given[(int)(Rng.Unit(seed, 2) * Given.Length) % Given.Length] + " " + Houses[(int)(Rng.Unit(seed, 3) * Houses.Length) % Houses.Length];
             var draft = new HeroDraft
             {
                 Name = name,
@@ -794,104 +808,252 @@ namespace CastleWars.Simulation
         public ResourceBag Reward;
         public int Tickets;
         public List<LevelEntry> Items = new List<LevelEntry>();
-        /// <summary>The keep level this step belongs to (the tracker groups by it).</summary>
-        public int Band;
+        /// <summary>M11: the Last Banner chapter (1 to 10) this step belongs to. Band stays as the old name for it.</summary>
+        public int Chapter;
+        public int Band { get => Chapter; set => Chapter = value; }
+        /// <summary>Who speaks the step: maerith (quartermaster), tareth (the captain) or ilyen (the scout).</summary>
+        public string Speaker = "maerith";
+        /// <summary>The tutorial target the client points at: "building:Farm", "hud:build", "hud:map", "hud:field",
+        /// "hud:heroes", "hud:research", "hud:alliance", "hud:chat", "hud:shop", "hud:items", "hud:collect"...</summary>
+        public string Selector = "";
+        /// <summary>What to do when the lord is lost (shown on the guide's second line and after a reconnect).</summary>
+        public string Hint = "";
+        /// <summary>Optional camera cue: "focus:&lt;BuildingId&gt;", "map:home", "field:camp" or "".</summary>
+        public string Camera = "";
+        /// <summary>A step the client completes by showing the lord something (story_mark), not a city fact.</summary>
+        public bool Mark;
+        /// <summary>The Last Banner table id (T01..T20) when the step is one of the tutorial's twenty.</summary>
+        public string Tutorial = "";
+        /// <summary>Localisation keys: story.&lt;id&gt;.title / .story / .goal / .hint.</summary>
+        public string LocKey => "story." + Id;
+        /// <summary>The reward's transaction id; a claim is refused once it is on the progress record (exactly once).</summary>
+        public string RewardTx => "story:" + Id;
         public bool Done(CityState c, Progress p) => Value(c, p) >= Target;
         /// <summary>Adds water to the reward (M10b).</summary>
         public CampaignStep Water(int n) { Reward = Reward.Set(ResourceId.Water, n); return this; }
+        public CampaignStep Says(string speaker, string selector, string hint, string camera = "") { Speaker = speaker; Selector = selector; Hint = hint; Camera = camera; return this; }
+        public CampaignStep T(string tutorial) { Tutorial = tutorial; return this; }
+        public CampaignStep Looks() { Mark = true; return this; }
     }
 
     /// <summary>
-    /// The starter quest chain (t74u), "Thrones of the Eternal War" chapter one: the empire has collapsed and the lord
-    /// rebuilds a ruined keep. Short guided steps from keep 0 to keep 5 that teach every core system (build, upgrade,
-    /// speed-ups, daily reward, train, gather, heroes, battle, shop, research, alliance, chat, hospital, the daily event)
-    /// and pay resources, speed-up items and gold. Following them takes a new lord to keep 6, and the last reward pays
-    /// for most of keep 7. Steps unlock in order and are checked against the real city and counters.
+    /// M11: the Last Banner campaign (spec/ADDENDUM_LAST_BANNER.md). Avarren's capital fell when its northern gate was
+    /// opened from within; the lord leads the survivors to a burned frontier fortress. Chapter 1 to 3 are the twenty
+    /// tutorial steps (T01..T20) around the level-0 keep (owner override: the keep starts as a ruin, the purse holds all
+    /// five resources); chapters 4 to 10 continue the arc on the systems the game already has. Steps unlock in order
+    /// and are checked against the real city and counters on the server (or the offline realm, same rules); the client
+    /// only presents them. Every reward is paid once, under its RewardTx.
     /// </summary>
     public static class Campaign
     {
-        public const string ChapterTitle = "Chapter I: Ashes of the Empire";
+        public const string ChapterTitle = "The Last Banner";
         public const string Intro =
-            "The Eternal Empire is gone. Its emperor fell at the Ember Gate, his legions broke into warbands, and the roads " +
-            "belong to bandits. You hold one thing: a burned keep in the Ember March and the people who stayed. " +
-            "Rebuild the ruin, raise a company, and make the March a kingdom again.";
+            "Avarren did not fall because its walls were weak. Someone opened them. Three days down the frontier road, the " +
+            "survivors reach a burned fortress: a broken keep, a scorched farm, two roofless cottages. Feed the people, " +
+            "mend the walls, raise a banner, and find out who opened the gate.";
+
+        public static readonly string[] Chapters =
+        {
+            "", "A Roof Before a Crown", "The Broken Road", "Those Who Remain", "The Missing Seal", "A Debt of Steel",
+            "The Neighbor's Banner", "Winter Stores", "The False Regent", "Beyond the Frontier", "A Crown of Our Own"
+        };
+
+        public static readonly string[] Speakers = { "maerith", "tareth", "ilyen" };
+
+        public static string SpeakerName(string id) =>
+            id == "tareth" ? "Captain Tareth Ruun" : id == "ilyen" ? "Ilyen Marr, scout" : "Maerith Senn, quartermaster";
 
         private static int Keep(CityState c) => CityEngine.CastleLevel(c);
         private static int B(CityState c, BuildingId k) { int best = 0; foreach (var b in c.Buildings) if (b.Kind == k && b.Level > best) best = b.Level; return best; }
+        /// <summary>How many halls of a kind stand repaired or built (level 1 or more).</summary>
+        private static int N(CityState c, BuildingId k) { int n = 0; foreach (var b in c.Buildings) if (b.Kind == k && b.Level >= 1) n++; return n; }
+        private static int M(Progress p, string id) => p.Counter("mark:" + id);
+        public const string GuaranteedHero = "Tareth Ruun";
 
         public static readonly IReadOnlyList<CampaignStep> Steps = new List<CampaignStep>
         {
-            // the id stays c1_oath so saved progress keeps its index
-            S("c1_oath", 0, "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble and make the keep stand again.", "Repair the keep (Royal Castle level 1)",
-                (c, p) => Keep(c), 1, 120, 200, 120, 0, 0, 0, ("speed_build_5m", 1)),
-            S("s_farm", 1, "Bread for the March", "Hungry people do not stay. Plough the old fields.", "Build a Farm",
-                (c, p) => B(c, BuildingId.Farm), 1, 100, 300, 200, 0, 10, 0, ("speed_build_5m", 1)),
-            S("s_well", 1, "Sweet water", "The old cistern is cracked and the river is a long walk. Dig a well by the keep; people and soldiers drink every hour.", "Build a Well",
-                (c, p) => B(c, BuildingId.Well), 1, 60, 150, 120, 0, 10, 0, ("speed_build_5m", 1)).Water(200),
-            S("s_house", 1, "A roof for every family", "Families sleep in the ruins. Raise a house; every house shelters more citizens, and every citizen eats and drinks.", "Build a House",
-                (c, p) => B(c, BuildingId.House), 1, 80, 150, 80, 0, 0, 0).Water(120),
-            S("s_speed", 1, "Hurry the masons", "A purse of coin buys extra hands. Open ITEMS and spend a speed-up on a timer.", "Use a speed-up item",
-                (c, p) => p.Counter("items_used"), 1, 100, 200, 150, 0, 10, 0, ("speed_build_5m", 1)),
-            S("s_login", 1, "Hold court", "Lords who hold court every day are remembered. Claim today's reward in the SHOP.", "Claim the daily login reward",
-                (c, p) => p.Counter("login_claims"), 1, 100, 100, 100, 50, 0, 0),
-            S("s_mill", 1, "Timber from the river", "The old mill wheel still turns. Put sawyers to work.", "Build a Lumber Mill",
-                (c, p) => B(c, BuildingId.LumberMill), 1, 150, 300, 250, 0, 10, 0),
-            S("s_quarry", 1, "Stone for the walls", "Pale stone lies under the moss. Open the quarry.", "Build a Stone Quarry",
-                (c, p) => B(c, BuildingId.StoneQuarry), 1, 150, 300, 250, 0, 0, 0),
-            S("s_barracks", 1, "Steel for the realm", "A drill yard turns farmhands into soldiers.", "Build a Barracks",
-                (c, p) => B(c, BuildingId.Barracks), 1, 200, 200, 150, 100, 10, 0, ("speed_train_5m", 2)),
-            S("s_train5", 1, "The first muster", "Train the first company of the new kingdom.", "Train 5 soldiers",
-                (c, p) => p.Counter("trained"), 5, 100, 350, 300, 0, 20, 0, ("speed_train_5m", 2)),
-            S("s_keep2", 1, "Raise the keep", "Masons clear the rubble from the great hall.", "Royal Castle level 2",
-                (c, p) => Keep(c), 2, 200, 600, 500, 100, 30, 0, ("speed_build_15m", 1)),
-            S("s_mine", 2, "Ore from the hills", "Blades and spear points need ore. Sink a shaft.", "Build an Iron Mine",
-                (c, p) => B(c, BuildingId.IronMine), 1, 100, 300, 250, 100, 0, 0),
-            S("s_farm3", 2, "Full granaries", "More mouths, more fields. No hall may stand above the castle, so level 2 is the most a keep-2 farm can reach.", "Farm level 2",
-                (c, p) => B(c, BuildingId.Farm), 2, 200, 700, 600, 0, 20, 0, ("speed_build_5m", 2)),
-            S("s_gather", 2, "Riches of the March", "Abandoned fields and veins lie on the state map. Send soldiers to gather.", "Gather 100 resources on the state map",
-                (c, p) => p.Counter("gathered"), 100, 200, 350, 300, 100, 20, 0),
-            S("s_hero", 2, "A commander", "Every company needs a captain. Spend your ticket in the Hero Hall.", "Summon a hero",
-                (c, p) => p.pullsTotal, 1, 100, 250, 200, 0, 30, 0, ("speed_train_15m", 1)),
-            S("s_battle", 2, "Clear the road", "Bandits hold the old toll. Drive them out from the FIELD.", "Win a battle",
-                (c, p) => p.Counter("battles_won"), 1, 250, 500, 400, 100, 30, 0),
-            S("s_shop", 2, "The merchant's tent", "A merchant sells crates and speed-ups for gold coins.", "Buy anything in the Shop",
-                (c, p) => p.Counter("shop_bought"), 1, 200, 350, 300, 0, 0, 0),
-            S("s_keep3", 2, "Walls of stone", "The keep rises above the river.", "Royal Castle level 3",
-                (c, p) => Keep(c), 3, 350, 1200, 1000, 200, 40, 0, ("speed_build_15m", 1)),
-            S("s_academy", 3, "A council of scholars", "Old imperial books survive. Give the scholars a roof.", "Build an Academy",
-                (c, p) => B(c, BuildingId.Academy), 1, 250, 500, 400, 200, 0, 0),
-            S("s_research", 3, "The first study", "Put the books to use.", "Finish one study at the Academy",
-                (c, p) => p.Counter("research_done"), 1, 250, 600, 500, 200, 40, 0, ("speed_any_15m", 1)),
-            S("s_alliance", 3, "No keep stands alone", "Lords of the March ride under shared banners.", "Join or found an alliance",
-                (c, p) => p.Counter("alliance_joined"), 1, 200, 350, 300, 0, 50, 0),
-            S("s_train25", 3, "A real company", "Twenty more spears for the walls.", "Train 25 soldiers in total",
-                (c, p) => p.Counter("trained"), 25, 300, 600, 500, 200, 30, 0, ("speed_train_15m", 2)),
-            S("s_warehouse", 3, "A safe store", "Raiders take what is not locked away.", "Build a Warehouse",
-                (c, p) => B(c, BuildingId.Warehouse), 1, 200, 850, 700, 0, 0, 0),
-            S("s_keep4", 3, "The great hall", "The hall is roofed again; envoys can be received.", "Royal Castle level 4",
-                (c, p) => Keep(c), 4, 500, 1700, 1400, 300, 50, 0, ("speed_build_15m", 1)),
-            S("s_chat", 4, "Speak to the realm", "Chat opens at keep 4. Greet the lords of your state.", "Send a message in Kingdom chat",
-                (c, p) => p.Counter("chat_sent"), 1, 200, 350, 300, 0, 30, 0),
-            S("s_hospital", 4, "Beds for the wounded", "Six in ten fallen can be saved with beds and surgeons.", "Build a Hospital",
-                (c, p) => B(c, BuildingId.Hospital), 1, 300, 700, 600, 200, 0, 0),
-            S("s_gather2", 4, "Caravans home", "Keep the gatherers on the roads.", "Gather 1,000 resources in total",
-                (c, p) => p.Counter("gathered"), 1000, 350, 700, 600, 300, 40, 0),
-            S("s_event", 4, "The day's contest", "Every day has its contest: building, mustering or harvesting. Win a tier.", "Claim a daily event reward",
-                (c, p) => p.Counter("event_claims"), 1, 300, 600, 500, 0, 30, 0),
-            S("s_keep5", 4, "Banners on the towers", "The March sees your banners from the river.", "Royal Castle level 5",
-                (c, p) => Keep(c), 5, 600, 2150, 1800, 400, 60, 0, ("speed_build_15m", 1)),
-            S("s_barracks3", 5, "Drill masters", "Better yards, faster drills.", "Barracks level 3",
-                (c, p) => B(c, BuildingId.Barracks), 3, 500, 1450, 1200, 300, 40, 0, ("speed_train_60m", 1)),
-            S("s_keep6", 5, "The ruin rebuilt", "Banners fly over the Ember March again. Keep 7 is within reach.", "Royal Castle level 6",
+            // ---------------------------------------------------------------- chapter 1: A Roof Before a Crown
+            S("t01_farm", 1, "Bread before banners", "\"Before we raise a banner, we need to feed the people beneath it.\" The farm by the keep is burned but the soil is good.", "Repair the damaged Farm",
+                // pays back the repair (70 lumber, 55 stone), so the purse still covers the keep after it
+                (c, p) => B(c, BuildingId.Farm), 1, 0, 70, 55, 0, 0, 0)
+                .Says("maerith", "building:Farm", "Tap the scorched farm west of the keep, then REPAIR.", "focus:Farm").T("T01"),
+            S("t02_harvest", 1, "The first harvest", "\"There. Our first harvest. Now we have something worth defending.\"", "Collect the harvest",
+                (c, p) => M(p, "t02_harvest"), 1, 60, 0, 0, 0, 0, 0, ("speed_build_5m", 1))
+                .Says("maerith", "hud:collect", "Press COLLECT on the right to bring the grain in.").Looks().T("T02"),
+            // the id stays c1_oath: saved progress and the opening cinematic know it
+            S("c1_oath", 1, "The oath at the ruin", "The survivors kneel at the broken gate. Clear the rubble so the keep stands again; nothing else can rise while it lies in ruin.", "Repair the keep (Royal Castle level 1)",
+                (c, p) => Keep(c), 1, 120, 200, 120, 0, 0, 0)
+                .Says("tareth", "building:RoyalCastle", "Tap the ruined keep and press REPAIR.", "focus:RoyalCastle"),
+            S("t03_catalog", 1, "Plans for a mill", "\"Timber first. Every roof and every spear starts as a tree.\" Open the builders' book and choose a Lumber Mill; green ground takes it, red ground does not.", "Choose a Lumber Mill in the build catalog",
+                (c, p) => Math.Max(M(p, "t03_catalog"), B(c, BuildingId.LumberMill)), 1, 0, 80, 40, 0, 0, 0)
+                .Says("maerith", "hud:build", "Press BUILD, pick the Lumber Mill and move it onto green tiles.").Looks().T("T03"),
+            S("t04_mill", 1, "Timber from the river", "Set the mill where the plot glows green and let the sawyers work.", "Place and finish a Lumber Mill",
+                (c, p) => B(c, BuildingId.LumberMill), 1, 150, 300, 250, 0, 10, 0)
+                .Says("maerith", "hud:build", "Confirm the mill with the green tick, then wait for the masons or use a speed-up.", "focus:LumberMill").T("T04"),
+            S("t05_house", 1, "A roof for a family", "A family sleeps under a broken roof. Mend the cottage; every house shelters more citizens, and every citizen eats and drinks.", "Repair a damaged House",
+                (c, p) => N(c, BuildingId.House), 1, 80, 150, 80, 0, 0, 0)
+                .Says("maerith", "building:House", "Tap one of the roofless cottages east of the keep and press REPAIR.", "focus:House").T("T05").Water(120),
+            S("s_well", 1, "Sweet water", "The old cistern is cracked and the river is a long walk. Dig a well; people and soldiers drink every hour.", "Build a Well",
+                (c, p) => B(c, BuildingId.Well), 1, 60, 150, 120, 0, 10, 0, ("speed_build_5m", 1))
+                .Says("maerith", "hud:build", "BUILD, then the Well: it is small and cheap.").Water(200),
+            S("t06_inspect", 1, "What the keep needs", "Masons will not raise a keep on hungry fields. The keep's card lists what must stand first, and takes you to it.", "Open the keep and read what level 2 needs",
+                (c, p) => Math.Max(M(p, "t06_inspect"), Keep(c) >= 2 ? 1 : 0), 1, 60, 100, 100, 0, 0, 0)
+                .Says("maerith", "building:RoyalCastle", "Tap the keep; its card lists the halls level 2 needs.", "focus:RoyalCastle").Looks().T("T06"),
+            S("t07_keep2", 1, "Raise the keep", "Masons clear the rubble from the great hall.", "Royal Castle level 2",
+                (c, p) => Keep(c), 2, 200, 600, 500, 100, 30, 0, ("speed_build_15m", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE once the farm and mill stand.", "focus:RoyalCastle").T("T07"),
+
+            // ---------------------------------------------------------------- chapter 2: The Broken Road
+            S("t08_quarry", 2, "Stone and a safe store", "\"Pale stone for the walls, and a locked store for what we keep. Raiders take what lies in the open.\"", "Build a Stone Quarry and a Warehouse",
+                (c, p) => Math.Min(1, B(c, BuildingId.StoneQuarry)) + Math.Min(1, B(c, BuildingId.Warehouse)), 2, 200, 500, 400, 0, 10, 0)
+                .Says("maerith", "hud:build", "BUILD a Stone Quarry, then a Warehouse; tap the warehouse to see what it protects.").T("T08"),
+            S("t09_barracks", 2, "Twenty spears", "\"Farmhands with spears are still farmhands. Give me a yard and a week.\"", "Build a Barracks and train 20 infantry",
+                (c, p) => B(c, BuildingId.Barracks) >= 1 ? p.Counter("trained") : 0, 20, 200, 350, 300, 100, 20, 0, ("speed_train_5m", 3))
+                .Says("tareth", "hud:build", "BUILD a Barracks, tap it and TRAIN 20 swordsmen.", "focus:Barracks").T("T09"),
+            S("c2_farm2", 2, "Full granaries", "More mouths, more fields. No hall may stand above the keep, so level 2 is the most a keep-2 farm can reach.", "Farm level 2",
+                (c, p) => B(c, BuildingId.Farm), 2, 200, 700, 600, 0, 20, 0, ("speed_build_5m", 2))
+                .Says("maerith", "building:Farm", "Tap the farm and UPGRADE.", "focus:Farm"),
+            S("c2_keep3", 2, "Walls of stone", "The keep rises above the river; the road can be watched from its tower.", "Royal Castle level 3",
+                (c, p) => Keep(c), 3, 350, 1200, 1000, 200, 40, 0, ("speed_build_15m", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+            S("t10_hero", 2, "The captain's oath", "\"I held the north gate until it was opened behind me. Give me a company and I will hold this one.\"", "Recruit Captain Tareth Ruun",
+                (c, p) => p.pullsTotal, 1, 100, 250, 200, 0, 30, 0, ("speed_train_15m", 1))
+                .Says("tareth", "hud:heroes", "KINGDOM, then HEROES: spend the ticket. The first summon is always Tareth.").T("T10"),
+            S("t11_legion", 2, "The first legion", "A commander leads the column. Set Tareth at the head of your infantry.", "Assign a hero to lead your legion",
+                (c, p) => Math.Max(p.Counter("hero_assigned"), string.IsNullOrEmpty(p.activeHeroId) ? 0 : 1), 1, 100, 200, 150, 0, 10, 0)
+                .Says("tareth", "hud:heroes", "In HEROES, press ASSIGN on Tareth.").T("T11"),
+            S("t12_map", 2, "Where we stand", "\"Your keep is a dot on a very large map. Learn where it is before someone else does.\"", "Open the state map and find your home",
+                (c, p) => M(p, "t12_map"), 1, 100, 150, 150, 50, 0, 0)
+                .Says("ilyen", "hud:map", "Press STATE; your keep sits under the YOU plate, HOME brings you back.", "map:home").Looks().T("T12"),
+            S("t13_threat", 2, "Ash on the road", "\"Black pennants on the old toll road. The Ash Standard. Look at them before you fight them.\"", "Inspect an Ash Standard camp in the FIELD",
+                (c, p) => M(p, "t13_threat"), 1, 100, 150, 150, 50, 0, 0)
+                .Says("ilyen", "hud:field", "Press FIELD and tap the nearest camp: its strength, march time and loot are on the card.", "field:camp").Looks().T("T13"),
+            S("t14_dispatch", 2, "Columns out", "The legion marches with Tareth at its head.", "Dispatch your legion to the camp",
+                (c, p) => p.Counter("marches"), 1, 150, 250, 200, 50, 10, 0)
+                .Says("tareth", "hud:field", "On the camp's card press ATTACK.", "field:camp").T("T14"),
+            S("t15_win", 2, "Clear the road", "\"They'll know we're here now. Let them come.\"", "Win the battle at the camp",
+                (c, p) => p.Counter("battles_won"), 1, 250, 500, 400, 100, 30, 0)
+                .Says("tareth", "hud:field", "If the battle was lost, heal or train and attack the weakest camp again.", "field:camp").T("T15"),
+            S("t16_loot", 2, "Home with the spoils", "The column comes home with what the Ash Standard left behind. The report lists every sack.", "Read the battle report",
+                (c, p) => Math.Max(p.Counter("reports_read"), M(p, "t16_loot")), 1, 150, 300, 250, 50, 10, 0)
+                .Says("tareth", "hud:reports", "KINGDOM, then REPORTS: open the battle.").T("T16"),
+
+            // ---------------------------------------------------------------- chapter 3: Those Who Remain
+            S("c3_mine", 3, "Ore from the hills", "Blades and spear points need ore. Sink a shaft.", "Build an Iron Mine",
+                (c, p) => B(c, BuildingId.IronMine), 1, 100, 300, 250, 100, 0, 0)
+                .Says("maerith", "hud:build", "BUILD an Iron Mine."),
+            S("c3_academy", 3, "A council of scholars", "Old imperial books came with the carts. Give the scholars a roof.", "Build an Academy",
+                (c, p) => B(c, BuildingId.Academy), 1, 250, 500, 400, 200, 0, 0)
+                .Says("maerith", "hud:build", "BUILD an Academy."),
+            S("c3_keep4", 3, "The great hall", "The hall is roofed again; envoys can be received.", "Royal Castle level 4",
+                (c, p) => Keep(c), 4, 500, 1700, 1400, 300, 50, 0, ("speed_build_15m", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+            S("t17_hospital", 3, "Beds for the wounded", "\"Six in ten who fall can be saved, if there are beds.\" Build the hospital and heal whoever came home hurt.", "Build a Hospital and heal the wounded",
+                (c, p) => B(c, BuildingId.Hospital) >= 1 && Hospital.WoundedCount(p) == 0 ? 1 : 0, 1, 300, 700, 600, 200, 0, 0)
+                .Says("tareth", "hud:build", "BUILD a Hospital; then KINGDOM, HOSPITAL, HEAL. With no wounded it is done at once.").T("T17"),
+            S("c3_houses", 3, "Room for those who remain", "More families walk in from the road every day. Mend the second cottage.", "Have 2 repaired Houses",
+                (c, p) => N(c, BuildingId.House), 2, 100, 200, 100, 0, 10, 0)
+                .Says("maerith", "building:House", "Tap the second cottage and REPAIR.", "focus:House").Water(150),
+            S("t18_gather", 3, "Wood from the wilds", "\"The forests past the river belong to whoever cuts them.\"", "Gather 100 resources on the state map",
+                (c, p) => p.Counter("gathered"), 100, 200, 350, 300, 100, 20, 0)
+                .Says("ilyen", "hud:map", "STATE, tap a forest and GATHER; the column comes home with the wood.", "map:home").T("T18"),
+            S("t19_research", 3, "The first study", "Put the books to use: better ploughs before better swords.", "Finish one economy study at the Academy",
+                (c, p) => p.Counter("research_done"), 1, 250, 600, 500, 200, 40, 0, ("speed_any_15m", 1))
+                .Says("maerith", "hud:research", "KINGDOM, then RESEARCH: start Agriculture.").T("T19"),
+            S("t20_alliance", 3, "No keep stands alone", "Lords of the frontier ride under shared banners. Look at who is out there; joining can wait.", "Open the alliance menu",
+                (c, p) => Math.Max(M(p, "t20_alliance"), p.Counter("alliance_joined")), 1, 200, 350, 300, 0, 50, 0)
+                .Says("ilyen", "hud:alliance", "Press ALLIANCE. Join one, or close it and decide later.").Looks().T("T20"),
+
+            // ---------------------------------------------------------------- chapter 4: The Missing Seal
+            S("c4_watch", 4, "Eyes on the road", "\"A royal rider left the capital the night it fell. He never arrived. Someone took his dispatch.\" Build a watchtower.", "Build a Watchtower",
+                (c, p) => B(c, BuildingId.Watchtower), 1, 200, 400, 400, 100, 20, 0)
+                .Says("ilyen", "hud:build", "BUILD a Watchtower."),
+            S("c4_chat", 4, "Ask the realm", "Other lords may have seen the rider. Ask in the kingdom chat.", "Send a message in Kingdom chat",
+                (c, p) => p.Counter("chat_sent"), 1, 200, 350, 300, 0, 30, 0)
+                .Says("ilyen", "hud:chat", "Press CHAT and greet the lords of your state."),
+            S("c4_battles", 4, "The rider's trail", "The trail leads through two Ash Standard camps.", "Win 3 battles",
+                (c, p) => p.Counter("battles_won"), 3, 300, 600, 500, 200, 30, 0)
+                .Says("tareth", "hud:field", "FIELD: attack the camps in order."),
+            S("c4_keep5", 4, "The seal recovered", "In the last camp's strongbox: the royal seal, and a letter in a hand you know.", "Royal Castle level 5",
+                (c, p) => Keep(c), 5, 600, 2150, 1800, 400, 60, 0, ("speed_build_15m", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and read what level 5 needs.", "focus:RoyalCastle"),
+
+            // ---------------------------------------------------------------- chapter 5: A Debt of Steel
+            S("c5_smith", 5, "A debt of steel", "\"Their blades were imperial issue. Someone armed them.\" Build a forge of your own.", "Build a Blacksmith",
+                (c, p) => B(c, BuildingId.Blacksmith), 1, 400, 800, 700, 300, 30, 0)
+                .Says("tareth", "hud:build", "BUILD a Blacksmith."),
+            S("c5_archers", 5, "Bows on the wall", "Spears hold a gate; bows hold a wall.", "Build an Archery Range",
+                (c, p) => B(c, BuildingId.ArcheryRange), 1, 300, 600, 500, 200, 20, 0)
+                .Says("tareth", "hud:build", "BUILD an Archery Range."),
+            S("c5_horse", 5, "Riders for the road", "Ilyen's scouts need horses, and so will your heavy cavalry.", "Build Cavalry Stables",
+                (c, p) => B(c, BuildingId.CavalryStables), 1, 300, 600, 500, 200, 20, 0)
+                .Says("ilyen", "hud:build", "BUILD the Cavalry Stables."),
+            S("c5_research", 5, "Lessons in war", "The scholars turn from ploughs to tactics.", "Finish 3 studies in total",
+                (c, p) => p.Counter("research_done"), 3, 400, 800, 700, 300, 40, 0, ("speed_any_15m", 2))
+                .Says("maerith", "hud:research", "KINGDOM, RESEARCH."),
+
+            // ---------------------------------------------------------------- chapter 6: The Neighbor's Banner
+            S("c6_alliance", 6, "The neighbor's banner", "A banner on the next hill: a lord who also lost a city. Allies share help and watch each other's walls.", "Join or found an alliance",
+                (c, p) => p.Counter("alliance_joined"), 1, 300, 600, 500, 0, 50, 0)
+                .Says("ilyen", "hud:alliance", "ALLIANCE: join one or found your own. It is your choice."),
+            S("c6_keep6", 6, "The ruin rebuilt", "Banners fly over the frontier again.", "Royal Castle level 6",
                 (c, p) => Keep(c), 6, 900, 3350, 2800, 400, 100, 1, ("speed_any_3h", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+            S("c6_embassy", 6, "An envoy's house", "Allies send soldiers; an embassy gives them a roof.", "Build an Embassy",
+                (c, p) => B(c, BuildingId.Embassy), 1, 500, 1000, 900, 300, 40, 0)
+                .Says("maerith", "hud:build", "BUILD an Embassy."),
+
+            // ---------------------------------------------------------------- chapter 7: Winter Stores
+            S("c7_tower", 7, "Water for the winter", "The river freezes at the edges. A water tower will not.", "Build a Water Tower",
+                (c, p) => B(c, BuildingId.WaterTower), 1, 600, 1200, 1000, 300, 40, 0)
+                .Says("maerith", "hud:build", "BUILD a Water Tower.").Water(1500),
+            S("c7_stores", 7, "Winter stores", "Fill the granaries before the snow; storage protects what you cannot spend.", "Warehouse level 5",
+                (c, p) => B(c, BuildingId.Warehouse), 5, 800, 1500, 1300, 400, 50, 0, ("speed_build_60m", 1))
+                .Says("maerith", "building:Warehouse", "Tap the Warehouse and UPGRADE.", "focus:Warehouse"),
+            S("c7_event", 7, "The winter fair", "Every day the realm holds a contest. Win a tier for the stores.", "Claim a daily event reward",
+                (c, p) => p.Counter("event_claims"), 1, 500, 1000, 900, 200, 50, 0)
+                .Says("maerith", "hud:events", "Open the day's contest and claim a tier."),
+            S("c7_keep7", 7, "Through the snow", "The keep's new towers watch over a fed and watered town.", "Royal Castle level 7",
+                (c, p) => Keep(c), 7, 1200, 4000, 3500, 800, 100, 1, ("speed_build_60m", 1))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+
+            // ---------------------------------------------------------------- chapter 8: The False Regent
+            S("c8_battles", 8, "The false regent", "The letter's hand is the regent's own. He opened the gate, and he pays the Ash Standard. Prove it in the field.", "Win 10 battles",
+                (c, p) => p.Counter("battles_won"), 10, 1000, 2000, 1800, 600, 80, 0)
+                .Says("tareth", "hud:field", "FIELD: keep beating the camps."),
+            S("c8_heal", 8, "Mend the column", "Every veteran saved is a recruit you do not need to train.", "Heal wounded soldiers at the Hospital",
+                (c, p) => p.Counter("healed"), 1, 500, 1000, 900, 300, 40, 0)
+                .Says("tareth", "hud:hospital", "KINGDOM, HOSPITAL, HEAL."),
+            S("c8_keep8", 8, "Witnesses", "Lords will only believe a strong keep.", "Royal Castle level 8",
+                (c, p) => Keep(c), 8, 1500, 5000, 4500, 1000, 120, 1, ("speed_build_60m", 2))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+
+            // ---------------------------------------------------------------- chapter 9: Beyond the Frontier
+            S("c9_gather", 9, "Beyond the frontier", "\"The province is bigger than the road. Its fields and veins are there for whoever holds them.\"", "Gather 5,000 resources in total",
+                (c, p) => p.Counter("gathered"), 5000, 1200, 2500, 2200, 800, 80, 0)
+                .Says("ilyen", "hud:map", "STATE: keep columns on the resource sites.", "map:home"),
+            S("c9_train", 9, "A provincial army", "The regent's riders are many. So must yours be.", "Train 500 soldiers in total",
+                (c, p) => p.Counter("trained"), 500, 1500, 3000, 2500, 1000, 80, 0, ("speed_train_60m", 2))
+                .Says("tareth", "hud:train", "Train in the Barracks, Range and Stables."),
+            S("c9_keep9", 9, "A banner over the province", "Your keep is the strongest on the frontier.", "Royal Castle level 9",
+                (c, p) => Keep(c), 9, 2000, 6000, 5500, 1500, 150, 1, ("speed_build_60m", 2))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle"),
+
+            // ---------------------------------------------------------------- chapter 10: A Crown of Our Own
+            S("c10_battles", 10, "The regent's stronghold", "The last camp is the regent's own guard.", "Win 25 battles",
+                (c, p) => p.Counter("battles_won"), 25, 2000, 4000, 3500, 1200, 150, 0)
+                .Says("tareth", "hud:field", "FIELD: the strongest camps fall last."),
+            S("c10_keep10", 10, "A crown of our own", "\"Avarren had a king who trusted the wrong man. It can have a better one.\" The banner rises over a crown you built.", "Royal Castle level 10",
+                (c, p) => Keep(c), 10, 3000, 8000, 7000, 2000, 300, 2, ("speed_any_3h", 2))
+                .Says("maerith", "building:RoyalCastle", "Tap the keep and UPGRADE.", "focus:RoyalCastle")
         };
 
-        private static CampaignStep S(string id, int band, string title, string story, string goal, Func<CityState, Progress, int> value, int target,
+        private static CampaignStep S(string id, int chapter, string title, string story, string goal, Func<CityState, Progress, int> value, int target,
             int food, int lumber, int stone, int ore, int gold, int tickets, params (string id, int n)[] items)
         {
             var step = new CampaignStep
             {
-                Id = id, Band = band, Title = title, Story = story, Goal = goal, Value = value, Target = target, Tickets = tickets,
+                Id = id, Chapter = chapter, Title = title, Story = story, Goal = goal, Value = value, Target = target, Tickets = tickets,
                 // M10b: every step also pays water, about as much as its food plus a share of its lumber
                 Reward = ResourceBag.Of((ResourceId.Food, food), (ResourceId.Lumber, lumber), (ResourceId.Stone, stone), (ResourceId.Ore, ore), (ResourceId.Gold, gold),
                     (ResourceId.Water, (int)Math.Round((food + lumber * 0.4) * 0.6 / 10.0) * 10))
@@ -900,18 +1062,92 @@ namespace CastleWars.Simulation
             return step;
         }
 
-        /// <summary>M10b: rev 1 inserted s_well and s_house at index 2 (see Progress.Normalise).</summary>
-        public const int Revision = 1;
+        /// <summary>M11: revision 2 is the Last Banner chain. Revision 1 was the M10b chain (31 steps, c1_oath..s_keep6).</summary>
+        public const int Revision = 2;
+        /// <summary>M10b: rev 1 inserted s_well and s_house at index 2 of the rev-0 chain (see Progress.Normalise).</summary>
         public const int InsertedAt = 2;
         public const int InsertedCount = 2;
+        /// <summary>The rev-1 chain's ids, kept so an old save can be read (and the migration rolled back).</summary>
+        public static readonly string[] LegacyIds =
+        {
+            "c1_oath", "s_farm", "s_well", "s_house", "s_speed", "s_login", "s_mill", "s_quarry", "s_barracks", "s_train5", "s_keep2",
+            "s_mine", "s_farm3", "s_gather", "s_hero", "s_battle", "s_shop", "s_keep3", "s_academy", "s_research", "s_alliance",
+            "s_train25", "s_warehouse", "s_keep4", "s_chat", "s_hospital", "s_gather2", "s_event", "s_keep5", "s_barracks3", "s_keep6"
+        };
+        /// <summary>Counters the rev-1 to rev-2 migration writes: the old index + 1, and a flag for the city check.</summary>
+        public const string LegacyCounter = "campaign_legacy_step", ReconcileCounter = "campaign_reconcile";
+
+        public static int IndexOf(string id) { for (int i = 0; i < Steps.Count; i++) if (Steps[i].Id == id) return i; return -1; }
+        public static CampaignStep Find(string id) { int i = IndexOf(id); return i < 0 ? null : Steps[i]; }
+        public static string ChapterName(int chapter) => chapter >= 1 && chapter < Chapters.Length ? Chapters[chapter] : "";
 
         public static CampaignStep Current(Progress p) => p.campaignStep < Steps.Count ? Steps[p.campaignStep] : null;
 
-        public static ProgressResult Claim(Progress p, CityState city)
+        /// <summary>
+        /// After the rev-2 migration (flagged by Progress.Normalise), walks an old lord past the steps the city already
+        /// shows done, WITHOUT paying them (their old chain paid for that work): finished halls and counters, the
+        /// starter repairs a pre-M11 city never had, and look-here steps the lord is clearly past. Runs once.
+        /// </summary>
+        public static bool Reconcile(Progress p, CityState city)
+        {
+            if (p.Counter(ReconcileCounter) <= 0 || city == null) return false;
+            while (p.campaignStep < Steps.Count)
+            {
+                var s = Steps[p.campaignStep];
+                bool skip = s.Done(city, p);
+                // a pre-M11 city has no damaged farm or cottage to repair
+                if (!skip && (s.Id == "t01_farm" || s.Id == "t05_house" || s.Id == "c3_houses") && !HasDamaged(city, s.Id == "t01_farm" ? BuildingId.Farm : BuildingId.House)) skip = true;
+                if (!skip && s.Mark && NextHardDone(p, city, p.campaignStep)) skip = true;
+                if (!skip) break;
+                p.Bump(s.RewardTx, 1); // already counted: never paid twice
+                p.campaignStep += 1;
+            }
+            p.Bump(ReconcileCounter, -p.Counter(ReconcileCounter));
+            return true;
+        }
+
+        private static bool HasDamaged(CityState city, BuildingId kind)
+        {
+            foreach (var b in city.Buildings) if (b.Kind == kind && CityEngine.IsDamaged(b)) return true;
+            return false;
+        }
+
+        private static bool NextHardDone(Progress p, CityState city, int from)
+        {
+            for (int i = from + 1; i < Steps.Count; i++)
+                if (!Steps[i].Mark) return Steps[i].Done(city, p);
+            return false;
+        }
+
+        /// <summary>Rolls a migrated record back to the rev-1 chain (the down half of the migration; run before an old build reads it).</summary>
+        public static void Downgrade(Progress p)
+        {
+            int legacy = p.Counter(LegacyCounter);
+            if (p.campaignRev < 2 || legacy <= 0) return;
+            p.campaignStep = legacy - 1;
+            p.campaignRev = 1;
+            p.counters.RemoveAll(c => c.id == LegacyCounter || c.id == ReconcileCounter || c.id.StartsWith("story:") || c.id.StartsWith("mark:"));
+        }
+
+        /// <summary>M11 tutorial: the client tells the server the lord has looked at what a look-here step points to.
+        /// Only the current step, only a Mark step; anything else is refused.</summary>
+        public static ProgressResult MarkSeen(Progress p, string stepId)
         {
             var step = Current(p);
-            if (step == null) return ProgressResult.Fail("complete", "Chapter I is complete.");
+            if (step == null || step.Id != stepId) return ProgressResult.Fail("not_current", "That is not the current story step.");
+            if (!step.Mark) return ProgressResult.Fail("bad_request", "That step is done in the city, not by looking.");
+            if (p.Counter("mark:" + stepId) <= 0) p.Bump("mark:" + stepId, 1);
+            return ProgressResult.Done();
+        }
+
+        public static ProgressResult Claim(Progress p, CityState city)
+        {
+            Reconcile(p, city);
+            var step = Current(p);
+            if (step == null) return ProgressResult.Fail("complete", "The Last Banner is complete.");
+            if (p.Counter(step.RewardTx) > 0) { p.campaignStep += 1; return ProgressResult.Fail("claimed", "That reward was already paid."); }
             if (!step.Done(city, p)) return ProgressResult.Fail("not_done", step.Goal + " first.");
+            p.Bump(step.RewardTx, 1);
             p.campaignStep += 1;
             p.tickets += step.Tickets;
             foreach (var i in step.Items) Items.Add(p, i.id, i.level);

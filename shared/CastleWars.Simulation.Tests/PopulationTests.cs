@@ -87,20 +87,34 @@ public class PopulationTests
     }
 
     [Fact]
-    public void Old_saves_keep_their_campaign_place_after_the_well_and_house_steps_were_inserted()
+    public void Old_saves_move_to_the_last_banner_unpaid_and_can_roll_back()
     {
+        // a rev-0 save at old step 5 was step 7 of the rev-1 chain (s_speed after the M10b insert)
         var old = new Progress { campaignStep = 5, campaignRev = 0 };
         old.Normalise();
-        Assert.Equal(7, old.campaignStep);
         Assert.Equal(Campaign.Revision, old.campaignRev);
-        var fresh = new Progress { campaignStep = 1, campaignRev = 0 };
-        fresh.Normalise();
-        Assert.Equal(1, fresh.campaignStep);
-        Assert.Equal("s_well", Campaign.Steps[2].Id);
+        Assert.Equal(0, old.campaignStep);
+        Assert.Equal(8, old.Counter(Campaign.LegacyCounter));
+        Assert.Equal("s_login", Campaign.LegacyIds[7 - 2]);
+        // a keep-6 city from before M11 (no damaged starters): reconcile walks it past everything already done, unpaid
+        var city = City(6);
+        city.Buildings.RemoveAll(CityEngine.IsDamaged);
+        var view = ProgressionDesk.View(old, city, T0);
+        Assert.NotEqual("t01_farm", view.campaign.stepId);
+        int at = old.campaignStep;
+        Assert.True(at > Campaign.IndexOf("c1_oath"));
+        Assert.True(old.Counter("story:t01_farm") > 0); // counted as paid, so never claimable
+        Assert.Equal(0, old.Counter(Campaign.ReconcileCounter));
+        Assert.False(Campaign.Reconcile(old, city)); // once only
+        // the down migration restores the rev-1 index
+        Campaign.Downgrade(old);
+        Assert.Equal(1, old.campaignRev);
+        Assert.Equal(7, old.campaignStep);
+        Assert.Equal(0, old.Counter(Campaign.LegacyCounter));
         var made = Progress.CreateNew();
         made.Normalise();
         Assert.Equal(0, made.campaignStep);
-        Assert.Contains(Campaign.Steps.Take(4), s => s.Id == "s_well");
+        Assert.Equal(0, made.Counter(Campaign.ReconcileCounter));
     }
 
     [Fact]
