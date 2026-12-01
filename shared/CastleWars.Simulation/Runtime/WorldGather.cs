@@ -47,9 +47,13 @@ namespace CastleWars.Simulation
         public long returnsAt;
         public bool recalled;
         public string note = "";
+        /// <summary>M12: gather rate bonus in percent (your alliance's territory); 0 on older columns.</summary>
+        public int bonus;
     }
 
-    [Serializable] public sealed class NodeView { public string id; public string kind; public int level; public int x; public int y; public int amount; public int max; public int respawnIn; public bool occupied; public bool mine; public int distance; public int marchSeconds; public float ratePerMinute; public string continent; }
+    [Serializable] public sealed class NodeView { public string id; public string kind; public int level; public int x; public int y; public int amount; public int max; public int respawnIn; public bool occupied; public bool mine; public int distance; public int marchSeconds; public float ratePerMinute; public string continent;
+        /// <summary>M12: the gather bonus (percent) a column gets here, inside your alliance's territory.</summary>
+        public int bonus; }
     [Serializable] public sealed class GatherView { public string id; public string nodeId; public string kind; public int level; public int x; public int y; public int fromX; public int fromY; public int count; public int capacity; public int cargo; public long departsAt; public long arrivesAt; public long gatherEndsAt; public long returnsAt; public string phase; public List<UnitCount> troops = new List<UnitCount>(); }
 
     public static partial class WorldDesk
@@ -285,7 +289,7 @@ namespace CastleWars.Simulation
                     int planned = Math.Min(node.amount, g.capacity);
                     node.amount -= planned;
                     g.cargo = planned;
-                    g.gatherEndsAt = g.arrivesAt + (long)Math.Ceiling(planned / GatherRate(node.level));
+                    g.gatherEndsAt = g.arrivesAt + (long)Math.Ceiling(planned / Rate(node.level, g));
                     g.returnsAt = g.gatherEndsAt + g.travel;
                 }
             }
@@ -295,6 +299,15 @@ namespace CastleWars.Simulation
                 if (node.amount <= 0 && node.respawnAt == 0) node.respawnAt = g.gatherEndsAt + RespawnSeconds;
             }
         }
+
+        private static int OwnBonus(WorldData w, WorldCastle me, ResourceNode n, long t)
+        {
+            if (string.IsNullOrEmpty(me.allianceId)) return 0;
+            var held = TerritoryAt(w, n.x, n.y, t);
+            return held != null && held.allianceId == me.allianceId ? TerritoryGatherBonus : 0;
+        }
+
+        private static double Rate(int level, GatherMarch g) => GatherRate(level) * (1.0 + Math.Max(0, g.bonus) / 100.0);
 
         public static ResourceNode Node(WorldData w, string id)
         {
@@ -324,6 +337,8 @@ namespace CastleWars.Simulation
                 x = node.x, y = node.y, fromX = me.x, fromY = me.y, troops = Copy(troops), capacity = Capacity(troops), travel = travel,
                 departsAt = t, arrivesAt = t + travel
             };
+            var held = TerritoryAt(w, node.x, node.y, t);
+            if (held != null && held.allianceId == me.allianceId && !string.IsNullOrEmpty(me.allianceId)) march.bonus = TerritoryGatherBonus;
             node.gatherId = march.id;
             w.gathers.Add(march);
             fx.TroopsOut.AddRange(troops);
@@ -343,7 +358,7 @@ namespace CastleWars.Simulation
             }
             else
             {
-                double rate = GatherRate(node != null ? node.level : g.level);
+                double rate = Rate(node != null ? node.level : g.level, g);
                 int gathered = Math.Min(g.cargo, (int)Math.Floor(rate * (t - g.arrivesAt)));
                 if (node != null) node.amount += g.cargo - gathered;
                 g.cargo = gathered; g.gatherEndsAt = t; g.returnsAt = t + g.travel;
@@ -386,7 +401,7 @@ namespace CastleWars.Simulation
                 {
                     id = n.id, kind = n.kind, level = n.level, x = n.x, y = n.y, amount = n.amount, max = n.max,
                     respawnIn = n.respawnAt > t ? (int)(n.respawnAt - t) : 0, occupied = !string.IsNullOrEmpty(n.gatherId), mine = owner == actor.Id,
-                    distance = (int)Math.Round(tiles), marchSeconds = MarchSeconds(tiles), ratePerMinute = (float)(GatherRate(n.level) * 60),
+                    distance = (int)Math.Round(tiles), marchSeconds = MarchSeconds(tiles), ratePerMinute = (float)(GatherRate(n.level) * 60 * (1 + OwnBonus(w, me, n, t) / 100.0)), bonus = OwnBonus(w, me, n, t),
                     continent = Continents.At(n.x, n.y)
                 });
             }

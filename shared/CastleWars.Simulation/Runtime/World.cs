@@ -140,9 +140,17 @@ namespace CastleWars.Simulation
         public List<ChatLine> dms = new List<ChatLine>();
         /// <summary>Map layout version (WorldDesk.LayoutVersion); 0 = the old single round realm.</summary>
         public int layout;
+        /// <summary>M12: rallies, scouts and homeward columns, scout reports and alliance structures (WorldWar.cs).</summary>
+        public int warRev;
+        public bool territorySeeded;
+        public List<Rally> rallies = new List<Rally>();
+        public List<WarMarch> marches = new List<WarMarch>();
+        public List<ScoutReport> scoutReports = new List<ScoutReport>();
+        public List<AllianceStructure> structures = new List<AllianceStructure>();
 
         public void Normalise()
         {
+            WorldDesk.NormaliseWar(this);
             if (kingdomChat == null) kingdomChat = new List<ChatLine>();
             if (dms == null) dms = new List<ChatLine>();
             if (castles == null) castles = new List<WorldCastle>();
@@ -205,6 +213,8 @@ namespace CastleWars.Simulation
         /// <summary>M10c: a target tile (teleport); -1 when unused.</summary>
         public int x = -1;
         public int y = -1;
+        /// <summary>M12: a rally's muster time in seconds (60, 300 or 600).</summary>
+        public int seconds;
     }
 
     /// <summary>The acting lord as the host sees it: who, how strong, what is at home and which timers run.</summary>
@@ -224,6 +234,8 @@ namespace CastleWars.Simulation
         public CommanderEffect Commander;
         public BattleModifiers Mods;
         public int HospitalLevel;
+        /// <summary>M12: scouting needs a Watchtower; its level sets how exact the report is.</summary>
+        public int WatchtowerLevel;
     }
 
     public sealed class GarrisonChange
@@ -346,6 +358,15 @@ namespace CastleWars.Simulation
         /// <summary>Every object in the streamed chunks with its LOGICAL tile footprint (anchor x,y; w x h tiles).</summary>
         public List<MapObjectView> objects = new List<MapObjectView>();
         public List<ContinentView> continents = new List<ContinentView>();
+        /// <summary>M12: alliance structures and their territory round the streamed chunks (yours always), your
+        /// alliance's rallies, your scouts and homeward columns, your scout reports (newest first).</summary>
+        public List<StructureView> structures = new List<StructureView>();
+        public List<TerritoryView> territories = new List<TerritoryView>();
+        public List<RallyView> rallies = new List<RallyView>();
+        public List<MarchView> columns = new List<MarchView>();
+        public List<ScoutReport> scoutReports = new List<ScoutReport>();
+        public string territoryHere = "";
+        public int watchtowerLevel; public int scoutFood; public int scoutPrecision; public int rallyCap; public int towerLimit;
     }
 
     [Serializable]

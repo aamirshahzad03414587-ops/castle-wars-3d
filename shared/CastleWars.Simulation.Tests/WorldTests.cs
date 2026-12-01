@@ -152,12 +152,21 @@ public class WorldTests
         Assert.NotNull(fx.Battle);
         Assert.Single(fx.Battles);
         Assert.Equal("attacker", fx.Battle.Winner);
-        Assert.True(fx.TroopsBack.Sum(t => t.count) <= 600);
         Assert.True(w.war.ourScore > 0);
         Assert.Equal(w.war.ourScore, enemy.war.theirScore);
         Assert.True(weakest.shieldUntil > War.ToUnixTimeSeconds());
-        Assert.True(fx.Granted[ResourceId.Ore] > 0); // war loot is ore now; gold is premium
         Assert.Empty(w.raids);
+        // M12: the survivors and the loot walk home; they are paid when the return column reaches the keep
+        Assert.Empty(fx.TroopsBack);
+        Assert.Equal(0, fx.Granted[ResourceId.Ore]);
+        var road = WorldDesk.View(w, enemy, a, War.AddSeconds(WorldDesk.RaidMarchSeconds + 10)).columns;
+        Assert.Single(road);
+        Assert.Equal("return", road[0].kind);
+        Assert.Contains("ore", road[0].loot);
+        var home = WorldDesk.Sync(w, enemy, a, War.AddSeconds(2 * WorldDesk.RaidMarchSeconds));
+        Assert.InRange(home.TroopsBack.Sum(t => t.count), 1, 600);
+        Assert.True(home.Granted[ResourceId.Ore] > 0); // war loot is ore now; gold is premium
+        Assert.Empty(w.marches);
         WorldDesk.Apply(w, enemy, a, new WorldRequest { action = "attack", targetId = weakest.id, troops = new List<UnitCount> { new UnitCount { unitId = "cavalry", tier = 4, count = 10 } } }, Rich(), War.AddMinutes(4), 9, out r);
         Assert.Equal("shielded", r.Code);
         var view = WorldDesk.View(w, enemy, a, War);
@@ -202,6 +211,8 @@ public class WorldTests
         Assert.True(r.Ok, r.Message);
         var fx = WorldDesk.Sync(w, enemy, a, lastMinute.AddSeconds(WorldDesk.RaidMarchSeconds));
         Assert.Null(fx.Battle);
+        Assert.Empty(fx.TroopsBack);                       // M12: they walk home first
+        fx = WorldDesk.Sync(w, enemy, a, lastMinute.AddSeconds(2 * WorldDesk.RaidMarchSeconds));
         Assert.Equal(50, fx.TroopsBack.Sum(t => t.count));
     }
 

@@ -312,6 +312,14 @@ namespace CastleWars.Simulation
             }
             if (inAlliance && p.Counter("alliance_joined") == 0) Quests.Record(p, QuestEvent.Alliance, 1, now);
             if (fx != null) foreach (var g in fx.Gathered) Quests.Record(p, QuestEvent.Gather, g.Amount, now);
+            // M12 war counters (for quests and the story to come)
+            if (req != null && result != null && result.Ok)
+            {
+                if (req.action == "scout") p.Bump("scouts_sent", 1);
+                if (req.action == "start_rally") p.Bump("rallies_led", 1);
+                if (req.action == "join_rally") p.Bump("rallies_joined", 1);
+                if (req.action == "build_structure") p.Bump("structures_built", 1);
+            }
         }
 
         /// <summary>The running construction and training as plain timers, for speed-ups and the tracker.</summary>

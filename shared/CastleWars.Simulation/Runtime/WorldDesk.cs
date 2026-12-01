@@ -173,6 +173,7 @@ namespace CastleWars.Simulation
             var o = new WorldOccupancy();
             foreach (var c in w.castles) o.Add(c.id, WorldObjectKind.PlayerCastle, c.x, c.y, force: true);
             foreach (var n in w.nodes) o.Add(n.id, WorldObjectKind.ResourceTile, n.x, n.y, force: true);
+            if (w.structures != null) foreach (var s in w.structures) o.Add(s.id, StructureKind(s), s.x, s.y, force: true);
             return o;
         }
 
@@ -218,6 +219,7 @@ namespace CastleWars.Simulation
             if (enemy != null) EnsureLayout(enemy);
             FillWithBots(w, now);
             EnsureNodes(w);
+            EnsureTerritory(w, t);
             var me = Register(w, actor.Id, actor.Name, t);
             me.lord = actor.Name;
             me.name = "Keep of " + actor.Name;
@@ -248,6 +250,7 @@ namespace CastleWars.Simulation
             if (enemy != null) Recover(enemy, t);
             fx.Merge(LandRaids(w, enemy, actor, now));
             fx.Merge(StepGathers(w, actor, t));
+            fx.Merge(StepWar(w, enemy, actor, t));
             // helps owed on this lord's timers; a request whose timer is gone closes
             var al = w.AllianceById(me.allianceId);
             if (al != null)
@@ -557,6 +560,25 @@ namespace CastleWars.Simulation
                 case "recall_gather":
                     result = RecallGather(w, actor, req, t);
                     break;
+                // M12: scouting, rallies, recall of any column, and alliance territory
+                case "scout":
+                    result = Scout(w, enemy, actor, req, city, t, fx);
+                    break;
+                case "start_rally":
+                    result = StartRally(w, enemy, actor, req, now, fx);
+                    break;
+                case "join_rally":
+                    result = JoinRally(w, actor, req, t, fx);
+                    break;
+                case "recall_march":
+                    result = Recall(w, actor, req, t, fx);
+                    break;
+                case "build_structure":
+                    result = BuildStructure(w, actor, req, city, t, fx);
+                    break;
+                case "demolish_structure":
+                    result = Demolish(w, actor, req, t);
+                    break;
                 default:
                     result = WorldResult.Fail("bad_request", "Unknown world action '" + action + "'.");
                     break;
@@ -602,13 +624,22 @@ namespace CastleWars.Simulation
                 string why = target == null ? "the keep is gone from the map"
                     : !WarWindow.Judge(w.stateId, enemy.stateId, at).Allowed ? "the war window closed before they arrived"
                     : target.shieldUntil > raid.arrivesAt ? target.name + " was already burned and shielded" : null;
+                var me = w.Castle(actor.Id);
+                int back = (int)Math.Max(1, raid.arrivesAt - raid.departsAt);
                 if (why != null)
                 {
-                    fx.TroopsBack.AddRange(Copy(raid.troops));
+                    // M12: the column walks home (it used to be home at once)
+                    Homeward(w, actor.Id, actor.Name, false, "raid", "enemy", raid.targetId, raid.targetName, me.x, me.y, me.x, me.y, raid.troops, null, raid.arrivesAt, back, why);
                     Log(w.war, raid.arrivesAt, actor.Name + "'s column turned back: " + why + ".", 0, true);
                     continue;
                 }
-                Fight(w, enemy, actor, raid, target, fx);
+                var fought = new WorldEffects();
+                Fight(w, enemy, actor, raid, target, fought);
+                // survivors and loot come home on the road back; the battle and the defenders' losses stand now
+                Homeward(w, actor.Id, actor.Name, false, "raid", "enemy", raid.targetId, raid.targetName, me.x, me.y, me.x, me.y, fought.TroopsBack, Lines(fought.Granted), raid.arrivesAt, back,
+                    fought.Battle != null && fought.Battle.Winner == "attacker" ? "victory" : "defeat");
+                fought.TroopsBack.Clear(); fought.Granted = new ResourceBag();
+                fx.Merge(fought);
             }
             return fx;
         }
@@ -710,6 +741,8 @@ namespace CastleWars.Simulation
             if (req.x < 0 || req.y < 0) return WorldResult.Fail("bad_request", "Pick a tile to move to.");
             foreach (var g in w.gathers) if (g.ownerId == me.id) return WorldResult.Fail("columns_out", "Bring your gather columns home first.");
             foreach (var r in w.raids) if (r.fromId == me.id) return WorldResult.Fail("columns_out", "Wait for your raid to come home.");
+            foreach (var m in w.marches) if (m.ownerId == me.id) return WorldResult.Fail("columns_out", "Wait for your columns and scouts to come home.");
+            foreach (var r in w.rallies) if (r.seats.Exists(s => s.ownerId == me.id)) return WorldResult.Fail("columns_out", "Your soldiers are in a rally.");
             if (me.teleportAt > 0 && t - me.teleportAt < TeleportCooldownSeconds) return WorldResult.Fail("cooldown", "Your keep moved recently. Try again in " + ((TeleportCooldownSeconds - (t - me.teleportAt)) / 60 + 1) + " min.");
             var occ = Occupancy(w);
             string why = occ.Move(me.id, req.x, req.y);
@@ -717,6 +750,13 @@ namespace CastleWars.Simulation
             if (why == "terrain") return WorldResult.Fail("terrain", "A keep cannot stand on open water.");
             if (why == "out_of_bounds") return WorldResult.Fail("out_of_bounds", "That is off the edge of the state.");
             if (why.Length > 0) return WorldResult.Fail(why, "The keep cannot move there.");
+            // M12: another alliance's territory is closed to your keep (every tile of the 2x2 footprint is checked)
+            for (int dx = 0; dx < 2; dx++)
+                for (int dy = 0; dy < 2; dy++)
+                {
+                    var held = TerritoryAt(w, req.x + dx, req.y + dy, t);
+                    if (held != null && held.allianceId != me.allianceId) { occ.Move(me.id, me.x, me.y); return WorldResult.Fail("territory", "That ground is held by " + held.name + "."); }
+                }
             me.x = req.x; me.y = req.y; me.teleportAt = t;
             return WorldResult.Done("Your keep now stands at " + WorldGrid.FormatCoords(me.x, me.y) + ".");
         }
@@ -806,6 +846,7 @@ namespace CastleWars.Simulation
             foreach (var r in w.raids)
                 if (r.fromId == actor.Id) v.war.marching.Add(new RaidView { id = r.id, targetId = r.targetId, targetName = r.targetName, count = Total(r.troops), departsAt = r.departsAt, arrivesAt = r.arrivesAt, troops = Copy(r.troops) });
             ViewGathers(v, w, actor, me, now.ToUnixTimeSeconds());
+            ViewWar(v, w, actor, me, al, now.ToUnixTimeSeconds(), chunks);
             v.chatUnlockLevel = ChatUnlockKeep; v.chatMaxLength = ChatMaxLength; v.chatUnlocked = actor.KeepLevel >= ChatUnlockKeep;
             for (int i = Math.Max(0, w.kingdomChat.Count - 50); i < w.kingdomChat.Count; i++) v.kingdomChat.Add(w.kingdomChat[i]);
             var myDms = new List<ChatLine>();
